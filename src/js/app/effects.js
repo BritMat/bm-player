@@ -16,7 +16,6 @@ import { once } from '../lazy.js';
 import { SceneRunner } from '../scenes/runner.js';
 import { beatMeter } from '../scenes/kit.js';
 import { themeScene } from '../theme-scenes.js';
-import { startShapes } from '../modules/song-shape.js';
 
 // The fox's voice, Flow and Fruit (v3.47.0) load the first time they are used,
 // not at every start. The fox you can touch (fox-play.js) is the home screen
@@ -326,7 +325,8 @@ export default class EffectsFeature {
   // tab (src/js/play). Nothing of it runs until it is used, and it stops
   // with the welcome screen (_syncEffects).
   wirePlayModes(){
-    startShapes();   // v3.60.0: each song's shape, for The Song's Range
+    // v3.60.0: each song's shape, for The Song's Range, loaded once the start is over
+    setTimeout(()=>import('../modules/song-shape.js').then(m=>m.startShapes()).catch(()=>{}),4000);
     const ws=el('welcome-screen'), modes=el('welcome-modes');
     if(!ws||!modes)return;
     this._playMode='fox';

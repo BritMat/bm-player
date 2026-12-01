@@ -561,6 +561,13 @@ if (PART === 'a') {
   // The right-click menu (v3.27.0): a short standard menu with submenus. It
   // showed seven expanded sections at once, with a close button among them.
   await step('the right-click menu is short, with submenus that open on hover', async () => {
+    // v3.60.0: the pointer away first. On the laptop it was left where the menu opens, so
+    // Chromium's hover after layout opened a submenu "before any hover", and the menu left
+    // open by that failure then kept ? from the next step.
+    await page.mouse.move(4, 4); await page.waitForTimeout(50);
+    try { await ctxMenuCheck(); } finally { await page.evaluate(() => bmApp._closeCtxPanel()).catch(() => {}); }
+  });
+  async function ctxMenuCheck () {
     await page.evaluate(() => bmApp._openCtxPanel(300, 200));
     await page.waitForTimeout(200);
     const r = await page.evaluate(() => {
@@ -578,7 +585,7 @@ if (PART === 'a') {
     await page.evaluate(() => bmApp._closeCtxPanel());
     if (opened === 'none') throw new Error('hovering Volume did not open its submenu');
     console.log(`      (${r.rows.length} rows with nothing playing: ${r.rows.join(', ')})`);
-  });
+  }
 
   // Readable menus in every theme (v3.34.0). In Light the dropdowns were dark
   // with dark text, 1.04 to 1, readable only under the pointer, from colours
