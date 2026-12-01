@@ -59,12 +59,17 @@ export function shapeOf (path) {
 /** Starts listening: a few times a second while the engine plays a song. */
 export function startShapes () {
   if (timer) return;
-  timer = setInterval(() => {
+  timer = setInterval(() => { try { sample(); } catch (_) {} }, 300);
+  window.addEventListener('beforeunload', save);
+}
+
+// one look at the level, into the part of the song it is in
+function sample () {
     const m = window.bmMusic, e = m?.engine;
     if (!m?.engineOwns?.() || !e?.el || e.el.paused) { if (dirty) save(); return; }
     const path = m.currentPath, d = e.duration, t = e.currentTime;
     if (!path || !(d > 8) || !(t >= 0)) return;
-    const a = e.getAnalyser?.(); if (!a) return;
+    const a = e.getAnalyser?.(); if (!a || typeof a.getFloatTimeDomainData !== 'function') return;
     if (!cur || cur.path !== path) { save(); cur = { path, v: decode(load()[path] || '') || new Uint8Array(PARTS) }; }
     if (!buf || buf.length !== a.fftSize) buf = new Float32Array(a.fftSize);
     a.getFloatTimeDomainData(buf);
@@ -74,6 +79,4 @@ export function startShapes () {
     const i = Math.min(PARTS - 1, Math.floor(t / d * PARTS));
     if (v > cur.v[i]) { cur.v[i] = v; dirty++; }
     if (dirty > 12) save();
-  }, 300);
-  window.addEventListener('beforeunload', save);
 }

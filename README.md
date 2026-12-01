@@ -30,7 +30,7 @@ by mpv as on the desktop.
     <td><img src="docs/media/smoke.jpg" alt="The Smoke visualiser"><br><sub>Smoke</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 14 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
+    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 16 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
   </tr>
 </table>
 
@@ -395,7 +395,7 @@ phone, and its own testing happens on real phones. What it does:
 - A PDF reader (pdf.js): pages that scroll, zoom, find, contents, a dark page
   for night, and each document opens where you left it, password ones
   included.
-- The 14 themes, a battery saver, and a log to share if something goes wrong
+- The 16 themes, a battery saver, and a log to share if something goes wrong
   (Settings, About).
 - Updates from this page. Once a day (Settings can turn it off) the app
   asks GitHub for the list of releases, and shows a card on Home when one

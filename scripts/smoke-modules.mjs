@@ -676,6 +676,39 @@ async function main() {
     if (settings({ hp: { bands: 'x' } }).hp !== null || settings({}).crossfeed !== false) throw new Error('not off by default');
   });
 
+  /* ── v3.60.0: a song's shape, and the sky's hours ───────────── */
+  await step('a song\'s shape is kept as it plays, quiet parts low and loud parts high, and is there the next time', async () => {
+    const { shapeOf, startShapes, PARTS } = await load('src/js/modules/song-shape.js');
+    if (shapeOf('/m/a.flac') !== null) throw new Error('a song never played has a shape');
+    // a stand-in engine: a 100 s song whose level rises along it
+    const eng = { el: { paused: false }, duration: 100, currentTime: 0, getAnalyser: () => ({ fftSize: 256, getFloatTimeDomainData: b => { const a = 0.01 + 0.5 * eng.currentTime / 100; for (let i = 0; i < b.length; i++) b[i] = (i % 2 ? a : -a); } }) };
+    globalThis.window.bmMusic = { engine: eng, currentPath: '/m/a.flac', engineOwns: () => true };
+    globalThis.btoa = globalThis.btoa || (s => Buffer.from(s, 'binary').toString('base64'));
+    globalThis.atob = globalThis.atob || (s => Buffer.from(s, 'base64').toString('binary'));
+    const realSet = globalThis.setInterval; let tick = null;
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    globalThis.window.addEventListener = globalThis.window.addEventListener || (() => {});
+    try { startShapes(); } finally { globalThis.setInterval = realSet; }
+    for (let t = 0; t < 50; t += 0.5) { eng.currentTime = t; tick(); }
+    const half = shapeOf('/m/a.flac');
+    if (!half || half.parts < PARTS * 0.45 || half.parts > PARTS * 0.55) throw new Error('after half the song, parts heard: ' + (half && half.parts));
+    for (let t = 50; t < 100; t += 0.5) { eng.currentTime = t; tick(); }
+    globalThis.window.bmMusic.currentPath = '/m/b.flac'; eng.currentTime = 1; tick();   // the next song: the first is saved
+    const full = shapeOf('/m/a.flac');
+    if (!full || full.parts < PARTS - 1) throw new Error('the whole song was not kept: ' + (full && full.parts));
+    if (!(full.at(0.95) > full.at(0.05) + 0.3)) throw new Error(`the loud end is not higher: ${full.at(0.05)} then ${full.at(0.95)}`);
+    if (!JSON.parse(localStorage.getItem('bm_shapes'))['/m/a.flac']) throw new Error('not kept in localStorage');
+    delete globalThis.window.bmMusic;
+  });
+
+  await step('Above the Clouds names the time of day from the clock', async () => {
+    const { skyAt, LOOKS, SKIES } = await load('src/js/scenes/sky.js');
+    const at = (h, m) => skyAt(new Date(2026, 11, 1, h, m));
+    const got = [at(4, 0), at(6, 0), at(12, 0), at(17, 0), at(19, 0)].join(' ');
+    if (got !== 'night dawn day dusk night') throw new Error('got ' + got);
+    if (LOOKS.map(x => x[0]).join() !== 'photo,print,planes,range' || SKIES[0][0] !== 'auto') throw new Error('looks or times changed');
+  });
+
   const bad = results.filter(r => !r).length;
   console.log(`\n${results.length - bad}/${results.length} checks passed.\n`);
   process.exit(bad ? 1 : 0);

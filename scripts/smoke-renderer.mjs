@@ -2486,7 +2486,7 @@ async function main() {
       click(tb);
       if (!list.classList.contains('open') || tb.getAttribute('aria-expanded') !== 'true') throw new Error('the Themes button did not open the list');
       const names = [...list.querySelectorAll('.tp .tp-name')].map(x => x.textContent);
-      if (names.length !== 16 || names.slice(0, 8).join() !== 'Dark,Light,Stage,Daylight,Glass,Flow,Ocean,Snow') throw new Error('the themes: ' + names);
+      if (names.length !== 18 || names.slice(0, 10).join() !== 'Modern,Modern Dawn,Dark,Light,Stage,Daylight,Glass,Flow,Ocean,Snow') throw new Error('the themes: ' + names);   // v3.60.0: Modern first
       if (/\p{Extended_Pictographic}/u.test(list.textContent)) throw new Error('an emoji in the themes list');
       click(list.querySelector('.tp[data-theme="ocean"]'));
       if (doc.documentElement.getAttribute('data-theme') !== 'ocean' || list.classList.contains('open')) throw new Error('choosing a theme: ' + doc.documentElement.getAttribute('data-theme') + ', open ' + list.classList.contains('open'));

@@ -430,6 +430,42 @@ if (PART === 'a') {
     await page.evaluate(() => window.bmApp.switchDest('video'));
   });
 
+  // v3.60.0: the Modern themes, their 3D sky on Home, and the fox in a mode of its own
+  await step('Modern numbers the sections and its Home is the 3D sky with the clock, the fox in a mode of its own', async () => {
+    const r = await page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const shown = e => !!e && (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden');
+      window.bmApp.applyTheme('modern'); window.bmApp.switchDest('video');
+      for (let i = 0; i < 60 && window.__bmScene?.def?.id !== 'sky'; i++) await wait(250);
+      await wait(1500);
+      const ws = document.getElementById('welcome-screen'), fox = document.getElementById('fox-stage');
+      const act = document.querySelector('.sidebar .sidebar-btn.active'), num = getComputedStyle(act, '::before').content;
+      const ico = act.querySelector('.ico');
+      const time = document.getElementById('mh-time');
+      const out = { scene: window.__bmScene?.def?.id, cost: window.__bmScene?.cost?.(), num, icoHidden: !shown(ico), font: getComputedStyle(document.body).fontFamily,
+        clock: shown(time) && /^\d\d:\d\d$/.test(time.textContent), foxAtHome: shown(fox), modes: [...document.querySelectorAll('#welcome-modes button')].map(b => b.dataset.m) };
+      await window.bmApp.setPlayMode('pet'); await wait(400);
+      out.foxInPet = shown(fox); out.skyInPet = shown(document.getElementById('scene-canvas')); out.restInPet = !!window.__bmScene?.resting;
+      await window.bmApp.setPlayMode('fox'); await wait(400);
+      window.bmApp.applyTheme('modern-dawn'); await wait(900);
+      const c = document.getElementById('scene-canvas').getBoundingClientRect(), w = ws.getBoundingClientRect();
+      out.dawn = { l: Math.round(c.left - w.left), t: Math.round(c.top - w.top), w: Math.round(c.width), ww: Math.round(w.width), clock: shown(time) };
+      window.bmApp.applyTheme('dark'); await wait(500);
+      out.after = { scene: window.__bmScene?.def?.id || null, cls: ws.className };
+      return out;
+    });
+    if (r.scene !== 'sky') throw new Error('Modern\'s Home has no sky: ' + JSON.stringify(r));
+    if (!/counter\(/.test(r.num) || !r.icoHidden) throw new Error('the sections are not numbered: ' + r.num);
+    if (!/Figtree/.test(r.font)) throw new Error('Modern\'s font is not Figtree: ' + r.font);
+    if (!r.clock) throw new Error('no clock on Modern\'s Home');
+    if (r.foxAtHome) throw new Error('the fox is in front of the scene');
+    if (r.modes.join() !== 'fox,pet' && !r.modes.join().startsWith('fox,pet,')) throw new Error('the modes are ' + r.modes.join());
+    if (!r.foxInPet || r.skyInPet || !r.restInPet) throw new Error('Fox mode does not show the fox alone with the sky resting: ' + JSON.stringify(r));
+    if (r.dawn.l < 20 || r.dawn.t < 20 || r.dawn.w > r.dawn.ww - 40 || r.dawn.clock) throw new Error('Modern Dawn\'s print is not in a mount: ' + JSON.stringify(r.dawn));
+    if (r.after.scene && r.after.scene !== null && /has-scene/.test(r.after.cls)) throw new Error('Dark kept the sky: ' + JSON.stringify(r.after));
+    console.log(`      (the sky drew ${r.cost?.frames ?? 0} frames)`);
+  });
+
   await step('GPU fluid solver builds and steps in real Chromium, or refuses cleanly', async () => {
     const r = await page.evaluate(async () => {
       const { FluidFX } = await import('./js/fluid.js');
