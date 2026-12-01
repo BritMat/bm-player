@@ -237,7 +237,7 @@ void main(){
 
   const buildStep = () => {
     // render the terrain cache in horizontal bands, a few per frame, so no single draw runs long
-    for (let k = 0; k < 2 && band < bands; k++, band++) {
+    for (let k = 0; k < (opt.bandsPerStep || 2) && band < bands; k++, band++) {
       const y0 = Math.floor(CH * band / bands), y1 = Math.floor(CH * (band + 1) / bands);
       gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, CW, y1 - y0); gl.viewport(0, 0, CW, CH);
       for (const [C, lit] of [[A, opt.song ? 0.12 : 1], [B, 1.25]]) { if (!C) continue; gl.bindFramebuffer(gl.FRAMEBUFFER, C.f); setU(PT, (u) => gl.uniform1f(u.uLit, lit)); gl.drawArrays(gl.TRIANGLES, 0, 3); }

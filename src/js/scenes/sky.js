@@ -34,12 +34,12 @@ export default {
   id: 'sky', name: 'Above the Clouds', maxDpr: 1.25, fps: 30,
   start (host) {
     const o = { look: host.opts.look || 'photo', sky: host.opts.sky || 'auto', accent: host.opts.accent || '#e8907a', clock: host.opts.clock || null };
-    const low = host.tier === 'low';
+    const low = host.tier === 'low', still = !!host.opts.still;   // Lite: one still picture, drawn whole in its first frame
     let w = host.w, h = host.h, dpr = host.dpr * (low ? 0.75 : 1);
     let gl = document.createElement('canvas'), eng = null, failed = false;
     let level = 0, swell = 0.5, phase = '', shown = 0, cleared = true, resizeT = 0, lastPhaseCheck = -1;
     const now = () => o.sky === 'auto' ? skyAt() : o.sky;
-    const font = "200 380px 'Spectral', Georgia, serif";
+    const font = "200 330px 'Spectral', Georgia, serif";
     const build = () => {
       eng?.stop(); eng = null;
       if (failed) return;
@@ -47,8 +47,8 @@ export default {
       phase = now();
       try {
         eng = makeSky(gl, { width: w, height: h, dpr, mode: o.look, phase, accent: o.accent, seed: 7, peakX: 0.68,
-          speed: host.reduced ? 0.5 : 1, breathe: () => swell,
-          text: o.look === 'planes' && o.clock ? { get: o.clock, font, y: h * 0.62 } : null });
+          speed: host.reduced ? 0.5 : 1, breathe: () => swell, bandsPerStep: still ? 10 : 2,
+          text: o.look === 'planes' && o.clock ? { get: o.clock, font, y: h * 0.56 } : null });
       } catch (e) { console.warn('[BM Player] the 3D sky could not start:', e); eng = null; }
       if (!eng) failed = true;
     };
