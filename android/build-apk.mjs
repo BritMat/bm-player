@@ -106,6 +106,8 @@ const FROM_DESKTOP = [
   'js/scenes/kit.js',
   // v3.48.0: the scene runner, and Aurora Lake for Home's scene picker (loaded when chosen)
   'js/scenes/runner.js', 'js/scenes/aurora.js', 'js/scenes/jellyfish.js', 'js/scenes/garden.js', 'js/scenes/koi.js',
+  // v3.60.0: Above the Clouds, the Modern themes' scene, and the songs' shapes it can draw
+  'js/scenes/sky.js', 'js/scenes/sky-gl.js', 'js/modules/song-shape.js',
   'js/play/sfx.js', 'js/play/fox-play.js', 'js/play/fox-voice.js', 'js/play/flow-toy.js', 'js/play/slice-game.js',
   'css/play.css', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/pdfjs-LICENSE.txt',
   'vendor/milkdrop/butterchurn.min.js', 'vendor/milkdrop/presets.js', 'vendor/milkdrop/previews.js', 'vendor/milkdrop/previews.jpg',
@@ -114,6 +116,9 @@ const FROM_DESKTOP = [
   'fonts/outfit-latin-wght-normal.woff2', 'fonts/outfit-latin-ext-wght-normal.woff2',
   'fonts/unbounded-latin-wght-normal.woff2', 'fonts/unbounded-latin-ext-wght-normal.woff2',
   'fonts/OFL-Outfit.txt', 'fonts/OFL-Unbounded.txt',
+  // v3.60.0: the Modern themes' fonts
+  'fonts/spectral-latin-200-normal.woff2', 'fonts/spectral-latin-300-normal.woff2', 'fonts/spectral-latin-ext-200-normal.woff2', 'fonts/spectral-latin-ext-300-normal.woff2',
+  'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2', 'fonts/OFL-Spectral.txt', 'fonts/OFL-Figtree.txt',
 ];
 
 const log = (...a) => console.log('[apk]', ...a);

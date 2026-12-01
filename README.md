@@ -6,7 +6,7 @@
 
 A desktop media player built on [Electron](https://www.electronjs.org), with
 [mpv](https://mpv.io) doing the playback. It plays video and music, and has an
-image gallery, PDF tools, IPTV, 14 themes, a music visualiser in nine styles
+image gallery, PDF tools, IPTV, 16 themes, a music visualiser in nine styles
 and a plugin system. There is an Android app too (a preview): the phone's
 music with the same visualiser, lyrics and themes, and its videos, played
 by mpv as on the desktop.
@@ -127,6 +127,18 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Modern (3.60.0). Two new themes, Modern and Modern Dawn, with a Home
+  that is a 3D scene drawn on the graphics card: peaks over a sea of
+  cloud, the light following the clock from first light to night, and the
+  clouds rising and settling with the music. The clock stands in the sky,
+  the song that is playing sits low in the cloud with its buttons, and the
+  sections are a numbered index. The same scene comes in three other looks:
+  a black and white print (Modern Dawn's, in a white mount), a screen print
+  with the clock behind the peaks, and The Song's Range, where the main
+  ridge is the shape of the song playing, lit up to where it has played. A
+  click on the ridge moves the song there. Any theme can show the scene
+  (Above the Clouds, in the scene menu). With a scene on, Home shows the
+  scene alone and the fox has a mode of its own.
 - Studio everywhere (3.55.0). Stage and Daylight, the other two looks from
   the Studio round, are themes now. Stage is warm and dark, with the
   sections as tabs along the top and the lyrics large. Daylight is light and
@@ -235,7 +247,7 @@ read by BM Player's built-in updater. You don't need to download them.
   recognition are often wrong.
 - An image gallery, PDF tools and IPTV.
 - Picture-in-picture, in a small window that stays on top.
-- 14 themes: four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
+- 16 themes: Modern and Modern Dawn (3.60.0), four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
   fluid of light whose colours, intensity, size, swirl and trails you can set), and
   nine artistic ones, each with an animated scene of its own: ocean light and
   bubbles, forest fireflies, city lights in neon rain, falling cherry blossom, and
