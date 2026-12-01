@@ -16,6 +16,7 @@ import { once } from '../lazy.js';
 import { SceneRunner } from '../scenes/runner.js';
 import { beatMeter } from '../scenes/kit.js';
 import { themeScene } from '../theme-scenes.js';
+import { startShapes } from '../modules/song-shape.js';
 
 // The fox's voice, Flow and Fruit (v3.47.0) load the first time they are used,
 // not at every start. The fox you can touch (fox-play.js) is the home screen
@@ -35,7 +36,7 @@ const GARDEN_TAPS = [['grow', 'Grow a flower'], ['gust', 'Gust']];
 // v3.59.0: what a tap does in the Koi Pond (scenes/koi.js TAPS)
 const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];
 // v3.60.0: Above the Clouds' three looks and its times of day (scenes/sky.js LOOKS, SKIES)
-const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print']];
+const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print'], ['range', 'The song\'s range']];
 const SKY_TIMES = [['auto', 'Follows the clock'], ['dawn', 'First light'], ['day', 'Daylight'], ['dusk', 'Dusk'], ['night', 'Night']];
 // The Modern themes' own scene is Above the Clouds, Modern Dawn's in its Silver print look.
 const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
@@ -325,6 +326,7 @@ export default class EffectsFeature {
   // tab (src/js/play). Nothing of it runs until it is used, and it stops
   // with the welcome screen (_syncEffects).
   wirePlayModes(){
+    startShapes();   // v3.60.0: each song's shape, for The Song's Range
     const ws=el('welcome-screen'), modes=el('welcome-modes');
     if(!ws||!modes)return;
     this._playMode='fox';

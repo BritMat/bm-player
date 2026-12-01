@@ -10,6 +10,9 @@
  *   photo    Living sky, the scene as it is
  *   print    Silver print, black and white with a warm tone and grain
  *   planes   Screen print, five inks with dots, the clock behind the peaks
+ *   range    The Song's Range: while a song plays in the app's engine, the
+ *            main ridge is the song's shape (modules/song-shape.js), lit up
+ *            to where it has played, and a click on it moves the song there
  *
  * The mountains are drawn once for a size and a time of day and kept, so a
  * frame costs only the clouds. A new size is drawn again after the window
@@ -17,8 +20,9 @@
  * Without WebGL2 a plain sky in the same colours is drawn instead.
  */
 import { makeSky } from './sky-gl.js';
+import { shapeOf } from '../modules/song-shape.js';
 
-export const LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print']];
+export const LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print'], ['range', 'The song\'s range']];
 export const SKIES = [['auto', 'Follows the clock'], ['dawn', 'First light'], ['day', 'Daylight'], ['dusk', 'Dusk'], ['night', 'Night']];
 
 /** The time of day for a clock time: dawn from 05:30, day from 08:30, dusk from 16:00, night from 18:30. */
@@ -40,13 +44,22 @@ export default {
     let level = 0, swell = 0.5, phase = '', shown = 0, cleared = true, resizeT = 0, lastPhaseCheck = -1;
     const now = () => o.sky === 'auto' ? skyAt() : o.sky;
     const font = "200 330px 'Spectral', Georgia, serif";
+    // The Song's Range: the song now playing in the engine, and what is known of its shape
+    let song = null, songPath = null, songParts = 0, songAt = 0, lastLook = -1;
+    const engine = () => { const m = window.bmMusic; return m?.engineOwns?.() && m.currentPath && m.engine?.duration > 8 ? m.engine : null; };
     const build = () => {
       eng?.stop(); eng = null;
       if (failed) return;
       gl = document.createElement('canvas');
       phase = now();
+      song = null;
+      if (o.look === 'range') {
+        const e = engine(), sh = e ? shapeOf(window.bmMusic.currentPath) : null;
+        songPath = e ? window.bmMusic.currentPath : null; songParts = sh ? sh.parts : 0;
+        song = { env: sh ? sh.at : () => 0.05, progress: () => { const x = engine(); return x ? x.currentTime / x.duration : 0; } };
+      }
       try {
-        eng = makeSky(gl, { width: w, height: h, dpr, mode: o.look, phase, accent: o.accent, seed: 7, peakX: 0.68,
+        eng = makeSky(gl, { width: w, height: h, dpr, mode: o.look === 'range' ? 'photo' : o.look, phase, accent: o.accent, seed: 7, peakX: 0.68, song: song && songPath ? song : null,
           speed: host.reduced ? 0.5 : 1, breathe: () => swell, bandsPerStep: still ? 10 : 2,
           text: o.look === 'planes' && o.clock ? { get: o.clock, font, y: h * 0.56 } : null });
       } catch (e) { console.warn('[BM Player] the 3D sky could not start:', e); eng = null; }
@@ -65,6 +78,12 @@ export default {
         // the time of day is looked at once a minute
         if (o.sky === 'auto' && Math.floor(t / 60) !== lastPhaseCheck) { lastPhaseCheck = Math.floor(t / 60); if (now() !== phase && eng) { phase = now(); eng.set({ phase }); } }
         swell += ((0.5 + level * 0.5) - swell) * Math.min(1, dt * 0.8);
+        // The Song's Range: built again for a new song, and as more of a first-heard song's shape comes in
+        if (o.look === 'range' && Math.floor(t) !== lastLook) {
+          lastLook = Math.floor(t);
+          const e = engine(), p = e ? window.bmMusic.currentPath : null, sh = p ? shapeOf(p) : null;
+          if (p !== songPath || (sh && sh.parts - songParts >= 6 && t - songAt > 15)) { songAt = t; build(); }
+        }
         const g = host.ctx, c = host.canvas;
         if (!eng) { plain(); return; }
         const ok = eng.render(t, dt);
@@ -82,8 +101,13 @@ export default {
         clearTimeout(resizeT); resizeT = setTimeout(build, 350);
       },
       beat (l) { level = l; },
+      pointer (kind, x) {
+        // a click on the range moves the song to that point
+        if (kind !== 'down' || o.look !== 'range' || !songPath) return;
+        const e = engine(); if (e && w > 0) e.seek(Math.max(0, Math.min(1, x / w)) * e.duration);
+      },
       set (key, value) {
-        if (key === 'look' || key === 'clock') { o[key] = value; build(); }
+        if (key === 'look' || key === 'clock') { o[key] = value; songPath = null; build(); }
         else if (key === 'sky') { o.sky = value; if (eng) { phase = now(); eng.set({ phase }); } }
         else if (key === 'accent') { o.accent = value; eng?.set({ accent: value }); }
       },
