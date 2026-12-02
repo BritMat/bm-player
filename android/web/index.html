@@ -141,6 +141,16 @@
   </section>
 
   <!-- ── Photos (v3.42.0) ──────────────────────────────────────────────── -->
+  <!-- v3.61.0: the Games tab (m-games.js), each game in a window of its own (GameActivity.java) -->
+  <section class="m-view hidden" id="v-games" data-tab="games">
+    <header class="m-top">
+      <h1 class="m-h1">Games</h1>
+    </header>
+    <div class="m-body">
+      <div class="m-scroll gm-list" id="gm-list"></div>
+    </div>
+  </section>
+
   <section class="m-view hidden" id="v-photos" data-tab="photos">
     <header class="m-top">
       <h1 class="m-h1">Photos</h1>
@@ -265,6 +275,7 @@
     <button type="button" data-tab="music"><span class="nav-ico" data-icon="music"></span><span class="nav-lbl">Music</span></button>
     <button type="button" data-tab="videos"><span class="nav-ico" data-icon="video"></span><span class="nav-lbl">Videos</span></button>
     <button type="button" data-tab="photos"><span class="nav-ico" data-icon="images"></span><span class="nav-lbl">Photos</span></button>
+    <button type="button" data-tab="games"><span class="nav-ico" data-icon="games"></span><span class="nav-lbl">Games</span></button>
     <button type="button" data-tab="settings"><span class="nav-ico" data-icon="settings"></span><span class="nav-lbl">Settings</span></button>
   </nav>
 </div>

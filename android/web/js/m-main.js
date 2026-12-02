@@ -17,6 +17,7 @@ import { initVideos, loadAll as loadVideos, openVideo, videoBack, videosState } 
 import { initSettings, applyTheme, refresh as refreshSettings } from './m-settings.js';
 import { initHome, homeVisible, homeBack } from './m-home.js';
 import { initPhotos, loadPhotos, photosState } from './m-photos.js';
+import { initGames, loadGames } from './m-games.js';
 import { initViewer, openImages, viewerBack, viewerOpen } from './m-viewer.js';
 import { initPdf, openPdf, pdfBack, pdfOpen } from './m-pdf.js';
 import { initSub, closeSub, subOpen } from './m-sub.js';
@@ -45,6 +46,7 @@ function showTab (t) {
   homeVisible(t === 'home');
   if (t === 'videos') loadVideos();
   if (t === 'photos') loadPhotos();
+  if (t === 'games') loadGames();
   if (t === 'settings') { refreshSettings(); refreshUpdate(); }
 }
 
@@ -155,6 +157,7 @@ function boot () {
     playing: () => !player.paused,
   });
   document.body.dataset.tab = tab;
+  initGames();
   initHome({ open: openEntry, resume: openEntry, openFav, browse, openPlayer });
   homeVisible(true);
   initUpdate();

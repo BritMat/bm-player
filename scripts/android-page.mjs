@@ -1322,6 +1322,34 @@ try {
   await until(() => window.__bmStarted === true, null, 20000);
   }
 
+  // v3.61.0: the Games tab, against Games.java's stand-in (m-android.js fakeGames)
+  step = 'games';
+  console.log('\n' + step);
+  {
+  await page.tap('#nav button[data-tab="games"]');
+  ok(await until(() => [...document.querySelectorAll('#gm-list .gm-h')].map(e => e.textContent).join() === 'Made for BM Player,By other people,Game Boy Advance,Your own'), 'the Games tab lists the four kinds');
+  ok(await ev(() => /Get/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"] .gm-go').textContent) && /KB/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"]').textContent)), 'a game not here yet: Get, and its size');
+  ok(await ev(() => /by Frank Force, MIT/.test(document.querySelector('#gm-list [data-id="lj-chess"]').textContent)), 'a game by someone else says who made it and its licence');
+  await page.tap('#gm-list [data-act="play"][data-id="trail"]');
+  ok(await until(() => /Getting it/.test(document.querySelector('#gm-list [data-id="trail"]')?.textContent || '')), 'Get: it is fetched');
+  ok(await until(() => window.__bmGameOpen?.url?.startsWith('https://b-trail.appassets.androidplatform.net/index.html?bg=')), `then it opens in its own window, on its own address (${await ev(() => window.__bmGameOpen?.url?.slice(0, 60))}…)`);
+  ok(await ev(() => window.__bmGameOpen.pad === 'arrows+space:Pause'), 'with the arrows and Pause on the screen, as Trail is played with keys');
+  ok(await until(() => /Play/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"] .gm-go')?.textContent || '') && !!document.querySelector('#gm-list [data-act="remove"][data-id="trail"]')), 'now here: Play, and a way to remove it');
+  await ev(() => { window.__bmGameOpen = null; });
+  await page.tap('#gm-list [data-act="play"][data-id="lj-chess"]');
+  ok(await until(() => window.__bmGameOpen?.url === 'https://b-lj-chess.appassets.androidplatform.net/games/chess.html?engine=min' && window.__bmGameOpen.pad === ''), 'a game by someone else opens as its author made it, with no buttons added');
+  await page.tap('#gm-list [data-act="addroms"]');
+  ok(await until(() => !!document.querySelector('#gm-list [data-act="rom"][data-id="abcdef012345"]')), 'Add GBA games: a game of yours is listed');
+  await ev(() => { window.__bmGameOpen = null; });
+  await page.tap('#gm-list [data-act="rom"][data-id="abcdef012345"]');
+  ok(await until(() => window.__bmGameOpen?.url?.startsWith('https://gba.appassets.androidplatform.net/index.html?rom=abcdef012345&') && window.__bmGameOpen.pad === 'gba'), 'it plays once the GBA player is fetched, with its whole pad');
+  await ev(() => localStorage.setItem('mock_games_fail', '1'));
+  await page.tap('#gm-list [data-act="play"][data-id="pairs"]');
+  ok(await until(() => document.getElementById('toast').classList.contains('on') && /could not be fetched: the server answered 404/.test(document.getElementById('toast').textContent)), 'a game that cannot be fetched: it says why');
+  await ev(() => localStorage.removeItem('mock_games_fail'));
+  await page.tap('#nav button[data-tab="home"]');
+  }
+
   // v3.48.0: the page started again lighter, after Android stopped its
   // process three times in a few minutes (MainActivity.restartPage)
   step = 'started lighter';

@@ -161,6 +161,12 @@ function stage() {
   // mpv's licences and where its source is (Settings, About, Licences).
   const lic = path.join(HERE, 'licenses');
   for (const f of walk(lic)) copy(f, path.join(www, 'licenses', path.relative(lic, f)));
+  // v3.61.0: the Games tab's list (the desktop's, with each file's length and
+  // SHA-256) and the GBA player's page. No game itself: each is fetched the
+  // first time it is wanted (Games.java), as on the desktop.
+  const games = path.join(WORK, 'assets', 'games');
+  copy(path.join(ROOT, 'main', 'games-catalog.json'), path.join(games, 'games-catalog.json'));
+  for (const f of walk(path.join(ROOT, 'src', 'games', 'gba'))) copy(f, path.join(games, 'gba', path.basename(f)));
   // The theme colours, the desktop's own: every theme there is one here.
   const css = ['style.css', 'themes.css'].map(f => fs.readFileSync(path.join(ROOT, 'src', 'css', f), 'utf8')).join('\n');
   const blocks = [...css.matchAll(/:root\[data-theme="([a-z0-9-]+)"\]\s*\{[^}]*\}/g)];

@@ -193,6 +193,24 @@ input { font: inherit; color: inherit; }
 .hu-go { min-height: 34px; padding: 0 14px; }
 .hu-x { width: 36px; height: 36px; color: var(--text-muted); }
 
+/* ── the Games tab (v3.61.0) ─────────────────────────────────────────── */
+.gm-list { padding: 0 0 24px; }
+.gm-h { margin: 18px 18px 8px; }
+.gm-sec { display: flex; flex-direction: column; }
+.gm-row { display: flex; align-items: center; }
+.gm-row + .gm-row { border-top: 1px solid var(--border); }
+.gm-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 10px 6px 10px 16px; text-align: left; }
+.gm-main:active { background: var(--hover); }
+.gm-art { flex: none; width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .9); font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+.gm-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gm-txt .t2 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gm-note { font-size: 12px; color: var(--text-muted); opacity: .85; }
+.gm-go { flex: none; min-width: 56px; padding: 7px 12px; border-radius: 16px; background: var(--surface2); border: 1px solid var(--border); font-size: 13.5px; font-weight: 650; text-align: center; color: var(--text); }
+.gm-spin { width: 18px; height: 18px; border-width: 2px; display: inline-block; vertical-align: middle; }
+.gm-missing .gm-main { opacity: .55; }
+.gm-foot { margin: 8px 18px 4px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+.gm-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 16px 4px; }
+
 /* ── the sheet and the toast ─────────────────────────────────────────── */
 .m-sheet-back { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .5); opacity: 0; transition: opacity .2s; }
 .m-sheet-back.on { opacity: 1; }

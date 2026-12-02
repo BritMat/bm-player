@@ -361,6 +361,17 @@ public class MainActivity extends Activity {
             return;
         }
         if (files.onResult(request, result, data)) return;   // the file picker (Files.pickMedia)
+        // v3.61.0: the Games tab's GBA games and folder of HTML games
+        if (request == REQ_GAMES_ROMS || request == REQ_GAMES_FOLDER) {
+            try {
+                JSONObject o = new JSONObject();
+                if (result == RESULT_OK && request == REQ_GAMES_ROMS) o.put("added", Games.addRoms(this, data));
+                if (result == RESULT_OK && request == REQ_GAMES_FOLDER) Games.setFolder(this, data);
+                o.put("e", "changed");
+                emit("games", o);
+            } catch (Exception e) { BMLog.w("games: " + e); }
+            return;
+        }
         super.onActivityResult(request, result, data);
     }
 
@@ -370,6 +381,22 @@ public class MainActivity extends Activity {
     void videoBehind(boolean on) {
         videoBehind = on;
         if (web != null) web.setBackgroundColor(on ? Color.TRANSPARENT : screen.barColor);
+    }
+
+    static final int REQ_GAMES_ROMS = 41, REQ_GAMES_FOLDER = 42;   // apart from MediaDelete's (31 to 33) and the rest
+
+    /** Android's picker for .gba files of your own (several at once), or for a folder of HTML games. */
+    void pickGames(boolean folder) {
+        try {
+            Intent i;
+            if (folder) i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            else {
+                i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(i, folder ? REQ_GAMES_FOLDER : REQ_GAMES_ROMS);
+        } catch (Exception e) { BMLog.w("games: the picker could not open: " + e); }
     }
 
     /** The window is on the screen (started, not behind other apps). */

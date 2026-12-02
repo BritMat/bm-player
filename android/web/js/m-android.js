@@ -209,6 +209,20 @@ const fakeMusic = {
 window.__bmFakeMusic = fakeMusic;
 if (!real) fakeMusic.revive();
 
+const fakeGames = {
+  have: new Set(), roms: [],
+  state () {
+    const g = (id, name, blurb, size, more = {}) => ({ id, name, blurb, size, extra: 0, installed: this.have.has(id), version: 1, ...more });
+    return {
+      builtin: [g('trail', 'Trail', 'Eat, grow, and do not run into yourself.', 5232, { keys: 'Arrow keys or W A S D, Space to pause' }), g('pairs', 'Pairs', 'Turn two cards; find the ones that match.', 5602)],
+      open: [g('lj-chess', 'Chess', 'The classic game of kings and pawns.', 59600, { by: 'Frank Force', licence: 'MIT', entry: 'games/chess.html', query: 'engine=min', extra: 760668 })],
+      core: { name: 'mGBA', version: '1.1.1', licence: 'MPL-2.0', size: 1200000, installed: this.have.has('core') },
+      roms: this.roms, folder: null, mine: [],
+    };
+  },
+  get (id) { setTimeout(() => { if (ls('mock_games_fail') === '1') { emit('games', { e: 'got', id, error: 'the server answered 404' }); return; } this.have.add(id); emit('games', { e: 'got', id }); }, 150); },
+};
+
 // The updater's stand-in (v3.44.0): GitHub has 9.9.0 when localStorage has
 // mock_update=1, the check fails with mock_update_fail=1, and Android has not
 // yet allowed installing with mock_update_perm=0. Install records the version.
@@ -269,6 +283,15 @@ const MOCK = {
   },
   vizInfo: () => JSON.stringify({ ok: true, allowed: MOCK.permission('mic') === 'granted', rate: 48000, size: 1024 }),
   videoShown (on) { window.__bmVideoShown = !!on; },
+  // v3.61.0: the Games tab's stand-in (Games.java): two of ours, one by someone else, the GBA player not here yet
+  gamesState: () => JSON.stringify(fakeGames.state()),
+  gamesGet (id) { fakeGames.get(id); },
+  gamesRemove (id) { fakeGames.have.delete(id); return true; },
+  gamesAddRoms () { fakeGames.roms.push({ id: 'abcdef012345', name: 'My Game' }); setTimeout(() => emit('games', { e: 'changed', added: 1 }), 50); },
+  gamesRemoveRom (id) { fakeGames.roms = fakeGames.roms.filter(r => r.id !== id); },
+  gamesPickFolder () {},
+  gamesClearFolder () {},
+  gameOpen (url, name, pad, bg) { window.__bmGameOpen = { url, name, pad, bg }; },
   openWith (src) { window.__bmOpenWith = src; },
   info: () => JSON.stringify({ version: ls('mock_version') || 'dev', versionCode: 0, sdk: +(ls('mock_sdk') || 34), release: '14', device: 'Desktop browser (test)', abis: [], webview: navigator.userAgent }),
   updateState: () => JSON.stringify(fakeUpd.s),

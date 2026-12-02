@@ -239,6 +239,42 @@ final class Bridge {
     @JavascriptInterface
     public void videoShown(boolean on) { PlaybackService.videoOpen = on; }
 
+    // ── the Games tab (Games, GameActivity, v3.61.0) ──────────────────
+    @JavascriptInterface
+    public String gamesState() { return Games.state(a); }
+
+    /** A game (or 'core', the GBA player's) fetched: { e: 'got', id, error } comes as a 'games' event. */
+    @JavascriptInterface
+    public void gamesGet(final String id) {
+        Games.get(a, id, new Games.Done() {
+            public void done(String error) {
+                try { JSONObject o = new JSONObject(); o.put("e", "got"); o.put("id", id); if (error != null) o.put("error", error); a.emit("games", o); }
+                catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public boolean gamesRemove(String id) { return Games.remove(a, id); }
+
+    @JavascriptInterface
+    public void gamesAddRoms() { onUi(new Runnable() { public void run() { a.pickGames(false); } }); }
+
+    @JavascriptInterface
+    public void gamesRemoveRom(String id) { Games.removeRom(a, id); }
+
+    @JavascriptInterface
+    public void gamesPickFolder() { onUi(new Runnable() { public void run() { a.pickGames(true); } }); }
+
+    @JavascriptInterface
+    public void gamesClearFolder() { Games.clearFolder(a); }
+
+    /** A game in its own window: url on its own address (Games.serve), pad the buttons it needs, bg its colour. */
+    @JavascriptInterface
+    public void gameOpen(final String url, final String name, final String pad, final String bg) {
+        onUi(new Runnable() { public void run() { GameActivity.open(a, url, name, pad, bg); } });
+    }
+
     /** Android's file picker: 'video', 'audio', 'image', 'pdf' or 'any'. The file comes back as an 'open' event. */
     @JavascriptInterface
     public void pickMedia(final String kind) {
