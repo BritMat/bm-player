@@ -791,9 +791,10 @@ if (PART === 'a') {
       const { themeScene, SCENE_THEMES } = await import('./js/theme-scenes.js');
       const aurora = (await import('./js/scenes/aurora.js')).default;
       const jellyfish = (await import('./js/scenes/jellyfish.js')).default;   // v3.49.0
-      const garden = (await import('./js/scenes/garden.js')).default;   // v3.59.0
       const koi = (await import('./js/scenes/koi.js')).default;         // v3.59.0
-      const defs = [aurora, jellyfish, garden, koi, ...SCENE_THEMES.map(themeScene)];
+      const defs = [aurora, jellyfish, koi, ...SCENE_THEMES.map(themeScene)];
+      // v3.62.0: where the page has WebGL2, the three must be drawn in 3D, not by their hand-drawn stand-ins
+      const gl2 = !!document.createElement('canvas').getContext('webgl2');
       const sizes = [[640, 360], [1280, 720], [1920, 1080]], out = [];
       for (const [W, H] of sizes) {
         for (const def of defs) {
@@ -807,23 +808,23 @@ if (PART === 'a') {
           while (!run.cost().frames && performance.now() - t0 < 5000) await new Promise(z => setTimeout(z, 5));
           const first = run.cost(), t1 = performance.now();
           await new Promise(z => setTimeout(z, 600));
-          // the page itself can be busy for a moment (seen once with the garden, which runs at 30 a second on its own): a second look before it counts as stopped
+          // the page itself can be busy for a moment (seen once with a scene that runs at 30 a second on its own): a second look before it counts as stopped
           if (run.cost().frames === first.frames) await new Promise(z => setTimeout(z, 600));
           const c2 = run.cost(), secs = (performance.now() - t1) / 1000, n = c2.frames - first.frames;
           const cost = { frames: n, msPerFrame: n ? (c2.frames * c2.msPerFrame - first.frames * first.msPerFrame) / n : 0, errors: c2.errors };
           // something drawn: a pixel lit somewhere along the middle row
           const g = c.getContext('2d'), row = g.getImageData(0, Math.floor(c.height * 0.4), c.width, 1).data;
           let lit = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 8) lit++;
-          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0 });
+          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0, in3D: !!run.scene?.drawnIn3D, gl2 });
           run.destroy(); c.remove();
         }
       }
       return out;
     });
-    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'garden', 'koi'].includes(x.id) && !x.lit));
-    if (r.length !== 42 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
+    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'koi'].includes(x.id) && (!x.lit || (x.gl2 && !x.in3D))));
+    if (r.length !== 39 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
     for (const size of ['640x360', '1280x720', '1920x1080']) {
-      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
+      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')}${x.in3D ? ' (3D)' : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
     }
   });
 

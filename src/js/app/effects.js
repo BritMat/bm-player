@@ -25,13 +25,11 @@ const playPart = name => once('play:' + name, { voice: () => import('../play/fox
 
 // The scenes Home can show instead of the theme's own (v3.48.0), each loaded
 // the first time it is chosen. 'theme' is the theme's own background.
-const SCENES = [['theme', 'The theme\'s own'], ['sky', 'Above the Clouds'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['garden', 'Butterfly Garden'], ['koi', 'Koi Pond']];
-const scenePart = id => once('scene:' + id, { sky: () => import('../scenes/sky.js'), aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), garden: () => import('../scenes/garden.js'), koi: () => import('../scenes/koi.js') }[id]);
+const SCENES = [['theme', 'The theme\'s own'], ['sky', 'Above the Clouds'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['koi', 'Koi Pond']];   // v3.62.0: the Butterfly Garden is gone
+const scenePart = id => once('scene:' + id, { sky: () => import('../scenes/sky.js'), aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), koi: () => import('../scenes/koi.js') }[id]);
 const AURORA_COLOURS = [['green', 'Green'], ['violet', 'Violet'], ['both', 'Both']];
 // v3.49.0: Jellyfish Drift's two looks (scenes/jellyfish.js LOOKS)
 const JELLY_LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];
-// v3.59.0: what a tap does in the Butterfly Garden (scenes/garden.js TAPS)
-const GARDEN_TAPS = [['grow', 'Grow a flower'], ['gust', 'Gust']];
 // v3.59.0: what a tap does in the Koi Pond (scenes/koi.js TAPS)
 const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];
 // v3.60.0: Above the Clouds' three looks and its times of day (scenes/sky.js LOOKS, SKIES)
@@ -408,9 +406,6 @@ export default class EffectsFeature {
       +'<div class="scene-opts" id="scene-jellyfish-opts"><div class="scene-opt-row" role="group" aria-label="How the jellyfish look">'
       +JELLY_LOOKS.map(([k,l])=>`<button type="button" data-look="${k}">${l}</button>`).join('')
       +'</div></div>'
-      +'<div class="scene-opts" id="scene-garden-opts"><div class="scene-opt-row" role="group" aria-label="What a tap does">'
-      +GARDEN_TAPS.map(([k,l])=>`<button type="button" data-tap="${k}">${l}</button>`).join('')
-      +'</div><label class="scene-opt-check"><input type="checkbox" id="scene-breeze"> Breeze</label></div>'
       +'<div class="scene-opts" id="scene-koi-opts"><div class="scene-opt-row" role="group" aria-label="What a tap does">'
       +KOI_TAPS.map(([k,l])=>`<button type="button" data-koi-tap="${k}">${l}</button>`).join('')
       +'</div><label class="scene-opt-check"><input type="checkbox" id="scene-petals"> Petals</label>'
@@ -421,18 +416,16 @@ export default class EffectsFeature {
     btn.addEventListener('click',e=>{ e.stopPropagation(); open(menu.classList.contains('hidden')); });
     menu.addEventListener('click',e=>{
       e.stopPropagation();
-      const s=e.target.closest('[data-scene]'), c=e.target.closest('[data-colour]'), lk=e.target.closest('[data-look]'), tp=e.target.closest('[data-tap]'), kt=e.target.closest('[data-koi-tap]');
+      const s=e.target.closest('[data-scene]'), c=e.target.closest('[data-colour]'), lk=e.target.closest('[data-look]'), kt=e.target.closest('[data-koi-tap]');
       if(s){ this.setScene(s.dataset.scene); if(s.dataset.scene==='theme') open(false); else this._sceneMarks(); }
       if(c){ store('bm_aurora_colour',c.dataset.colour); this._sceneRunner?.set('colour',c.dataset.colour); this._sceneMarks(); }
       const sl=e.target.closest('[data-sky-look]'), st=e.target.closest('[data-sky]');
       if(sl){ store('bm_sky_look',sl.dataset.skyLook); this._sceneRunner?.set('look',skyOpts().look); this._sceneMarks(); }
       if(st) this.setSky(st.dataset.sky);
       if(lk){ store('bm_jelly_look',lk.dataset.look); this._sceneRunner?.set('look',lk.dataset.look); this._sceneMarks(); }
-      if(tp){ store('bm_garden_tap',tp.dataset.tap); this._sceneRunner?.set('tap',tp.dataset.tap); this._sceneMarks(); }
       if(kt){ store('bm_koi_tap',kt.dataset.koiTap); this._sceneRunner?.set('tap',kt.dataset.koiTap); this._sceneMarks(); }
     });
     el('scene-shoot')?.addEventListener('change',e=>{ store('bm_aurora_shoot',e.target.checked?'1':'0'); this._sceneRunner?.set('shoot',e.target.checked); });
-    el('scene-breeze')?.addEventListener('change',e=>{ store('bm_garden_breeze',e.target.checked?'1':'0'); this._sceneRunner?.set('breeze',e.target.checked); });
     el('scene-petals')?.addEventListener('change',e=>{ store('bm_koi_petals',e.target.checked?'1':'0'); this._sceneRunner?.set('petals',e.target.checked); });
     el('scene-dance')?.addEventListener('change',e=>{ store('bm_koi_dance',e.target.checked?'1':'0'); this._sceneRunner?.set('dance',e.target.checked); });
     document.addEventListener('click',e=>{ if(!menu.classList.contains('hidden')&&!e.target.closest('#scene-pick')) open(false); });
@@ -457,10 +450,6 @@ export default class EffectsFeature {
     const look=store('bm_jelly_look')||'natural';
     for(const b of document.querySelectorAll('#scene-menu [data-look]')){ const on=b.dataset.look===look; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-jellyfish-opts')?.classList.toggle('hidden',id!=='jellyfish');
-    const tap=store('bm_garden_tap')||'grow';
-    for(const b of document.querySelectorAll('#scene-menu [data-tap]')){ const on=b.dataset.tap===tap; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
-    el('scene-garden-opts')?.classList.toggle('hidden',id!=='garden');
-    const bz=el('scene-breeze'); if(bz) bz.checked=store('bm_garden_breeze')!=='0';
     const ktap=store('bm_koi_tap')||'touch';
     for(const b of document.querySelectorAll('#scene-menu [data-koi-tap]')){ const on=b.dataset.koiTap===ktap; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-koi-opts')?.classList.toggle('hidden',id!=='koi');
@@ -495,7 +484,7 @@ export default class EffectsFeature {
     if(sid!=='theme'){
       try{ def=(await scenePart(sid)).default; }
       catch(e){ console.error('[BM Player] the scene '+sid+' could not be loaded:',e); this.showOSD('That scene could not be loaded'); }
-      opts=sid==='sky'?{ ...skyOpts(), still: lite }:{ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: id==='koi'?(store('bm_koi_tap')||'touch'):(store('bm_garden_tap')||'grow'), breeze: store('bm_garden_breeze')!=='0', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0' };
+      opts=sid==='sky'?{ ...skyOpts(), still: lite }:{ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: store('bm_koi_tap')||'touch', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0', still: lite };
     } else if(lite) def=themeScene(document.documentElement.getAttribute('data-theme')||'dark');
     if(tok!==this._sceneTok)return;
     this._sceneOn=!!def&&sid!=='theme';
