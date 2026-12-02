@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/md-browser.css">
 <link rel="stylesheet" href="css/play.css">
 <link rel="stylesheet" href="css/mobile.css">
+<link rel="stylesheet" href="css/modern-m.css">
 <script src="js/m-check.js"></script>
 <script src="js/lyrics-core.js"></script>
 <script type="module" src="js/m-main.js"></script>
@@ -47,11 +48,18 @@
         <button class="m-ib hu-x" type="button" id="home-upd-x" data-icon="x" aria-label="Later"></button>
       </div>
       <div class="home-scroll">
+        <!-- v3.61.0: Modern's clock, in the sky (m-home.js modernTick) -->
+        <div class="mh-clock" aria-hidden="true"><div class="mh-time" id="mh-time"></div><div class="mh-day" id="mh-day"></div></div>
         <div class="home-hero">
           <div class="fox-stage" id="fox-stage"><canvas id="fox-canvas"></canvas><div class="fox-fx" id="fox-fx"></div></div>
           <button class="home-talk" id="home-talk" type="button" aria-label="Talk to the fox"><span class="ht-ico" data-icon="mic"></span><span class="ht-lbl" id="home-talk-label">Talk</span></button>
           <h1 class="welcome-title home-title"><span class="wm-bm">BM</span> <span class="wm-player">Player</span></h1>
           <p class="home-hint" id="home-hint"></p>
+          <!-- v3.61.0: Modern's song over the clouds, in place of the music bar on Home -->
+          <div class="mh-now hidden" id="mh-now">
+            <button class="mh-song" id="mh-song" type="button"><span class="mh-k">Now playing</span><span class="mh-title" id="mh-title"></span><span class="mh-meta" id="mh-meta"></span></button>
+            <div class="mh-ctrl"><button class="m-ib" id="mh-prev" type="button" data-icon="prev" aria-label="Previous"></button><button class="m-ib mh-play" id="mh-play" type="button" aria-label="Play"></button><button class="m-ib" id="mh-next" type="button" data-icon="next" aria-label="Next"></button></div>
+          </div>
           <div class="home-actions">
             <button class="m-btn home-browse" id="home-browse" type="button"><span data-icon="folder"></span><span>Browse</span></button>
             <button class="m-btn m-btn-2 home-resume hidden" id="home-resume" type="button"><span class="hr-main"><span data-icon="resume"></span><span>Resume</span></span><span class="hr-sub" id="home-resume-sub"></span></button>

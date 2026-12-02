@@ -1272,6 +1272,56 @@ try {
   await until(() => window.__bmStarted === true, null, 20000);
   }
 
+  // v3.61.0: the Modern look on the phone (css/modern-m.css): Home is the
+  // sky with the time in it and the song over the clouds, the fox one of the
+  // ways to play, and the lists, the tabs and Settings ruled, not boxed.
+  step = 'Modern on the phone';
+  console.log('\n' + step);
+  {
+  const vis = sel => ev(q => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }, sel);
+  const modes = () => ev(() => [...document.querySelectorAll('#home-modes button')].map(b => b.textContent.trim()));
+  await ev(() => localStorage.setItem('bm_m_theme', 'dark'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok((await modes()).join() === 'Fox,Flow,Fruit' && await vis('#fox-stage'), 'a colour theme: Home is the fox, as before');
+  await ev(() => localStorage.setItem('bm_m_theme', 'modern'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(() => document.getElementById('v-home').classList.contains('has-scene'), null, 8000), 'Modern: Home is the sky');
+  ok(await until(() => [...document.querySelectorAll('#home-modes button')].map(b => b.textContent.trim()).join() === 'Scene,Fox,Flow,Fruit'), `the switch has Scene and Fox apart (${(await modes()).join(', ')})`);
+  ok(!(await vis('#fox-stage')) && !(await vis('.home-title')), 'the fox is out of the way');
+  ok(await until(() => /^\d\d:\d\d$/.test(document.getElementById('mh-time').textContent) && document.querySelector('.mh-clock').checkVisibility()), `the time is in the sky (${await ev(() => document.getElementById('mh-time').textContent)})`);
+  ok(await ev(() => getComputedStyle(document.querySelector('.m-h1')).fontFamily.includes('Spectral') && getComputedStyle(document.body).fontFamily.includes('Figtree')), 'Spectral for the titles, Figtree for the rest');
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await until(() => document.querySelectorAll('#mu-list .vrow.song').length >= 3);
+  ok(await ev(() => getComputedStyle(document.querySelector('#mu-chips .chip.on')).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('#mu-chips .chip.on'), '::after').height === '2px'), 'the tabs within a tab: words with a rule, not pills');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => !document.getElementById('mini').classList.contains('hidden') && document.getElementById('mini').checkVisibility()), 'a song plays: the music bar on the Music tab');
+  await page.tap('#nav button[data-tab="home"]');
+  ok(await until(() => !document.getElementById('mini').checkVisibility() && document.getElementById('mh-now').checkVisibility()), 'on Home the song shows over the clouds instead of the bar');
+  ok(await ev(() => document.getElementById('mh-title').textContent === document.getElementById('mini-title').textContent), `the same song (${await ev(() => document.getElementById('mh-title').textContent)})`);
+  await page.tap('#mh-play');
+  ok(await until(() => window.bmLyrics.music.engine.paused === true), 'its play button pauses it');
+  await page.tap('#mh-play');
+  await page.tap('#home-modes button[data-m="pet"]');
+  ok(await until(() => document.getElementById('fox-stage').checkVisibility() && getComputedStyle(document.getElementById('home-scene')).visibility === 'hidden'), 'Fox: the fox, on the theme\'s own background');
+  await ev(() => window.BMNative.back());
+  ok(await until(() => document.getElementById('v-home').dataset.mode === 'fox' && !document.getElementById('fox-stage').checkVisibility()), 'Back: the sky again');
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await ev(() => [...document.querySelectorAll('#st-themes .st-theme-group')].map(e => e.textContent).join() === 'Modern,Colours'), 'Settings: the Modern pair apart from the colour themes');
+  await ev(() => localStorage.setItem('bm_m_theme', 'modern-dawn'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(() => { const c = document.getElementById('home-scene'); const r = c.getBoundingClientRect(); return document.getElementById('v-home').classList.contains('has-scene') && r.top > 30 && r.height < innerHeight * 0.5 && getComputedStyle(c).borderTopWidth === '12px'; }), 'Modern Dawn: the sky a print in a white mount at the top');
+  await page.tap('#mini-close').catch(() => {});
+  await page.tap('#nav button[data-tab="music"]').catch(() => {});
+  await page.tap('#mini-close').catch(() => {});
+  await ev(() => { localStorage.setItem('bm_m_theme', 'dark'); localStorage.removeItem('bm_m_queue'); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  }
+
   // v3.48.0: the page started again lighter, after Android stopped its
   // process three times in a few minutes (MainActivity.restartPage)
   step = 'started lighter';

@@ -56,7 +56,11 @@ window.bmThemeBars = () => applyTheme(document.documentElement.dataset.theme || 
 
 export function initSettings ({ onShowAll, onRescan }) {
   const themes = $('st-themes');
-  themes.innerHTML = THEMES.map(([v, label]) => `<button type="button" class="st-theme" data-theme-pick="${v}" data-v="${v}"><span class="st-swatch" data-theme-swatch="${v}"></span><span>${esc(label)}</span></button>`).join('');
+  // v3.61.0: the Modern pair apart from the colour themes, as they are a look of their own
+  const pick = ([v, label]) => `<button type="button" class="st-theme" data-theme-pick="${v}" data-v="${v}"><span class="st-swatch" data-theme-swatch="${v}"></span><span>${esc(label)}</span></button>`;
+  const group = t => `<span class="st-theme-group">${t}</span>`;
+  themes.innerHTML = group('Modern') + THEMES.filter(t => t[0].startsWith('modern')).map(pick).join('')
+    + group('Colours') + THEMES.filter(t => !t[0].startsWith('modern')).map(pick).join('');
   themes.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) applyTheme(b.dataset.v); });
   // Each swatch shows its own theme's colours (themes.css gives every theme's tokens to its swatch too).
 

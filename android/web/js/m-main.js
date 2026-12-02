@@ -41,6 +41,7 @@ function showTab (t) {
   closeSub(true);
   for (const v of document.querySelectorAll('.m-view[data-tab]')) v.classList.toggle('hidden', v.dataset.tab !== t);
   for (const b of $('nav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === t);
+  document.body.dataset.tab = t;                     // v3.61.0: Modern's Home shows the song itself, not the music bar
   homeVisible(t === 'home');
   if (t === 'videos') loadVideos();
   if (t === 'photos') loadPhotos();
@@ -153,7 +154,8 @@ function boot () {
     api: { power: { battery: async () => !!call('onBattery'), onBattery: fn => on('battery', d => fn(!!d.onBattery)) } },
     playing: () => !player.paused,
   });
-  initHome({ open: openEntry, resume: openEntry, openFav, browse });
+  document.body.dataset.tab = tab;
+  initHome({ open: openEntry, resume: openEntry, openFav, browse, openPlayer });
   homeVisible(true);
   initUpdate();
   if (light) setTimeout(() => toast('Android stopped BM Player\'s screen several times to free memory, so it runs lighter until you close and reopen the app.', 5000), 1200);
