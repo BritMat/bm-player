@@ -415,7 +415,8 @@ void main(){
       L.push([pts[i][0] * S + nx, pts[i][1] * S + ny]); Rr.push([pts[i][0] * S - nx, pts[i][1] * S - ny]);
     }
     const thin = arm ? 1 : Math.min(1, w * S / 1.6);
-    const put = (p, ac, al) => { verts.set([p[0], p[1], ac, al, col[0], col[1], col[2], alpha * thin], n); n += 8; };
+    const a8 = alpha * thin, v = verts;
+    const put = (p, ac, al) => { v[n] = p[0]; v[n + 1] = p[1]; v[n + 2] = ac; v[n + 3] = al; v[n + 4] = col[0]; v[n + 5] = col[1]; v[n + 6] = col[2]; v[n + 7] = a8; n += 8; };
     for (let i = 0; i < m - 1; i++) {
       const u0 = i / (m - 1) + (arm ? 2 : 0), u1 = (i + 1) / (m - 1) + (arm ? 2 : 0);
       put(L[i], -1, u0); put(Rr[i], 1, u0); put(L[i + 1], -1, u1);
