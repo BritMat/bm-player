@@ -41,11 +41,15 @@ export function make (canvas, opt) {
   const COMMON = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uTime, uSeed;
+/* v3.62.2: uOne is always 1. Each loop ends on n * uOne, a count Direct3D's compiler cannot know, so it
+   keeps the loop a loop instead of writing its body out n times (with each fish's loop written out,
+   the pond's program took 13 s to build on the laptop's Iris Xe). */
+uniform int uOne;
 float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031 + uSeed * 0.013); q += dot(q, q.yzx + 31.32); return fract((q.x + q.y) * q.z); }
 vec2 h22(vec2 p){ return vec2(h12(p), h12(p + 17.31)); }
 float n2(vec2 x){ vec2 i = floor(x), f = fract(x); vec2 u = f*f*(3.-2.*f);
   return mix(mix(h12(i), h12(i+vec2(1,0)), u.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), u.x), u.y); }
-float fbm(vec2 p){ float a = 0., b = 0.5; for (int i = 0; i < 5; i++){ a += b * n2(p); p = mat2(0.8,-0.6,0.6,0.8) * p * 2.03; b *= 0.5; } return a; }
+float fbm(vec2 p){ float a = 0., b = 0.5; for (int i = 0; i < 5 * uOne; i++){ a += b * n2(p); p = mat2(0.8,-0.6,0.6,0.8) * p * 2.03; b *= 0.5; } return a; }
 /* pond coordinates: the screen's height is 1, the middle is 0 */
 vec2 pond(vec2 frag){ return (frag - 0.5 * uRes) / uRes.y; }
 `;
@@ -55,8 +59,8 @@ out vec4 o;
 /* round stones in cells, some left out: the height here (0 to 1) and the stone's colour */
 float stones(vec2 p, float gap, float tall, out vec3 col){
   vec2 c = floor(p); float h = 0.; col = vec3(0.);
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){
-    vec2 cell = c + vec2(i, j);
+  for (int k = 0; k < 9 * uOne; k++){
+    vec2 cell = c + vec2(k % 3 - 1, k / 3 - 1);
     if (h12(cell + 9.) < gap) continue;
     vec2 at = cell + 0.25 + 0.5 * h22(cell);
     float r = 0.32 + 0.2 * h12(cell + 5.), an = h12(cell + 6.) * 6.28;
@@ -105,7 +109,7 @@ vec2 waves(vec2 p){
   float t = uTime;
   vec2 g = (vec2(n2(p * 7. + vec2(t * 0.35, 0.)), n2(p * 7. + vec2(5.2, -t * 0.3))) - 0.5) * 0.25;
   g += (vec2(n2(p * 19. - vec2(t * 0.6, 0.)), n2(p * 19. + vec2(2.7, t * 0.55))) - 0.5) * 0.1;
-  for (int i = 0; i < 8; i++){
+  for (int i = 0; i < 8 * uOne; i++){
     if (uRing[i].w <= 0.) continue;
     float age = t - uRing[i].z; if (age < 0. || age > 5.) continue;
     vec2 d = p - uRing[i].xy; float r = length(d) + 1e-4;
@@ -144,7 +148,7 @@ void koi(vec2 p, int f, inout vec4 acc, inout float accDepth){
   float best = 9., bs = 0.; vec2 bdir = vec2(1., 0.), bpos = vec2(0.);
   vec2 head = pt(f, 0), mid = pt(f, ${K / 2});
   if (length(p - mid) > L * 0.85) return;
-  for (int i = 0; i < ${K - 1}; i++){
+  for (int i = 0; i < ${K - 1} * uOne; i++){
     vec2 a = pt(f, i), b = pt(f, i + 1); float h; float d = segD(p, a, b, h);
     if (d < best) { best = d; bs = (float(i) + h) / ${K - 1}.; bdir = normalize(a - b + 1e-6); bpos = mix(a, b, h); }
   }
@@ -210,7 +214,7 @@ float koiShadow(vec2 p, int f){
   vec2 mid = pt(f, ${K / 2});
   if (length(p - mid) > fi.x * 0.8) return 0.;
   float best = 9., bs = 0.;
-  for (int i = 0; i < ${K - 2}; i += 2){ vec2 a = pt(f, i), b = pt(f, i + 2); float h; float d = segD(p, a, b, h); if (d < best) { best = d; bs = (float(i) + 2. * h) / ${K - 1}.; } }
+  for (int i = 0; i < ${K - 2} * uOne; i += 2){ vec2 a = pt(f, i), b = pt(f, i + 2); float h; float d = segD(p, a, b, h); if (d < best) { best = d; bs = (float(i) + 2. * h) / ${K - 1}.; } }
   float w = fi.y * (1. - 0.8 * smoothstep(0.3, 1., bs)) * 1.1;
   return smoothstep(w + 0.02, w - 0.01, best) * 0.55;
 }
@@ -236,17 +240,17 @@ void main(){
   vec2 off = mix(vec2(-0.02, 0.026), toL * 0.06, clamp(gLant * 2.2, 0., 1.));
   float shade = 0.;
   vec2 sp = pf + off;
-  for (int f = 0; f < ${NF}; f++) shade = max(shade, koiShadow(sp + off * 0.6 * uFishI[f].z, f) * (1. - uFishI[f].z * 0.6));
-  for (int i = 0; i < ${NP}; i++){ if (uPad[i].z <= 0.) continue; vec2 lp; shade = max(shade, padMask(sp + off * 0.4, uPad[i], lp) * 0.8); }
+  for (int f = 0; f < ${NF} * uOne; f++) shade = max(shade, koiShadow(sp + off * 0.6 * uFishI[f].z, f) * (1. - uFishI[f].z * 0.6));
+  for (int i = 0; i < ${NP} * uOne; i++){ if (uPad[i].z <= 0.) continue; vec2 lp; shade = max(shade, padMask(sp + off * 0.4, uPad[i], lp) * 0.8); }
   floorC *= 1. - shade * (0.35 + 0.5 * clamp(gLant * 2.5, 0., 1.));
   // the water between: it takes the red first, then the rest, and glows a little green where lit
   vec3 col = floorC * exp(-vec3(1.5, 0.9, 1.05) * 0.7) + vec3(0.006, 0.011, 0.009) * gLight * 2.5;
   // the koi
   vec4 acc = vec4(0.); float accD = 2.;
-  for (int f = 0; f < ${NF}; f++) koi(p + g * 0.012 * (0.4 + uFishI[f].z), f, acc, accD);
+  for (int f = 0; f < ${NF} * uOne; f++) koi(p + g * 0.012 * (0.4 + uFishI[f].z), f, acc, accD);
   col = mix(col, acc.rgb, acc.a);
   // food and petals: food sinks, petals float
-  for (int i = 0; i < 16; i++){
+  for (int i = 0; i < 16 * uOne; i++){
     if (uBit[i].w <= 0.) continue;
     vec2 d = p - uBit[i].xy;
     if (uBit[i].w < 1.5) {
@@ -259,7 +263,7 @@ void main(){
     }
   }
   // the pads, on top, two of them with a flower
-  for (int i = 0; i < ${NP}; i++){
+  for (int i = 0; i < ${NP} * uOne; i++){
     if (uPad[i].z <= 0.) continue;
     vec2 lp; float m = padMask(p, uPad[i], lp);
     if (m <= 0.) continue;
@@ -401,7 +405,7 @@ void main(){
     gl.bindVertexArray(vao);
     if (!floorDone) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, floorFB); gl.viewport(0, 0, CW, CH);
-      gl.useProgram(P.floor.p); gl.uniform2f(P.floor.u.uRes, CW, CH); gl.uniform1f(P.floor.u.uSeed, opt.seed);
+      gl.useProgram(P.floor.p); gl.uniform2f(P.floor.u.uRes, CW, CH); gl.uniform1f(P.floor.u.uSeed, opt.seed); gl.uniform1i(P.floor.u.uOne, 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       floorDone = true;
       // the fish settle into their shapes before the first picture
@@ -412,7 +416,7 @@ void main(){
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, CW, CH);
     const u = P.main.u;
     gl.useProgram(P.main.p);
-    gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uTime, t); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uLevel, level);
+    gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uTime, t); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uLevel, level); gl.uniform1i(u.uOne, 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, floorT); gl.uniform1i(u.uFloor, 0);
     const fp = new Float32Array(NF * K * 2), fi = new Float32Array(NF * 4);
     fish.forEach((f, k) => {

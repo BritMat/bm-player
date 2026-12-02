@@ -39,6 +39,10 @@ export function make (canvas, opt) {
   const COMMON = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uSeed, uHz, uF, uTime;
+/* v3.62.2: uOne is always 1. Each loop ends on n * uOne, a count Direct3D's compiler cannot know, so it
+   keeps the loop a loop instead of writing its body out n times. On the laptop's Iris Xe the land
+   program with its loops written out did not finish building in two minutes. */
+uniform int uOne;
 const mat2 M2 = mat2(0.8, -0.6, 0.6, 0.8);
 const vec3 CAM = vec3(0., 0.45, 0.);
 const vec3 MOON = normalize(vec3(-0.62, 0.36, -0.32));
@@ -49,7 +53,7 @@ float n2(vec2 x){ vec2 i = floor(x), f = fract(x); vec2 u = f*f*(3.-2.*f);
 vec3 nd(vec2 x){ vec2 i = floor(x), f = fract(x); vec2 u = f*f*f*(f*(f*6.-15.)+10.), du = 30.*f*f*(f*(f-2.)+1.);
   float a = h12(i), b = h12(i+vec2(1,0)), c = h12(i+vec2(0,1)), d = h12(i+vec2(1,1));
   return vec3(a + (b-a)*u.x + (c-a)*u.y + (a-b-c+d)*u.x*u.y, du*(vec2(b-a, c-a) + (a-b-c+d)*u.yx)); }
-float fbm(vec2 p){ float a = 0., b = 0.5; for (int i = 0; i < 5; i++){ a += b * n2(p); p = M2 * p * 2.03; b *= 0.5; } return a; }
+float fbm(vec2 p){ float a = 0., b = 0.5; for (int i = 0; i < 5 * uOne; i++){ a += b * n2(p); p = M2 * p * 2.03; b *= 0.5; } return a; }
 /* the camera looks level, the picture moved down (a shifted lens), so the lake mirrors the sky exactly about the horizon */
 vec3 camRay(vec2 frag){ vec2 uv = (frag - vec2(0.5 * uRes.x, uHz * uRes.y)) / uRes.y; return normalize(vec3(uv, uF)); }
 /* land: the far shore with the range behind it, the near shores at the sides */
@@ -63,7 +67,7 @@ float landness(vec2 p){
 }
 float range(vec2 p){
   vec2 q = p * 0.11 + uSeed * 1.3; float a = 0., b = 0.5; vec2 d = vec2(0.);
-  for (int i = 0; i < 9; i++){ vec3 n = nd(q); d += n.yz; a += b * n.x / (1. + dot(d, d)); b *= 0.5; q = M2 * q * 2.02; }
+  for (int i = 0; i < 9 * uOne; i++){ vec3 n = nd(q); d += n.yz; a += b * n.x / (1. + dot(d, d)); b *= 0.5; q = M2 * q * 2.02; }
   float far = smoothstep(0., 22., p.y - shoreFar(p.x));
   float peaks = 0.;
   peaks += 13. * pow(max(0., 1. - length((p - vec2(-14., 62.)) * vec2(1., 0.8)) / 20.), 1.35);
@@ -75,8 +79,8 @@ float range(vec2 p){
 /* spruce: a cone in each cell, tall and close, a few cells empty */
 float spruce(vec2 p, float k){
   vec2 c = floor(p / 0.42); float best = 0.;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){
-    vec2 cell = c + vec2(i, j); vec2 r = h22(cell);
+  for (int q = 0; q < 9 * uOne; q++){
+    vec2 cell = c + vec2(q % 3 - 1, q / 3 - 1); vec2 r = h22(cell);
     if (r.x < 0.18) continue;
     vec2 at = (cell + 0.2 + 0.6 * r) * 0.42;
     float hgt = (0.9 + 1.1 * r.y) * k, rad = 0.26 + 0.1 * r.x;
@@ -101,36 +105,69 @@ float landH(vec2 p, bool trees){
   const LAND_FS = COMMON + `
 uniform vec2 uOff;
 layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oInfo;
-float shadowM(vec3 ro, vec3 rd){ float res = 1., t = 0.2; for (int i = 0; i < 40; i++){ vec3 p = ro + rd * t; float h = p.y - landH(p.xz, true); res = min(res, 5. * h / t); t += clamp(h, 0.05, 1.2); if (res < 0.003 || t > 60.) break; } return clamp(res, 0., 1.); }
 /* what a ray from ro sees of the land: its colour lit by the moon and the night sky, how much aurora light it takes, and how far */
 bool land(vec3 ro, vec3 rd, out vec3 col, out float take, out float dist){
+  // v3.62.2: one loop and one call of landH. Direct3D's compiler writes out the whole of landH in
+  // each place it is called, and the graphics driver then takes as long again to ready what it
+  // wrote. So the one call serves four stages in turn: along the ray till it meets the land (0),
+  // a few steps closer (1), the heights the shading needs round that point (2), and towards the
+  // moon for its shadow (3). In stage 2: 0-3 round the point with trees, for the slope, 4-7
+  // farther out without, for the mountain's broad shape, 8 the bare ground, 9 with its trees,
+  // 10-11 either side, for the valleys.
   float t = 0.05, tmax = 160.; bool hit = false;
-  for (int i = 0; i < 320; i++){ vec3 p = ro + rd * t; float dh = p.y - landH(p.xz, true); if (dh < 0.0015 * t) { hit = true; break; } t += max(0.4 * dh, 0.004 * t); if (t > tmax) break; }
-  dist = t;
+  int stage = 0, k = 0;
+  vec3 p = ro + rd * t, so = vec3(0.), n = vec3(0., 1., 0.);
+  float e = 0., E = 0., st = 0.2, res = 1., dif = 0.;
+  float hs[12];
+  dist = tmax;
+  for (int i = 0; i < 380 * uOne; i++){
+    vec2 q = p.xz; bool tr = true;
+    if (stage == 2) {
+      int m = k < 4 ? k : k < 8 ? k - 4 : 4;
+      vec2 o = vec2(m == 0 ? -1. : m == 1 ? 1. : 0., m == 2 ? -1. : m == 3 ? 1. : 0.) * (k < 4 ? e : E);
+      if (k == 10) o = vec2(0.8, 0.); else if (k == 11) o = vec2(-0.8, 0.);
+      q += o; tr = k < 4 || k == 9;
+    } else if (stage == 3) q = (so + MOON * st).xz;
+    float h = landH(q, tr);
+    if (stage == 0) {
+      float dh = p.y - h;
+      if (dh < 0.0015 * t) { hit = true; dist = t; stage = 1; k = 0; }
+      else { t += max(0.4 * dh, 0.004 * t); p = ro + rd * t; if (t > tmax || i >= 319) { dist = t; break; } }
+    } else if (stage == 1) {
+      t += 0.5 * (p.y - h); p = ro + rd * t;
+      k++; if (k == 5) { e = 0.0025 * t + 0.002; E = e * 7. + 0.15; stage = 2; k = 0; }
+    } else if (stage == 2) {
+      hs[k] = h; k++;
+      if (k == 12) {
+        n = normalize(vec3(hs[0] - hs[1], 2. * e, hs[2] - hs[3]));
+        dif = max(dot(n, MOON), 0.);
+        if (dif <= 0.001) { res = 0.; break; }
+        so = p + n * 0.1 + MOON * 0.05; st = 0.2; res = 1.; stage = 3; k = 0;
+      }
+    } else {
+      float hh = (so + MOON * st).y - h;
+      res = min(res, 5. * hh / st); st += clamp(hh, 0.05, 1.2); k++;
+      if (res < 0.003 || st > 60. || k == 40) break;
+    }
+  }
   if (!hit) return false;
-  for (int i = 0; i < 5; i++){ vec3 p = ro + rd * t; t += 0.5 * (p.y - landH(p.xz, true)); }
-  vec3 p = ro + rd * t;
-  float e = 0.0025 * t + 0.002;
-  vec3 n = normalize(vec3(landH(p.xz - vec2(e, 0), true) - landH(p.xz + vec2(e, 0), true), 2. * e, landH(p.xz - vec2(0, e), true) - landH(p.xz + vec2(0, e), true)));
   float rn = n2(p.xz * 2.3) * 0.6 + n2(p.xz * 9.) * 0.4;
   // a tree is where the trees stand up off the ground here, not wherever the ray stopped a little above it
-  float bare = landH(p.xz, false), tree = landH(p.xz, true) - bare;
+  float bare = hs[8], tree = hs[9] - bare;
   float rs = n2(p.xz * 0.22) * 0.65 + n2(p.xz * 0.9) * 0.35;
   vec3 rock = mix(vec3(0.014, 0.014, 0.016), vec3(0.042, 0.04, 0.042), rn) * mix(0.45, 1., smoothstep(1.5, 4., p.y));
   // snow lies where the mountain's broad shape is gentle enough to hold it; the small bumps only
   // break it here and there, and gullies down the faces show the rock in streaks
-  float E = e * 7. + 0.15;
-  vec3 nc = normalize(vec3(landH(p.xz - vec2(E, 0), false) - landH(p.xz + vec2(E, 0), false), 2. * E, landH(p.xz - vec2(0, E), false) - landH(p.xz + vec2(0, E), false)));
+  vec3 nc = normalize(vec3(hs[4] - hs[5], 2. * E, hs[6] - hs[7]));
   vec2 down = normalize(nc.xz + 1e-4);
   float gully = n2(vec2(dot(p.xz, vec2(-down.y, down.x)) * 1.1, dot(p.xz, down) * 0.25));
   float snow = smoothstep(0.42, 0.6, nc.y + 0.15 * (n.y - nc.y) * exp(-t * 0.015) + 0.12 * (rs - 0.5) - 0.3 * smoothstep(0.4, 0.8, gully) * (1. - nc.y))
              * smoothstep(2.8, 5.5, p.y + rs * 2.);
   vec3 alb = mix(rock, vec3(0.5, 0.55, 0.64), snow);
   // valleys darker: less sky reaches them
-  float occ = smoothstep(-1., 6., p.y - 0.5 * landH(p.xz + vec2(0.8, 0.), false) - 0.5 * landH(p.xz - vec2(0.8, 0.), false) + 3.);
+  float occ = smoothstep(-1., 6., p.y - 0.5 * hs[10] - 0.5 * hs[11] + 3.);
   if (tree > 0.08) alb = mix(vec3(0.006, 0.01, 0.009), vec3(0.016, 0.024, 0.02), rn) + vec3(0.3, 0.32, 0.36) * smoothstep(0.75, 0.98, n.y) * 0.25;
-  float dif = max(dot(n, MOON), 0.);
-  float sh = dif > 0.001 ? shadowM(p + n * 0.1 + MOON * 0.05, MOON) : 0.;
+  float sh = dif > 0.001 ? clamp(res, 0., 1.) : 0.;
   sh = mix(sh, 1., 0.15);
   vec3 sky = vec3(0.02, 0.03, 0.06);
   col = alb * (vec3(0.46, 0.53, 0.72) * dif * sh * 1.05 + sky * (0.3 + 0.7 * n.y) * 0.85 * (0.5 + 0.5 * occ));
@@ -169,7 +206,7 @@ float lineZ(float x, float t, float k, float D){
 vec3 curtain(vec3 rd, float t, float k, float D, float H0, float HT, float gain){
   float lh = length(rd.xz); vec2 hd = rd.xz / lh; float te = rd.y / lh;
   float s = D / max(hd.y, 0.08);
-  for (int i = 0; i < 4; i++) s = lineZ(s * hd.x, t, k, D) / max(hd.y, 0.08);
+  for (int i = 0; i < 4 * uOne; i++) s = lineZ(s * hd.x, t, k, D) / max(hd.y, 0.08);
   float x = s * hd.x, h = s * te;
   float base = H0 + 2.5 * sin(x * 0.03 + t * 0.02 + k) + 2. * fbm(vec2(x * 0.05, t * 0.02 + k));
   float rel = h - base;
@@ -242,7 +279,7 @@ void main(){
   if (kind < 0.25) {
     col = skyCol(rd) + stars(rd, uTime) + aurAt(frag);
     // stars of yours, and a shooting star
-    for (int i = 0; i < 8; i++){ if (uStar[i].z <= 0.) continue; float d = length(frag - uStar[i].xy); float age = uTime - uStar[i].w; col += vec3(0.9, 0.95, 1.) * smoothstep(3.5 * uStar[i].z, 0., d) * (1.2 + 2. * exp(-age * 1.5)) * smoothstep(0., 0.6, age); }
+    for (int i = 0; i < 8 * uOne; i++){ if (uStar[i].z <= 0.) continue; float d = length(frag - uStar[i].xy); float age = uTime - uStar[i].w; col += vec3(0.9, 0.95, 1.) * smoothstep(3.5 * uStar[i].z, 0., d) * (1.2 + 2. * exp(-age * 1.5)) * smoothstep(0., 0.6, age); }
     if (uShoot.w > 0.) { vec2 a = uShoot.xy, b = a + vec2(-0.32, -0.12) * uRes.y * uShoot.z; vec2 pa = frag - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); float d = length(pa - ba * h); col += vec3(0.85, 0.92, 1.) * smoothstep(1.6, 0., d) * h * h * uShoot.w * 1.4; }
   } else if (kind < 0.6) {
     col = decode(cc) + auroraLight * cc.a * 0.6;
@@ -254,7 +291,7 @@ void main(){
     float tt = uTime * 0.6;
     g += (vec2(n2(wp * vec2(0.9, 2.2) + vec2(tt, 0.)), n2(wp * vec2(0.9, 2.2) + vec2(4.1, tt))) - 0.5) * 0.06;
     g += (vec2(n2(wp * vec2(3.1, 7.) - vec2(tt * 1.7, 0.)), n2(wp * vec2(3.1, 7.) + vec2(9.3, tt * 1.4))) - 0.5) * 0.03;
-    for (int i = 0; i < 6; i++){ if (uRipple[i].z <= 0.) continue; float age = uTime - uRipple[i].z; float d = length(wp - uRipple[i].xy); float ring = d - age * 1.1; g += normalize(wp - uRipple[i].xy + 1e-4) * sin(ring * 14.) * exp(-ring * ring * 6.) * exp(-age * 0.8) * 0.12 * uRipple[i].w; }
+    for (int i = 0; i < 6 * uOne; i++){ if (uRipple[i].z <= 0.) continue; float age = uTime - uRipple[i].z; float d = length(wp - uRipple[i].xy); float ring = d - age * 1.1; g += normalize(wp - uRipple[i].xy + 1e-4) * sin(ring * 14.) * exp(-ring * ring * 6.) * exp(-age * 0.8) * 0.12 * uRipple[i].w; }
     g *= 1. + 0.6 * uLevel;
     // the waves move what the water shows: little near, more far, as the angle flattens
     vec2 off = vec2(g.x, g.y * 1.6) * uRes.y * 0.12 / (1. + tw * 0.08);
@@ -300,7 +337,7 @@ void main(){
   let shoot = { x: 0, y: 0, len: 0, at: -99, next: 6 + Math.random() * 10 };
   let lean = 0;
   const pal = () => (PAL[opt.colour] || PAL.green).flat();
-  const common = (u, t) => { gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uHz, HZ); gl.uniform1f(u.uF, portrait ? 1.05 : 1.25); gl.uniform1f(u.uTime, t); };
+  const common = (u, t) => { gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uHz, HZ); gl.uniform1f(u.uF, portrait ? 1.05 : 1.25); gl.uniform1f(u.uTime, t); gl.uniform1i(u.uOne, 1); };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
 
   function render (t, dt = 0.033) {
