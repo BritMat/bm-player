@@ -127,7 +127,7 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
-- The scenes in 3D (3.62.2). Aurora Lake, the Koi Pond and Jellyfish Drift
+- The scenes in 3D (3.62.3). Aurora Lake, the Koi Pond and Jellyfish Drift
   are drawn on the graphics card, as Above the Clouds is. Aurora Lake has
   curtains of light with a sharp lower edge and rays, held upside down in
   the lake below snowy peaks lit by the moon. The Koi Pond is at night,
