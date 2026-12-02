@@ -206,9 +206,14 @@ let earlyOpen = null;
 if (PART === 'b' && VIDEO) {
   await page.waitForFunction(() => window.bmApp, null, { timeout: 15000 });
   const mpvReady = await page.evaluate(async () => { const r = await window.api.mpv.cmd('get_property', 'idle-active'); return !(r && r.error); });
+  const tOpen = Date.now();
   await page.evaluate(f => bmApp.playMedia([f]), VIDEO);
-  await page.waitForTimeout(5000);
-  earlyOpen = { mpvReady, t: await page.evaluate(() => bmApp.currentTime || 0) };
+  // v3.62.3: up to 15 s for it to be a second in, and how long it took said. With a fixed 5 s it failed
+  // once on the laptop (3.62.2, at 0.00 s), after passing there every time before with the same code.
+  // What this guards against, a file opened early that never plays, still fails.
+  let tEarly = 0;
+  while (Date.now() - tOpen < 15000) { tEarly = await page.evaluate(() => bmApp.currentTime || 0); if (tEarly > 1) break; await page.waitForTimeout(250); }
+  earlyOpen = { mpvReady, t: tEarly, ms: Date.now() - tOpen };
   await page.evaluate(() => bmApp.stop());
 }
 
@@ -963,7 +968,8 @@ if (PART === 'b') {
   if (earlyOpen) {
     await step('a file opened before mpv has started still plays', () => {
       if (earlyOpen.mpvReady) console.log('      (mpv was already up, so this run could not test the early case)');
-      if (!(earlyOpen.t > 1)) throw new Error(`nothing played: position ${earlyOpen.t.toFixed(2)}s five seconds after opening`);
+      if (!(earlyOpen.t > 1)) throw new Error(`nothing played: position ${earlyOpen.t.toFixed(2)}s fifteen seconds after opening`);
+      console.log(`      (a second into the film ${(earlyOpen.ms / 1000).toFixed(1)} s after it was opened${earlyOpen.mpvReady ? '' : ', mpv not yet started when it was'})`);
     });
   }
   await step('in-app engine plays a real file through bmfile://', async () => {
