@@ -127,6 +127,16 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- The phone (3.61.0). On Android the songs now play in mpv, in Android
+  itself, not in the app's page: they go on unbroken with the screen off,
+  another app in front or on Bluetooth headphones, where before they could
+  break up, jump ahead or skip. mpv opens the next song before it is needed
+  and goes into it with no gap, and the notification, the lock screen and
+  the headset work it directly. The equaliser, the sound modes and the
+  visualisers work as before. The Modern themes are made for the phone's
+  small screen: the sky on Home with the time in it and the song low over
+  the clouds, the fox as one of the ways to play, and the lists, tabs and
+  Settings ruled rather than boxed. And the phone has the Games tab.
 - Modern (3.60.0). Two new themes, Modern and Modern Dawn, with a Home
   that is a 3D scene drawn on the graphics card: peaks over a sea of
   cloud, the light following the clock from first light to night, and the
@@ -322,10 +332,19 @@ phone, and its own testing happens on real phones. What it does:
   only the rows on screen are drawn.
 - Plays on behind other apps and with the screen off, with the controls in
   the notification, on the lock screen, and on wired and Bluetooth
-  headphones. It pauses when headphones are pulled out.
+  headphones. Since 3.61.0 the songs play in mpv, in Android itself, so
+  nothing in the app's page can hold them up: one song goes into the next
+  with no gap, a call pauses the music and it plays on after, and it pauses
+  when headphones are pulled out or a Bluetooth headset goes. The music
+  plays on if Android closes the app's window, and the window shows it
+  again when it opens. Settings, Music player can choose the phone's web
+  engine instead, which has crossfades.
 - Now Playing with the album art, or the visualiser behind the controls: all
   nine styles, MilkDrop with its preset browser, full screen if you like,
-  and the line being sung over the picture.
+  and the line being sung over the picture. With mpv the visualiser hears
+  the music through Android, which asks for the microphone permission for
+  that the first time (nothing is recorded, and only BM Player's own sound
+  is heard).
 - A home screen like the desktop's: the fox, **Browse** (a file, your music,
   videos or photos) and **Resume** (the video or the music you left), the
   things you opened last, your favourites (the star on a song, a video, a
@@ -395,8 +414,20 @@ phone, and its own testing happens on real phones. What it does:
 - A PDF reader (pdf.js): pages that scroll, zoom, find, contents, a dark page
   for night, and each document opens where you left it, password ones
   included.
-- The 16 themes, a battery saver, and a log to share if something goes wrong
-  (Settings, About).
+- The 18 themes, a battery saver, and a log to share if something goes wrong
+  (Settings, About). The two Modern themes are made for the phone: the sky
+  on Home with the time in it and the song playing low over the clouds,
+  Modern Dawn's as a print in a white mount, Spectral and Figtree for the
+  type, and the lists, tabs and Settings ruled rather than boxed. With a
+  scene on Home, in any theme, the fox steps aside and has a mode of its
+  own (Scene, Fox, Flow, Fruit).
+- A Games tab, as on the desktop: five games made for BM Player and fifteen
+  from Frank Force's LittleJS Arcade (chess, checkers, Go, solitaire, pool
+  and more), each fetched the first time and checked before it is kept,
+  your own Game Boy Advance games played by mGBA (no game comes with the
+  app), and a folder of your own HTML games. A game plays in a window of
+  its own with no way to the app or the internet. Games made for a keyboard
+  get buttons on the screen, and the GBA player a whole pad.
 - Updates from this page. Once a day (Settings can turn it off) the app
   asks GitHub for the list of releases, and shows a card on Home when one
   has a newer APK. Nothing downloads until you choose **Update**. The
