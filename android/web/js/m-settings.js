@@ -7,7 +7,7 @@
  * log for a problem report and the licences.
  */
 import { $, esc, sheet, toast } from './m-ui.js';
-import { call, info, permission } from './m-android.js';
+import { call, info, permission, on } from './m-android.js';
 import { power, setSaverMode } from './power.js';
 import { perf } from './perf.js';
 import { showAll, setShowAll, lib } from './m-library.js';
@@ -20,9 +20,9 @@ import { gestures, setGesture } from './m-vgest.js';
 import { sfx } from './play/sfx.js';
 import { recent, clearRecent } from './m-recent.js';
 import { favs, clearFavs, homeRows, setHomeRow } from './m-favs.js';
-import { keepQueue, setKeepQueue } from './m-player.js';
+import { keepQueue, setKeepQueue, player } from './m-player.js';
 
-export const THEMES = [['dark', 'Dark'], ['light', 'Light'], ['stage', 'Stage'], ['daylight', 'Daylight'], ['midnight', 'Midnight'], ['ocean', 'Ocean'], ['northern', 'Northern'], ['forest', 'Forest'], ['dracula', 'Dracula'],
+export const THEMES = [['modern', 'Modern'], ['modern-dawn', 'Modern Dawn'], ['dark', 'Dark'], ['light', 'Light'], ['stage', 'Stage'], ['daylight', 'Daylight'], ['midnight', 'Midnight'], ['ocean', 'Ocean'], ['northern', 'Northern'], ['forest', 'Forest'], ['dracula', 'Dracula'],
   ['cyberpunk', 'Cyberpunk'], ['sunset', 'Sunset'], ['golden', 'Golden'], ['sakura', 'Sakura'], ['lavender', 'Lavender'], ['snow', 'Snow'], ['glass', 'Glass']];
 
 /** A CSS colour as #rrggbb, laid over black where it is see-through. */
@@ -56,7 +56,11 @@ window.bmThemeBars = () => applyTheme(document.documentElement.dataset.theme || 
 
 export function initSettings ({ onShowAll, onRescan }) {
   const themes = $('st-themes');
-  themes.innerHTML = THEMES.map(([v, label]) => `<button type="button" class="st-theme" data-theme-pick="${v}" data-v="${v}"><span class="st-swatch" data-theme-swatch="${v}"></span><span>${esc(label)}</span></button>`).join('');
+  // v3.61.0: the Modern pair apart from the colour themes, as they are a look of their own
+  const pick = ([v, label]) => `<button type="button" class="st-theme" data-theme-pick="${v}" data-v="${v}"><span class="st-swatch" data-theme-swatch="${v}"></span><span>${esc(label)}</span></button>`;
+  const group = t => `<span class="st-theme-group">${t}</span>`;
+  themes.innerHTML = group('Modern') + THEMES.filter(t => t[0].startsWith('modern')).map(pick).join('')
+    + group('Colours') + THEMES.filter(t => !t[0].startsWith('modern')).map(pick).join('');
   themes.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) applyTheme(b.dataset.v); });
   // Each swatch shows its own theme's colours (themes.css gives every theme's tokens to its swatch too).
 
@@ -73,6 +77,29 @@ export function initSettings ({ onShowAll, onRescan }) {
   });
   $('st-lyr-clear').addEventListener('click', clearLyrics);
   $('st-lyr-save').addEventListener('click', saveLyrics);
+  // v3.61.0: the music player: mpv in Android where it can run, the web engine where it cannot or when chosen.
+  const mi = player.nativeInfo || {}, mp = $('st-mplayer');
+  mp.querySelector('[data-v="mpv"]').disabled = !mi.available;
+  const musicNote = () => {
+    const now = player.engineName;
+    $('st-mplayer-note').textContent = !mi.available ? `mpv cannot play the music here${mi.reason ? ': ' + mi.reason : '.'} The phone's web engine plays it.`
+      : now === 'mpv' ? 'mpv plays the songs in Android: they go on unbroken with the screen off, another app in front, or on Bluetooth.'
+        : 'The phone\'s web engine plays the songs in the page, with crossfades. Android may slow it with the screen off.';
+    $('st-hear-row').classList.toggle('hidden', now !== 'mpv' || permission('mic') === 'granted');
+  };
+  seg('st-mplayer', player.engineName, v => {
+    if (v === 'mpv' && !mi.available) return;
+    call('musicChoose', v === 'mpv');
+    player.useEngine(v, 'chosen in Settings');
+    musicNote();
+    toast(v === 'mpv' ? 'The music plays with mpv' : 'The music plays with the phone\'s web engine', 1600);
+  });
+  $('st-hear').addEventListener('click', () => {
+    if (permission('mic') === 'denied') { call('openAppSettings'); return; }
+    call('requestPermission', 'mic');
+  });
+  on('permission', () => { musicNote(); if (permission('mic') === 'granted' && player.engine?.native) player.engine.getAnalyser().allowed = true; });
+  musicNote();
   // The video player: mpv where it can run, the web engine where it cannot or when chosen.
   const vp = $('st-vplayer');
   vp.querySelector('[data-v="mpv"]').disabled = !mpv.info.available;

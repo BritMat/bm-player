@@ -20,6 +20,13 @@
  * chosen. Tap the sky for a star, the lake for ripples; its lights sway with
  * the music. On Low quality it is a still picture that moves when touched.
  *
+ * v3.61.0: with a scene showing (one chosen, or Modern's Above the Clouds),
+ * the fox steps out of the way: the switch at the top has Scene, Fox, Flow
+ * and Fruit, and the fox is one of the ways to play, as on the desktop.
+ * Scene is Home itself (mode 'fox' inside, as it always was), Fox ('pet')
+ * the fox on the theme's background. The Modern themes put the time in the
+ * sky and the song playing low over the clouds, in place of the music bar.
+ *
  * Everything here draws only while it can be seen: the Home tab showing,
  * nothing over it (Now Playing, a video, a picture, a document), the app in
  * front, and in Fox mode not resting (two minutes untouched, power.js). The
@@ -52,7 +59,7 @@ const h = { visible: false, fg: true, mode: 'fox', fox: null, fluid: null, theme
   opts: null, musicT: 0, hintT: 0, plays: 0, scene: null, sceneId: 'theme', sceneTok: 0 };
 
 // v3.48.0: the scenes Home can show instead of the theme's own, loaded when chosen
-const SCENES = [['theme', 'The theme\'s own', 'Its colours\' own background'], ['aurora', 'Aurora Lake', 'A mountain lake under the northern lights'],
+const SCENES = [['theme', 'The theme\'s own', 'Its colours\' own background'], ['sky', 'Above the Clouds', 'Peaks over a sea of cloud, in 3D'], ['aurora', 'Aurora Lake', 'A mountain lake under the northern lights'],
   ['jellyfish', 'Jellyfish Drift', 'Jellyfish pulsing in deep water, in time with the music'],
   ['garden', 'Butterfly Garden', 'Butterflies over a garden bed, landing on the flowers'],   // v3.59.0
   ['koi', 'Koi Pond', 'Koi under lily pads at night, swimming round in time with the music']];   // v3.59.0
@@ -61,10 +68,13 @@ const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];   // v3.59.0:
 const LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];       // v3.49.0: Jellyfish Drift's (scenes/jellyfish.js)
 const COLOURS = [['green', 'Green'], ['violet', 'Violet'], ['both', 'Both']];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } return null; };
-const loadScene = id => ({ aurora: () => import('./scenes/aurora.js'), jellyfish: () => import('./scenes/jellyfish.js'), garden: () => import('./scenes/garden.js'), koi: () => import('./scenes/koi.js') }[id]?.() || Promise.resolve(null));
+const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print']];   // v3.60.0: Above the Clouds' (scenes/sky.js)
+const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
+const loadScene = id => ({ sky: () => import('./scenes/sky.js'), aurora: () => import('./scenes/aurora.js'), jellyfish: () => import('./scenes/jellyfish.js'), garden: () => import('./scenes/garden.js'), koi: () => import('./scenes/koi.js') }[id]?.() || Promise.resolve(null));
 
 const MODE_ICON = {
   fox: '<svg viewBox="0 0 24 24"><path d="M4 3l4.2 4.6h7.6L20 3l-.9 9.2L12 21l-7.1-8.8z" fill="currentColor"/></svg>',
+  scene: '<svg viewBox="0 0 24 24"><path d="M2.5 19.5l6.2-9.6 3.6 5.3 2.6-3.6 6.6 7.9z" fill="currentColor"/><circle cx="16.5" cy="6.5" r="2.2" fill="currentColor"/></svg>',
   flow: '<svg viewBox="0 0 24 24"><path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   fruit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5" fill="currentColor"/><path d="M12 6c0-2 1-3 3-3.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
 };
@@ -88,10 +98,12 @@ export function initHome (opts) {
   }
   // the fingers push the background fluid, as the mouse does on the desktop
   wireBackground();
-  // the switch between the three
+  // the switch between the ways to play (buildModes: Scene and Fox apart when a scene shows)
   const modes = $('home-modes');
-  modes.innerHTML = [['fox', 'Fox'], ['flow', 'Flow'], ['fruit', 'Fruit']].map(([k, l]) => `<button type="button" data-m="${k}" class="${k === 'fox' ? 'on' : ''}" aria-pressed="${k === 'fox'}">${MODE_ICON[k]}<span>${l}</span></button>`).join('');
+  buildModes();
   modes.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (b) setMode(b.dataset.m); });
+  // v3.61.0: Modern's clock and the song over the clouds
+  initModernHome();
   $('home-theme').addEventListener('click', themeSheet);
   $('home-scene-btn')?.addEventListener('click', sceneSheet);
   const snd = $('home-sound');
@@ -102,7 +114,7 @@ export function initHome (opts) {
   $('home-browse').addEventListener('click', browseSheet);
   $('home-resume').addEventListener('click', () => { const e = lastResumable(); if (e) h.opts.resume(e); });
   // Flow's own controls
-  $('flow-close').addEventListener('click', () => setMode('fox'));
+  $('flow-close').addEventListener('click', () => setMode(homeMode0()));
   $('flow-pause').addEventListener('click', () => { h.toy?.pause(); markToy(); });
   $('flow-clear').addEventListener('click', () => h.toy?.clear());
   $('flow-burst').addEventListener('click', () => h.toy?.burst());
@@ -162,6 +174,10 @@ function sceneSheet () {
     items.push(...TAPS.map(([k, l]) => ({ label: 'A tap: ' + l.toLowerCase(), on: tap === k, action: () => { store('bm_m_garden_tap', k); h.scene?.set('tap', k); } })));
     items.push({ label: 'Breeze', note: breeze ? 'On' : 'Off', on: breeze, action: () => { store('bm_m_garden_breeze', breeze ? '0' : '1'); h.scene?.set('breeze', !breeze); } });
   }
+  if (h.sceneId === 'sky' || (h.sceneId === 'theme' && isModern())) {
+    const look = store('bm_m_sky_look') || 'photo';
+    items.push(...SKY_LOOKS.map(([k, l]) => ({ label: l, on: look === k, action: () => { store('bm_m_sky_look', k); h.scene?.set('look', k); } })));
+  }
   if (h.sceneId === 'koi') {
     const tap = store('bm_m_koi_tap') || 'touch', petals = store('bm_m_koi_petals') !== '0', dance = store('bm_m_koi_dance') !== '0';
     items.push(...KOI_TAPS.map(([k, l]) => ({ label: 'A tap: ' + l.toLowerCase(), on: tap === k, action: () => { store('bm_m_koi_tap', k); h.scene?.set('tap', k); } })));
@@ -178,7 +194,9 @@ export function setScene (id) {
 }
 
 async function applyScene () {
-  const tok = ++h.sceneTok, id = h.sceneId, home = $('v-home'), cv = $('home-scene');
+  const tok = ++h.sceneTok, home = $('v-home'), cv = $('home-scene');
+  // v3.60.0: the Modern themes' own scene is Above the Clouds (Modern Dawn's as a black and white print)
+  const id = h.sceneId === 'theme' && isModern() ? 'sky' : h.sceneId;
   if (!home || !cv) return;
   let def = null;
   if (id !== 'theme') {
@@ -187,14 +205,17 @@ async function applyScene () {
   }
   if (tok !== h.sceneTok) return;
   home.classList.toggle('has-scene', !!def);
-  if (!def) { h.scene?.stop(); sync(); return; }
+  buildModes();
+  if (!def) { h.scene?.stop(); if (h.mode === 'pet') setMode('fox'); sync(); return; }
   if (!h.scene) {
     const meter = beatMeter();
     // the music's beat, while a song plays; a still on a weak phone, moving when touched
     h.scene = new SceneRunner(cv, { still: perf.tier === 'low', level: () => meter(player.paused ? null : player.engine?.getAnalyser?.()) });
     wireScene();
   }
-  if (h.scene.def?.id !== def.id) { h.scene.rest(true); h.scene.run(def, { colour: store('bm_m_aurora_colour') || 'green', shoot: store('bm_m_aurora_shoot') !== '0', look: store('bm_m_jelly_look') || 'natural', tap: def.id === 'koi' ? (store('bm_m_koi_tap') || 'touch') : (store('bm_m_garden_tap') || 'grow'), breeze: store('bm_m_garden_breeze') !== '0', petals: store('bm_m_koi_petals') !== '0', dance: store('bm_m_koi_dance') !== '0' }); }
+  const skyLook = document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_m_sky_look') || 'photo');
+  if (def.id === 'sky') { if (h.scene.def?.id !== 'sky') { h.scene.rest(true); h.scene.run(def, { look: skyLook, sky: 'auto', still: perf.tier === 'low', accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8907a' }); } else h.scene.set('look', skyLook); }
+  else if (h.scene.def?.id !== def.id) { h.scene.rest(true); h.scene.run(def, { colour: store('bm_m_aurora_colour') || 'green', shoot: store('bm_m_aurora_shoot') !== '0', look: store('bm_m_jelly_look') || 'natural', tap: def.id === 'koi' ? (store('bm_m_koi_tap') || 'touch') : (store('bm_m_garden_tap') || 'grow'), breeze: store('bm_m_garden_breeze') !== '0', petals: store('bm_m_koi_petals') !== '0', dance: store('bm_m_koi_dance') !== '0' }); }
   sync();
 }
 
@@ -202,21 +223,29 @@ async function applyScene () {
 function wireScene () {
   const host = $('home-main');
   if (!host) return;
-  const free = e => h.scene?.scene && h.mode === 'fox' && !e.target.closest('button, a, input, .fox-stage, .home-recent, .home-favs');
+  const free = e => h.scene?.scene && h.mode === 'fox' && !e.target.closest('button, a, input, .mh-now, .home-recent, .home-favs');
   host.addEventListener('pointerdown', e => { if (free(e)) h.scene.pointer('down', e.clientX, e.clientY); });
   host.addEventListener('pointermove', e => { if (free(e) && !h.scene.still) h.scene.pointer('move', e.clientX, e.clientY); }, { passive: true });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) host.addEventListener(ev, () => h.scene?.pointer('leave', 0, 0));
 }
 
 /** The Home tab shown (true) or another tab (false). */
-export function homeVisible (on) { h.visible = !!on; if (!on && h.mode !== 'fox') setMode('fox'); sync(); }
+export function homeVisible (on) { h.visible = !!on; if (!on && !homeish()) setMode(homeMode0()); sync(); }
 export const homeMode = () => h.mode;
 
-/** Back on the home screen: a game pauses, a play mode goes back to the fox. True when handled. */
+/** Home as a home screen: the scene or the fox ('fox'), or the fox alone on the theme's background ('pet'), not a game. */
+const homeish = (m = h.mode) => m === 'fox' || m === 'pet';
+/** A scene shows behind Home (one chosen, or Modern's). */
+const scened = () => !!$('v-home')?.classList.contains('has-scene');
+/** Where a game goes back to: Home as it was. */
+const homeMode0 = () => (h.lastHome === 'pet' && scened() ? 'pet' : 'fox');
+
+/** Back on the home screen: a game pauses, a play mode goes back to Home, the fox back to the scene. True when handled. */
 export function homeBack () {
   if (!h.visible) return false;
   if (h.mode === 'fruit' && h.game?.busy) { h.game.pause(); return true; }
-  if (h.mode !== 'fox') { setMode('fox'); return true; }
+  if (h.mode === 'pet') { setMode('fox'); return true; }
+  if (h.mode !== 'fox') { setMode(homeMode0()); return true; }
   if (h.voice?.on) { h.voice.stop(); return true; }
   return false;
 }
@@ -226,21 +255,26 @@ function covered () { return ['np', 'vp', 'iv', 'pv'].some(id => { const el = $(
 
 function sync () {
   const shown = h.visible && h.fg && !document.hidden && !covered();
-  const rest = h.mode === 'fox' && power.idle;
+  const rest = homeish() && power.idle;
   const on = shown && !rest;
-  // a scene chosen for Home runs instead of the theme's own (v3.48.0): one at a time
-  const picked = !!h.scene?.scene && h.sceneId !== 'theme';
-  const fluidOn = on && (h.mode !== 'fox' || (h.fluidTheme && !picked));
+  // a scene for Home runs instead of the theme's own (v3.48.0): one at a time.
+  // v3.61.0: the fox ('pet') has the theme's own background, the scene resting.
+  const picked = !!h.scene?.scene && scened();
+  const sceneOn = on && h.mode === 'fox' && picked, themeOn = on && ((h.mode === 'fox' && !picked) || h.mode === 'pet');
+  const foxOn = on && (h.mode === 'pet' || (h.mode === 'fox' && !picked));
+  const fluidOn = on && (!homeish() || (h.fluidTheme && themeOn));
   try { if (fluidOn) h.fluid?.resume(); else h.fluid?.pause(); } catch (_) {}
-  try { if (on && h.mode === 'fox' && !picked) h.theme?.resume(); else h.theme?.pause(); } catch (_) {}
-  try { h.scene?.rest(!(on && h.mode === 'fox' && picked)); } catch (_) {}
-  try { if (on && h.mode === 'fox') { h.fox?.resume(); h.play?.resume(); } else { h.fox?.pause(); h.play?.pause(); } } catch (_) {}
-  if (!shown) { h.voice?.on && h.voice.stop(); if (h.game?.busy) h.game.pause(); }
+  try { if (themeOn) h.theme?.resume(); else h.theme?.pause(); } catch (_) {}
+  try { h.scene?.rest(!sceneOn); } catch (_) {}
+  try { if (foxOn) { h.fox?.resume(); h.play?.resume(); } else { h.fox?.pause(); h.play?.pause(); } } catch (_) {}
+  if (!shown || !foxOn) { h.voice?.on && h.voice.stop(); }
+  if (!shown && h.game?.busy) h.game.pause();
   // the music, to the fox: only while it can be seen and the music plays
   clearInterval(h.musicT); h.musicT = 0;
-  if (on && h.mode === 'fox' && !player.paused) h.musicT = setInterval(musicTick, 150);
+  if (foxOn && !player.paused) h.musicT = setInterval(musicTick, 150);
   else h.play?.setMusic(0);
-  const full = h.visible && h.mode !== 'fox';
+  modernTick(on);
+  const full = h.visible && !homeish();
   document.body.classList.toggle('home-full', full);
   // Android's bars: hidden for Flow and Fruit. Only when that changes, and not
   // while something else is over the home screen (it sets them itself).
@@ -263,13 +297,14 @@ function musicTick () {
 function themeFx (name) {
   h.fox?.setTheme?.(name);
   h.fluidTheme = false;
-  if (name === 'stage' || name === 'daylight') { h.theme?.setMode('off'); }   // calm, as on the desktop (v3.55.0)
+  if (name === 'stage' || name === 'daylight' || name.startsWith('modern')) { h.theme?.setMode('off'); }   // calm, as on the desktop (v3.55.0); Modern's background is its scene (v3.60.0)
   else if (name === 'dracula') { h.theme?.setMode('blood'); }
   else if (name === 'northern') { h.theme?.setMode('off'); h.fluidTheme = true; h.fluid?.setPalette('northern'); h.fluid?.setFlow(flowSettings()); }
   else if (SCENE_THEMES.includes(name)) { h.theme?.setMode('scene:' + name); }
   else { h.theme?.setMode(name === 'snow' ? 'snow' : 'off'); h.fluidTheme = true; h.fluid?.setFlow({}); h.fluid?.setPalette(name); }
-  if (h.fluid && h.mode === 'fox') { h.fluid.setQuality(perf.tier); h.fluid.setMode(h.fluidTheme ? 'fluid' : 'off'); }
+  if (h.fluid && homeish()) { h.fluid.setQuality(perf.tier); h.fluid.setMode(h.fluidTheme ? 'fluid' : 'off'); }
   else if (h.fluid) h.fluid.setPalette(name);
+  if (h.sceneId === 'theme' && h.sceneTok !== undefined) applyScene();   // v3.60.0: the Modern themes bring their scene, and take it away
   sync();
 }
 
@@ -279,12 +314,12 @@ function wireBackground () {
   let px = 0, py = 0, have = false;
   const norm = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / Math.max(1, r.width), 1 - (e.clientY - r.top) / Math.max(1, r.height)]; };
   host.addEventListener('pointerdown', e => {
-    if (h.mode !== 'fox' || e.target.closest('button, a, input, .fox-stage, .home-recent')) return;
+    if (!homeish() || e.target.closest('button, a, input, .fox-stage, .home-recent')) return;
     const [x, y] = norm(e); px = x; py = y; have = true;
     for (let i = 0; i < 4; i++) { const a = Math.random() * Math.PI * 2; h.fluid.addPointer(x, y, Math.cos(a) * 0.06, Math.sin(a) * 0.06); }
   });
   host.addEventListener('pointermove', e => {
-    if (!have || h.mode !== 'fox') return;
+    if (!have || !homeish()) return;
     const [x, y] = norm(e);
     h.fluid.addPointer(x, y, x - px, y - py);
     px = x; py = y;
@@ -292,21 +327,40 @@ function wireBackground () {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) host.addEventListener(ev, () => { have = false; });
 }
 
-// ── the three modes ──────────────────────────────────────────────────
+// ── the ways to play ─────────────────────────────────────────────────
+/**
+ * The switch at the top. With a scene showing (v3.61.0): Scene (Home, the
+ * fox out of the way) and Fox apart, as the desktop has them. Without one:
+ * Fox is Home, as before.
+ */
+function buildModes () {
+  const modes = $('home-modes'); if (!modes) return;
+  const list = scened() ? [['fox', 'Scene', 'scene'], ['pet', 'Fox', 'fox']] : [['fox', 'Fox', 'fox']];
+  list.push(['flow', 'Flow', 'flow'], ['fruit', 'Fruit', 'fruit']);
+  const key = list.map(x => x[0] + x[1]).join();
+  if (modes.dataset.key !== key) {
+    modes.dataset.key = key;
+    modes.innerHTML = list.map(([k, l, ico]) => `<button type="button" data-m="${k}">${MODE_ICON[ico]}<span>${l}</span></button>`).join('');
+  }
+  for (const b of modes.querySelectorAll('button')) { const on = b.dataset.m === h.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+}
+
 function setMode (m) {
+  if (m === 'pet' && !scened()) m = 'fox';
   if (m === h.mode) return;
   const was = h.mode;
   h.mode = m;
-  for (const b of $('home-modes').querySelectorAll('button')) { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  if (homeish(m)) h.lastHome = m;
+  buildModes();
   const home = $('v-home');
   home.dataset.mode = m;
   // leaving
   if (was === 'flow') { h.toy?.leave(); }
   if (was === 'fruit') { h.game?.stop(); h.fluid && (h.fluid.onFrame = null); if (h.fluidSaved) { h.fluid.restore(h.fluidSaved); h.fluidSaved = null; } }
-  if (was === 'fox') { h.voice?.stop(); }
+  if (was === 'fox' || was === 'pet') { h.voice?.stop(); }
   // entering
   if (m === 'flow') {
-    if (!h.fluid) { toast('Flow needs WebGL, which this phone\'s web engine does not offer.'); setMode('fox'); return; }
+    if (!h.fluid) { toast('Flow needs WebGL, which this phone\'s web engine does not offer.'); setMode(homeMode0()); return; }
     if (!h.toy) h.toy = new FlowToy({ fx: h.fluid, surface: $('flow-surface'), analyser: () => player.paused ? null : player.engine?.getAnalyser?.() });
     h.toy.enter();
     markToy();
@@ -318,11 +372,11 @@ function setMode (m) {
       h.fluid.audioDriven = true; h.fluid.setMode('fluid');
     }
     if (!h.game) {
-      h.game = new SliceGame({ canvas: $('slice-canvas'), ui: $('slice-ui'), onExit: () => setMode('fox'),
+      h.game = new SliceGame({ canvas: $('slice-canvas'), ui: $('slice-ui'), onExit: () => setMode(homeMode0()),
         onJuice: (x, y, dx, dy, rgb, k = 1) => { if (h.fluid) h.fluid.splat(x, y, dx, dy, rgb.map(c => c * 0.28 * k), 0.0035 * k * Math.max(1, h.fluid.canvas.width / Math.max(1, h.fluid.canvas.height))); } });
     }
   }
-  if (m === 'fox') { themeFx(document.documentElement.dataset.theme || 'dark'); }
+  if (homeish(m)) { themeFx(document.documentElement.dataset.theme || 'dark'); }
   sync();
 }
 
@@ -431,4 +485,47 @@ function hint (step = 0) {
   const el = $('home-hint'); if (!el) return;
   h.hintN = ((h.hintN ?? -1) + (step || 1)) % HINTS.length;
   el.textContent = HINTS[h.hintN];
+}
+
+// ── Modern (v3.61.0): the time in the sky, the song over the clouds ──
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The sky's part of the day, as Above the Clouds has it (scenes/sky.js). */
+const partOf = d => { const x = d.getHours() + d.getMinutes() / 60; return x < 5.5 ? 'Night' : x < 8.5 ? 'Dawn' : x < 16 ? 'Day' : x < 18.5 ? 'Dusk' : 'Night'; };
+
+function initModernHome () {
+  $('mh-play')?.addEventListener('click', () => player.toggle());
+  $('mh-prev')?.addEventListener('click', () => player.prev());
+  $('mh-next')?.addEventListener('click', () => player.next());
+  $('mh-song')?.addEventListener('click', () => h.opts.openPlayer?.());
+  player.on?.('track', modernSong);
+  player.on?.('state', modernSong);
+  modernSong();
+}
+
+/** The clock, once a second while Home shows in a Modern theme. */
+function modernTick (on) {
+  clearInterval(h.clockT); h.clockT = 0;
+  if (!on || !isModern()) return;
+  const tick = () => {
+    const d = new Date(), t = $('mh-time'), day = $('mh-day');
+    if (t) t.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (day) day.textContent = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' · ' + partOf(d);
+  };
+  tick();
+  h.clockT = setInterval(tick, 1000);
+}
+
+/** The song playing, over the clouds (Modern), with its three controls. */
+function modernSong () {
+  const s = player.current, box = $('mh-now');
+  if (!box) return;
+  box.classList.toggle('hidden', !s);
+  $('v-home')?.classList.toggle('mh-song-on', !!s);
+  if (!s) return;
+  $('mh-title').textContent = s.title || '';
+  $('mh-meta').textContent = [s.artist, s.album].filter(Boolean).join(' · ');
+  const b = $('mh-play');
+  b.innerHTML = ICONS[player.paused ? 'play' : 'pause'] || '';
+  b.setAttribute('aria-label', player.paused ? 'Play' : 'Pause');
 }

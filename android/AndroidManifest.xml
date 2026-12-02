@@ -98,6 +98,13 @@
             </intent-filter>
         </activity>
 
+        <!-- v3.61.0: a game from the Games tab, in a window of its own with no way to the app (GameActivity). -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="false"
+            android:theme="@style/GameTheme"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
+
         <service
             android:name=".PlaybackService"
             android:exported="false"

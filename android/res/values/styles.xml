@@ -10,4 +10,10 @@
         <item name="android:colorPrimary">#111624</item>
         <item name="android:colorPrimaryDark">@color/bm_bg</item>
     </style>
+    <!-- v3.61.0: a game's window, black and full screen from the first frame. -->
+    <style name="GameTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
 </resources>

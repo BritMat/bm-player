@@ -1,9 +1,17 @@
 /**
- * m-player: what plays, in what order. The music plays in the page, through
- * the desktop's AudioEngine (an audio element into Web Audio), so the
- * visualiser hears the real sound and the equaliser works. Android shows it
- * in the notification and on the lock screen (PlaybackService, told by
- * android playback()), and its buttons come back as 'remote' events.
+ * m-player: what plays, in what order.
+ *
+ * v3.61.0: the songs play in mpv, in Android itself (m-native.js,
+ * MusicPlayer.java), so they go on unbroken with the screen off or another
+ * app in front, Bluetooth too. The page gives mpv the queue in the order it
+ * plays, and mpv goes into the next song by itself. Android shows it in the
+ * notification and on the lock screen, and its buttons work it directly.
+ *
+ * Where mpv cannot run, or Settings chooses it, the songs play in the page
+ * as before, through the desktop's AudioEngine (an audio element into Web
+ * Audio). Android is told what plays (android playback()) and its buttons
+ * come back as 'remote' events. Both engines have the same face, so the
+ * equaliser, the sound modes and the visualisers work with either.
  *
  * The queue is kept (song ids, the order, the place and the time), so the
  * app opens where it was left, paused, unless Settings says not to.
@@ -14,6 +22,7 @@
  * app opened.
  */
 import { AudioEngine } from './audio-engine.js';
+import { NativeEngine, nativeInfo } from './m-native.js';
 import { eqFrom, EQ_FREQUENCIES } from './sound-chain.js';   // v3.59.0: fifteen bands
 import { EqPresets } from './eq-presets.js';                  // v3.59.0: presets of your own, and by output
 import { call, on } from './m-android.js';
@@ -55,9 +64,23 @@ export const player = {
   upNext () { return this.order.slice(this.at + 1).map(i => this.queue[i]); },
 
   init () {
-    this.engine = new AudioEngine();
+    const ni = this.nativeInfo = nativeInfo();
+    this.engine = ni.available && !ni.web ? new NativeEngine() : new AudioEngine();
+    if (ni.crashed) setTimeout(() => toast('BM Player closed while mpv was opening a song last time, so the phone\'s web engine plays the music this time.', 6000), 1500);
     if (!this.engine.available) toast('This phone\'s web engine has no Web Audio: no visualiser or equaliser.');
-    const e = this.engine;
+    this._wire(this.engine);
+    on('remote', d => this.remote(d));
+    on('route', d => this.route(d));
+    try { this.way = JSON.parse(call('audioRoute') || '{}'); } catch (_) { this.way = {}; }
+    setInterval(() => { if (!this.paused) this.save(); }, 10000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+  },
+
+  /** Which engine plays the music: 'mpv' (in Android) or 'web' (in the page). */
+  get engineName () { return this.engine?.native ? 'mpv' : 'web'; },
+
+  /** The engine's news, wired once for each engine. */
+  _wire (e) {
     e.on('play', () => { this.failed = 0; this.emit('state'); this.tell(); });
     e.on('pause', () => { this.emit('state'); this.tell(); this.save(); });
     e.on('loaded', () => { this.emit('time'); this.tell(); });
@@ -78,11 +101,32 @@ export const player = {
     if (this.hifi.pure) e.pure = true;
     e.setSound(this.sound());
     e.setVolume(100);
-    on('remote', d => this.remote(d));
-    on('route', d => this.route(d));
-    try { this.way = JSON.parse(call('audioRoute') || '{}'); } catch (_) { this.way = {}; }
-    setInterval(() => { if (!this.paused) this.save(); }, 10000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    if (e.native) {
+      // mpv's own news (m-native.js): it moves on, and says what it could not play
+      e.on('track', d => this.nativeTrack(d));
+      e.on('end', () => { this.emit('state'); this.emit('time'); this.save(); });
+      e.on('failed', d => this.nativeFailed(d));
+      e.on('order', d => this.nativeOrder(d));
+      e.on('error', d => this.nativeError(d));
+      e.on('closed', () => this.close());
+    }
+  },
+
+  /**
+   * The music goes to the other engine, from where it is: Settings changed
+   * it, or mpv could not start (v3.61.0).
+   */
+  useEngine (name, why = '') {
+    if (name === this.engineName) return;
+    const at = this.at, t = this.time, playing = !this.paused && !!this.current;
+    try { this.engine?.stop(); } catch (_) {}
+    if (this.engine?.native) call('musicDo', 'close', '');
+    this.engine = name === 'mpv' ? new NativeEngine() : new AudioEngine();
+    this._wire(this.engine);
+    if (why) console.warn('[BM Player] the music now plays with ' + (name === 'mpv' ? 'mpv' : 'the web engine') + ': ' + why);
+    this.emit('engine', { plain: !!this.engine.plain });
+    if (at >= 0 && this.current) { this._startAt = t; this.start(playing); }
+    this.emit('state'); this.emit('time');
   },
 
   // ── starting ──────────────────────────────────────────────────────
@@ -114,10 +158,23 @@ export const player = {
     this.playList([{ id: 0, title, artist: '', album: '', albumId: 0, duration: 0, url, path: url, file: name || '' }], 0, { shuffle: false, from: 'Opened file' });
   },
 
+  /** The songs in the order they play: what mpv is given. */
+  _playing () { return this.order.map(i => this.queue[i]).filter(Boolean); },
+
   start (play) {
     const s = this.current; if (!s || !this.engine) return;
     this._meant = !!play;                                      // a song that fails is skipped only if it was meant to play
-    this.engine.load(s.url, s.path || s.url, play);
+    const e = this.engine, start = this._startAt || 0;
+    this._startAt = 0;
+    if (e.native) {
+      // mpv has the whole queue: told only the place when it has this one already
+      const list = this._playing();
+      if (!start && e.has(list, this.repeat, this.shuffle)) e.go(this.at, play, s);
+      else e.set(list, this.at, { play, start, repeat: this.repeat, shuffle: this.shuffle });
+    } else {
+      e.load(s.url, s.path || s.url, play);
+      if (start > 0) this._seekOnLoad(start);
+    }
     this.emit('track', s);
     this.tell();
     this.save();
@@ -135,6 +192,8 @@ export const player = {
   /** The engine told which song comes next, so it waits loaded and comes in without a gap. */
   prepNext () {
     const e = this.engine; if (!e?.available) return;
+    // mpv: the queue as it now plays, sent when it changed (it opens the next song itself)
+    if (e.native) { if (this.current) e.list(this._playing(), this.at, this.repeat, this.shuffle); return; }
     const at = e.flow.mode === 'off' ? -1 : this._nextAt(), s = at >= 0 ? this.queue[this.order[at]] : null;
     if (!s?.url) { this._pendingAt = -1; e.queueNext(null); return; }
     const cur = this.current, runsOn = !!(cur && cur.albumId && cur.albumId === s.albumId && at === this.at + 1);
@@ -263,7 +322,8 @@ export const player = {
     this.queue = queue; this.order = order;
     if (!gone) { this.at = at; this.emit('queue'); this.save(); return; }
     this.at = after >= 0 ? after : Math.max(0, at);
-    try { this.engine?.stop(); } catch (_) {}
+    // mpv takes the new queue in place of the old (stopping it first would put the notification away)
+    if (!this.engine?.native) { try { this.engine?.stop(); } catch (_) {} }
     this.start(playing && after >= 0);
     this.emit('queue');
   },
@@ -318,6 +378,10 @@ export const player = {
   /** What the sound goes through, in a line or two (the sound sheet). */
   signal () {
     const e = this.engine, w = this.way || {}, out = this.outName(w) || 'the phone';
+    if (e?.native) {
+      const fx = e.pure ? ', with nothing in the way' : e._af ? ', through the equaliser and the effects chosen' + (e.guarded ? ' and the peak limiter' : '') : ', with no effects';
+      return 'mpv plays the song in Android' + fx + ', then Android to ' + out.toLowerCase() + (w.musicRate ? ' at ' + (w.musicRate / 1000) + ' kHz' : '') + '. Not bit-perfect: Android mixes all sound together.';
+    }
     if (!e?.available) return 'From the song to ' + out.toLowerCase() + ' by Android, as it is.';
     if (e.plain) return (e.pure ? 'Pure: ' : 'For now: ') + 'the song goes to Android at its own rate, with nothing in the way, then to ' + out.toLowerCase() + (w.musicRate ? ', which Android runs at ' + (w.musicRate / 1000) + ' kHz' : '') + '.';
     const r = e.ctx?.sampleRate;
@@ -344,6 +408,39 @@ export const player = {
   ended () {
     if (this.repeat === 'one') { this.seek(0); this.engine.play(); return; }
     this.next(true);
+  },
+
+  // ── mpv's news (v3.61.0) ──────────────────────────────────────────
+  /** mpv plays song d.at of the queue: it went on by itself, or a button in Android moved it. */
+  nativeTrack (d = {}) {
+    let at = d.at;
+    if (typeof at !== 'number' || at < 0 || at >= this.order.length) return;
+    // out of step (the queue changed meanwhile): the song itself, found by its id
+    const want = this.queue[this.order[at]];
+    if (d.id && want && want.id !== d.id) { const k = this.order.findIndex(i => this.queue[i]?.id === d.id); if (k >= 0) at = k; }
+    if (at === this.at) { this.emit('state'); this.emit('time'); return; }
+    this.at = at; this.failed = 0;
+    this.emit('track', this.current); this.save();
+    this.emit('queue'); this.emit('state'); this.emit('time');
+  },
+  /** Repeat all came round, shuffled: mpv's new order. */
+  nativeOrder (d = {}) {
+    if (!Array.isArray(d.perm) || d.perm.length !== this.order.length) return;
+    this.order = d.perm.map(k => this.order[k]);
+    this.engine.adopt?.(this._playing(), this.repeat, this.shuffle);
+    this.emit('queue'); this.save();
+  },
+  /** A song mpv could not play: it went on to the next by itself. */
+  nativeFailed (d = {}) {
+    console.warn('[BM Player] mpv could not play', d.src || d.id);
+    if (d.many) { toast('These songs could not be played on this phone.'); this.emit('state'); return; }
+    const s = (d.id && lib.byId.get(d.id)) || null, ext = (s?.file || s?.path || '').split('.').pop().toUpperCase();
+    const name = d.title ? '"' + d.title + '"' : 'that song';
+    toast(`This phone could not play ${name}${ext && ext.length <= 4 ? ' (' + ext + ')' : ''}. ${this._meant ? 'Skipping it.' : 'It may have been moved.'}`);
+  },
+  nativeError (d = {}) {
+    if (d.text) toast(d.text, 4500);
+    if (d.web) this.useEngine('web', d.text || 'mpv could not start');
   },
 
   // The engine has tried a song that lost its stream partway three times,
@@ -424,8 +521,9 @@ export const player = {
     else if (a === 'close') this.close();                   // the notification's Close, or swiped away
   },
 
-  /** Android is told what plays: the notification, the lock screen, a car's screen. */
+  /** Android is told what plays: the notification, the lock screen, a car's screen. mpv tells it itself. */
   tell () {
+    if (this.engine?.native) return;
     const s = this.current;
     const o = s ? { has: true, playing: !this.paused, title: s.title, artist: s.artist, album: s.album, duration: this.duration, position: this.time, speed: this.engine?.rate || this.speed, artId: s.id || -1, albumId: s.albumId || -1 } : { has: false };
     call('playback', JSON.stringify(o));
@@ -449,6 +547,8 @@ export const player = {
 
   /** The queue as it was left, paused at its place. After the library has loaded. */
   restore () {
+    // mpv may be playing it now: the page opened again around it (v3.61.0)
+    if (this.engine?.native && this.adoptNative()) return true;
     if (!keepQueue()) return false;
     let k = null;
     try { k = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch (_) {}
@@ -465,13 +565,47 @@ export const player = {
     this.queue = queue; this.order = full; this.at = at;
     this.shuffle = !!k.shuffle; this.repeat = ['off', 'all', 'one'].includes(k.repeat) ? k.repeat : 'off'; this.from = k.from || '';
     const t = +k.t || 0;
+    this._startAt = t > 0 ? Math.min(t, Math.max(0, (this.current?.duration || t + 1) - 1)) : 0;
     this.start(false);
-    if (t > 0) {
-      const el = this.engine.el;
-      const go = () => { el.removeEventListener('loadedmetadata', go); this.seek(Math.min(t, Math.max(0, (this.engine.duration || t) - 1))); };
-      if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go);
-    }
     this.emit('queue');
+    return true;
+  },
+
+  /** The web engine: once the song has loaded, to t seconds into it. */
+  _seekOnLoad (t) {
+    const el = this.engine?.el; if (!el) return;
+    const go = () => { el.removeEventListener('loadedmetadata', go); this.seek(Math.min(t, Math.max(0, (this.engine.duration || t) - 1))); };
+    if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go);
+  },
+
+  /**
+   * The queue mpv has, taken as the page's own: the page opened again while
+   * the music played on without it (v3.61.0). The order kept from before is
+   * used when it is this same queue, so shuffle off still goes back to it.
+   */
+  adoptNative () {
+    let st = null;
+    try { st = JSON.parse(call('musicState') || 'null'); } catch (_) {}
+    if (!st?.has || !Array.isArray(st.items) || !st.items.length) return false;
+    const songs = st.items.map(it => lib.byId.get(it.id) || { id: it.id || 0, title: it.title || 'Audio', artist: it.artist || '', album: it.album || '',
+      albumId: it.albumId || 0, duration: it.duration || 0, url: it.src, path: it.src, file: '' });
+    let queue = songs, order = [...songs.keys()];
+    try {
+      const k = JSON.parse(localStorage.getItem(KEEP) || 'null');
+      if (k && Array.isArray(k.ids) && Array.isArray(k.order) && k.order.length === songs.length
+        && k.order.every((qi, j) => k.ids[qi] === songs[j].id)) {
+        const byId = new Map(songs.map(s => [s.id, s]));
+        queue = k.ids.map(id => byId.get(id)); order = k.order.slice();
+        this.from = k.from || '';
+      }
+    } catch (_) {}
+    if (queue.some(s => !s)) { queue = songs; order = [...songs.keys()]; }
+    this.queue = queue; this.order = order;
+    this.at = Math.max(0, Math.min(order.length - 1, +st.at || 0));
+    this.shuffle = !!st.shuffle; this.repeat = ['off', 'all', 'one'].includes(st.repeat) ? st.repeat : 'off';
+    this.engine.adopt(this._playing(), this.repeat, this.shuffle, st);
+    this._meant = !st.paused;
+    this.emit('track', this.current); this.emit('queue'); this.emit('state'); this.emit('time');
     return true;
   },
 };

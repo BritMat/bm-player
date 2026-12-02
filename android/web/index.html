@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/md-browser.css">
 <link rel="stylesheet" href="css/play.css">
 <link rel="stylesheet" href="css/mobile.css">
+<link rel="stylesheet" href="css/modern-m.css">
 <script src="js/m-check.js"></script>
 <script src="js/lyrics-core.js"></script>
 <script type="module" src="js/m-main.js"></script>
@@ -47,11 +48,18 @@
         <button class="m-ib hu-x" type="button" id="home-upd-x" data-icon="x" aria-label="Later"></button>
       </div>
       <div class="home-scroll">
+        <!-- v3.61.0: Modern's clock, in the sky (m-home.js modernTick) -->
+        <div class="mh-clock" aria-hidden="true"><div class="mh-time" id="mh-time"></div><div class="mh-day" id="mh-day"></div></div>
         <div class="home-hero">
           <div class="fox-stage" id="fox-stage"><canvas id="fox-canvas"></canvas><div class="fox-fx" id="fox-fx"></div></div>
           <button class="home-talk" id="home-talk" type="button" aria-label="Talk to the fox"><span class="ht-ico" data-icon="mic"></span><span class="ht-lbl" id="home-talk-label">Talk</span></button>
           <h1 class="welcome-title home-title"><span class="wm-bm">BM</span> <span class="wm-player">Player</span></h1>
           <p class="home-hint" id="home-hint"></p>
+          <!-- v3.61.0: Modern's song over the clouds, in place of the music bar on Home -->
+          <div class="mh-now hidden" id="mh-now">
+            <button class="mh-song" id="mh-song" type="button"><span class="mh-k">Now playing</span><span class="mh-title" id="mh-title"></span><span class="mh-meta" id="mh-meta"></span></button>
+            <div class="mh-ctrl"><button class="m-ib" id="mh-prev" type="button" data-icon="prev" aria-label="Previous"></button><button class="m-ib mh-play" id="mh-play" type="button" aria-label="Play"></button><button class="m-ib" id="mh-next" type="button" data-icon="next" aria-label="Next"></button></div>
+          </div>
           <div class="home-actions">
             <button class="m-btn home-browse" id="home-browse" type="button"><span data-icon="folder"></span><span>Browse</span></button>
             <button class="m-btn m-btn-2 home-resume hidden" id="home-resume" type="button"><span class="hr-main"><span data-icon="resume"></span><span>Resume</span></span><span class="hr-sub" id="home-resume-sub"></span></button>
@@ -133,6 +141,16 @@
   </section>
 
   <!-- ── Photos (v3.42.0) ──────────────────────────────────────────────── -->
+  <!-- v3.61.0: the Games tab (m-games.js), each game in a window of its own (GameActivity.java) -->
+  <section class="m-view hidden" id="v-games" data-tab="games">
+    <header class="m-top">
+      <h1 class="m-h1">Games</h1>
+    </header>
+    <div class="m-body">
+      <div class="m-scroll gm-list" id="gm-list"></div>
+    </div>
+  </section>
+
   <section class="m-view hidden" id="v-photos" data-tab="photos">
     <header class="m-top">
       <h1 class="m-h1">Photos</h1>
@@ -167,6 +185,9 @@
 
       <h2 class="st-h">Playback</h2>
       <div class="st-card">
+        <div class="st-row st-col"><span class="st-label">Music player</span><span class="st-note" id="st-mplayer-note"></span>
+          <div class="seg" id="st-mplayer"><button type="button" data-v="mpv">mpv (built in)</button><button type="button" data-v="web">Web engine</button></div></div>
+        <div class="st-row hidden" id="st-hear-row"><span class="st-text"><span class="st-label">Visualiser</span><span class="st-note">Android lets the visualiser hear mpv's music only with the microphone permission. Nothing else is heard, and nothing is kept.</span></span><button class="st-btn" type="button" id="st-hear">Allow</button></div>
         <div class="st-row st-col"><span class="st-label">Battery saver</span><span class="st-note">Draws the visualiser at 30 frames a second instead of 60, which uses about half the power.</span>
           <div class="seg" id="st-saver"><button type="button" data-v="auto">On battery</button><button type="button" data-v="on">Always</button><button type="button" data-v="off">Never</button></div></div>
         <div class="st-row st-col"><span class="st-label">Visualiser quality</span><span class="st-note" id="st-quality-note"></span>
@@ -254,6 +275,7 @@
     <button type="button" data-tab="music"><span class="nav-ico" data-icon="music"></span><span class="nav-lbl">Music</span></button>
     <button type="button" data-tab="videos"><span class="nav-ico" data-icon="video"></span><span class="nav-lbl">Videos</span></button>
     <button type="button" data-tab="photos"><span class="nav-ico" data-icon="images"></span><span class="nav-lbl">Photos</span></button>
+    <button type="button" data-tab="games"><span class="nav-ico" data-icon="games"></span><span class="nav-lbl">Games</span></button>
     <button type="button" data-tab="settings"><span class="nav-ico" data-icon="settings"></span><span class="nav-lbl">Settings</span></button>
   </nav>
 </div>

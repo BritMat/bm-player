@@ -118,6 +118,111 @@ const fakeMpv = {
   close () { clearInterval(this.timer); this.timer = 0; if (window.__bmMpv) window.__bmMpv.closed = true; },
 };
 
+// The music in mpv's stand-in (v3.61.0, MusicPlayer.java), when localStorage
+// has mock_music=1: it keeps the queue as Android does, moves on by itself
+// (mock_music_fast=1: five seconds a tick), and says so as Android would.
+// What the page asked of it is in window.__bmMusic; what it told Android's
+// notification is window.__bmNativePlayback.
+const fakeMusic = {
+  items: [], at: -1, paused: true, t: 0, d: 0, repeat: 'off', shuffle: false, timer: 0,
+  rec () { return (window.__bmMusic = window.__bmMusic || { sets: [], lists: [], cmds: [] }); },
+  send (o) { setTimeout(() => emit('music', o), 0); },
+  tell () {
+    const it = this.items[this.at];
+    window.__bmNativePlayback = it ? { has: true, playing: !this.paused, title: it.title, artist: it.artist, position: this.t, duration: this.d } : { has: false };
+    this.keep();
+  },
+  // Android's side outlives the page: kept for this tab, and playing on when the page loads again
+  keep () { try { sessionStorage.setItem('mock_music_state', JSON.stringify({ items: this.items, at: this.at, paused: this.paused, t: this.t, d: this.d, repeat: this.repeat, shuffle: this.shuffle })); } catch (_) {} },
+  revive () {
+    let k = null; try { k = JSON.parse(sessionStorage.getItem('mock_music_state') || 'null'); } catch (_) {}
+    if (!k || !k.items?.length || ls('mock_music') !== '1') return;
+    Object.assign(this, k);
+    window.__bmNativePlayback = { has: true, playing: !this.paused, title: this.items[this.at]?.title, position: this.t, duration: this.d };
+    this.run();
+  },
+  track () { const it = this.items[this.at]; this.send({ e: 'track', at: this.at, id: it?.id || 0, src: it?.src || '', t: this.t, d: this.d, paused: this.paused }); this.tell(); },
+  setPaused (p) { if (p === this.paused) return; this.paused = p; this.send({ e: 'pause', v: p, t: this.t }); this.tell(); },
+  load (i, start, paused) {
+    this.at = i; this.t = +start || 0; this.d = this.items[i]?.duration || 30;
+    const it = this.items[i];
+    if (/fail/.test(it?.src || '') || /fail/i.test(it?.title || '')) { this.send({ e: 'failed', id: it.id, src: it.src, title: it.title, partway: false, many: false }); if (i + 1 < this.items.length) { this.load(i + 1, 0, paused); return; } }
+    if (this.paused !== paused) { this.paused = paused; }
+    this.track();
+    this.run();
+  },
+  run () {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (this.paused || this.at < 0) return;
+      this.t += ls('mock_music_fast') === '1' ? 5 : 0.25;
+      if (this.t >= this.d) this.advance(); else this.send({ e: 'time', t: this.t });
+    }, 250);
+  },
+  advance () {
+    if (this.repeat === 'one') { this.t = 0; return; }
+    if (this.at < this.items.length - 1) this.load(this.at + 1, 0, false);
+    else if (this.repeat === 'all') {
+      if (this.shuffle && this.items.length > 1) {
+        const perm = [...this.items.keys()].reverse();
+        this.items = perm.map(k => this.items[k]);
+        this.send({ e: 'order', perm });
+      }
+      this.load(0, 0, false);
+    } else { this.t = 0; this.setPaused(true); this.send({ e: 'end' }); this.tell(); }
+  },
+  set (json) {
+    const o = JSON.parse(json); this.rec().sets.push(o);
+    this.items = o.items; this.repeat = o.repeat; this.shuffle = !!o.shuffle;
+    if (ls('mock_music_nostart') === '1') { this.send({ e: 'error', text: 'mpv could not start, so the music plays with the phone\'s web engine.', web: true }); return; }
+    this.load(o.at, o.start || 0, !o.play);
+  },
+  list (json) {
+    const o = JSON.parse(json); this.rec().lists.push(o);
+    const cur = this.items[this.at];
+    this.items = o.items; this.repeat = o.repeat; this.shuffle = !!o.shuffle; this.at = o.at;
+    if (cur && this.items[this.at]?.src !== cur.src) this.load(this.at, 0, this.paused);
+  },
+  do (c, v) {
+    this.rec().cmds.push([c, v]);
+    if (c === 'play') this.setPaused(false);
+    else if (c === 'pause') this.setPaused(true);
+    else if (c === 'toggle') this.setPaused(!this.paused);
+    else if (c === 'at') this.load(+v, 0, false);
+    else if (c === 'ready') this.load(+v, 0, true);
+    else if (c === 'seek') { this.t = +v; this.send({ e: 'time', t: this.t }); this.tell(); }
+    else if (c === 'next') { if (this.at < this.items.length - 1) this.load(this.at + 1, 0, false); }
+    else if (c === 'prev') { if (this.t > 3 || this.at === 0) { this.t = 0; this.send({ e: 'time', t: 0 }); } else this.load(this.at - 1, 0, false); }
+    else if (c === 'repeat') this.repeat = v;
+    else if (c === 'close') { clearInterval(this.timer); this.items = []; this.at = -1; this.paused = true; this.tell(); }
+  },
+  /** A button in the notification, as PlaybackService gives it to MusicPlayer. */
+  remote (a, v) {
+    if (a === 'close') { this.do('close'); this.send({ e: 'closed' }); return; }
+    this.do(a === 'seekBy' ? 'seek' : a, a === 'seekBy' ? String(this.t + (+v || 0)) : String(v ?? ''));
+  },
+  state () {
+    if (!this.items.length) return JSON.stringify({ has: false });
+    return JSON.stringify({ has: true, items: this.items, at: this.at, paused: this.paused, t: this.t, d: this.d, repeat: this.repeat, shuffle: this.shuffle, inMpv: true });
+  },
+};
+window.__bmFakeMusic = fakeMusic;
+if (!real) fakeMusic.revive();
+
+const fakeGames = {
+  have: new Set(), roms: [],
+  state () {
+    const g = (id, name, blurb, size, more = {}) => ({ id, name, blurb, size, extra: 0, installed: this.have.has(id), version: 1, ...more });
+    return {
+      builtin: [g('trail', 'Trail', 'Eat, grow, and do not run into yourself.', 5232, { keys: 'Arrow keys or W A S D, Space to pause' }), g('pairs', 'Pairs', 'Turn two cards; find the ones that match.', 5602)],
+      open: [g('lj-chess', 'Chess', 'The classic game of kings and pawns.', 59600, { by: 'Frank Force', licence: 'MIT', entry: 'games/chess.html', query: 'engine=min', extra: 760668 })],
+      core: { name: 'mGBA', version: '1.1.1', licence: 'MPL-2.0', size: 1200000, installed: this.have.has('core') },
+      roms: this.roms, folder: null, mine: [],
+    };
+  },
+  get (id) { setTimeout(() => { if (ls('mock_games_fail') === '1') { emit('games', { e: 'got', id, error: 'the server answered 404' }); return; } this.have.add(id); emit('games', { e: 'got', id }); }, 150); },
+};
+
 // The updater's stand-in (v3.44.0): GitHub has 9.9.0 when localStorage has
 // mock_update=1, the check fails with mock_update_fail=1, and Android has not
 // yet allowed installing with mock_update_perm=0. Install records the version.
@@ -163,6 +268,30 @@ const MOCK = {
   mpvCommand (json) { fakeMpv.command(JSON.parse(json)); },
   mpvClose () { fakeMpv.close(); },
   mpvSubAdd (name, text) { fakeMpv.subAdd(name, text); },
+  musicInfo: () => JSON.stringify(ls('mock_music') === '1' ? { available: true, web: ls('mock_music_web') === '1' } : { available: false, reason: 'This is a desktop browser.' }),
+  musicChoose (mpv) { ls('mock_music_web', mpv ? '0' : '1'); },
+  musicSet (json) { fakeMusic.set(json); },
+  musicList (json) { fakeMusic.list(json); },
+  musicDo (c, v) { fakeMusic.do(c, v); },
+  musicState: () => fakeMusic.state(),
+  // a beat at 2 Hz, louder in the low notes, as Android's Visualizer would hear the music playing
+  vizWave: () => {
+    if (fakeMusic.paused) return '';
+    const t = performance.now() / 1000; let s = '';
+    for (let i = 0; i < 1024; i++) s += String.fromCharCode(128 + Math.round(90 * Math.exp(-6 * ((t + i / 48000) % 0.5)) * Math.sin(2 * Math.PI * 110 * i / 48000)));
+    return s;
+  },
+  vizInfo: () => JSON.stringify({ ok: true, allowed: MOCK.permission('mic') === 'granted', rate: 48000, size: 1024 }),
+  videoShown (on) { window.__bmVideoShown = !!on; },
+  // v3.61.0: the Games tab's stand-in (Games.java): two of ours, one by someone else, the GBA player not here yet
+  gamesState: () => JSON.stringify(fakeGames.state()),
+  gamesGet (id) { fakeGames.get(id); },
+  gamesRemove (id) { fakeGames.have.delete(id); return true; },
+  gamesAddRoms () { fakeGames.roms.push({ id: 'abcdef012345', name: 'My Game' }); setTimeout(() => emit('games', { e: 'changed', added: 1 }), 50); },
+  gamesRemoveRom (id) { fakeGames.roms = fakeGames.roms.filter(r => r.id !== id); },
+  gamesPickFolder () {},
+  gamesClearFolder () {},
+  gameOpen (url, name, pad, bg) { window.__bmGameOpen = { url, name, pad, bg }; },
   openWith (src) { window.__bmOpenWith = src; },
   info: () => JSON.stringify({ version: ls('mock_version') || 'dev', versionCode: 0, sdk: +(ls('mock_sdk') || 34), release: '14', device: 'Desktop browser (test)', abis: [], webview: navigator.userAgent }),
   updateState: () => JSON.stringify(fakeUpd.s),

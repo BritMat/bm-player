@@ -18,7 +18,7 @@ import { songMenu } from './m-music.js';
 import { VList } from './m-list.js';
 import { $, esc, fmtTime, sheet, toast, artBg, fillRange } from './m-ui.js';
 import { ICONS, setIcon } from './icons.js';
-import { call, on } from './m-android.js';
+import { call, on, permission } from './m-android.js';
 import { favItem, songFav } from './m-favs.js';
 import { soundSheet, soundNote } from './m-sound.js';
 import { EqCurve } from './eq-curve.js';   // v3.59.0
@@ -37,7 +37,8 @@ const TOOLS = { 'np-viz-btn': ['sparkle', 'Visualiser'], 'viz-btn-settings': ['p
 
 export function initPlayerUI () {
   try { mode = localStorage.getItem('bm_np_mode') === 'viz' ? 'viz' : 'art'; } catch (_) {}
-  lyrics = new Lyrics({ api: lyricsApi, music: { engineOwns: () => true, engine: player.engine }, app: null });
+  // v3.61.0: the engine asked each time, as it may change (mpv, or the web engine)
+  lyrics = new Lyrics({ api: lyricsApi, music: { engineOwns: () => true, get engine () { return player.engine; } }, app: null });
   window.bmLyrics = lyrics;
   // The desktop's modules put a bare icon on the buttons they own: the phone's have words too.
   for (const [id, [ico, lbl]] of Object.entries(TOOLS)) setIcon($(id), ico, lbl);
@@ -162,6 +163,7 @@ function applyMode () {
 }
 
 function startViz () {
+  askToHear();
   if (!viz) viz = new Visualizer($('np-viz'));
   // Asked each time: the engine makes its analyser with the first song (v3.45.0).
   const an = player.engine?.getAnalyser?.();
@@ -170,6 +172,26 @@ function startViz () {
   viz.setOptions(s);
   viz.setMode(s.style && s.style !== 'off' ? s.style : 'bars');
 }
+/**
+ * mpv's music (v3.61.0) reaches the visualisers through Android's Visualizer,
+ * which Android gives an app only with the microphone permission, even for
+ * its own sound. Asked once, the first time a visualiser opens.
+ */
+function askToHear () {
+  const e = player.engine;
+  if (!e?.native) return;
+  if (permission('mic') === 'granted') { e.getAnalyser().allowed = true; return; }
+  try { if (localStorage.getItem('bm_m_viz_asked') === '1') return; localStorage.setItem('bm_m_viz_asked', '1'); } catch (_) { return; }
+  sheet({
+    title: 'Let the visualiser hear the music',
+    sub: 'Android lets an app listen to sound, even its own music, only with the microphone permission. BM Player listens to the music it plays and nothing else, and keeps nothing.',
+    items: [
+      { icon: 'check', label: 'Allow', action: () => call('requestPermission', 'mic') },
+      { icon: 'x', label: 'Not now', note: 'Settings, Music, can ask again' },
+    ],
+  });
+}
+
 function stopViz () { if (viz && viz.mode !== 'off') viz.setMode('off'); }
 
 function setFull (on) {
@@ -323,10 +345,22 @@ function moreMenu () {
 // v3.59.0: songs that flow into each other (audio-engine.js)
 function flowNote () {
   const f = player.engine?.flow || { mode: 'off' };
+  if (player.engine?.native) return f.mode === 'off' ? 'Off' : 'Gapless';
   return player.engine?.plain ? 'Off for now' : f.mode === 'gapless' ? 'Gapless' : f.mode === 'crossfade' ? 'Crossfade, ' + f.seconds + ' s' : 'Off';
 }
 function flowSheet () {
   const f = player.engine.flow;
+  // mpv (v3.61.0) goes into the next song with no gap, or ends each one: crossfades are the web engine's
+  if (player.engine.native) {
+    sheet({
+      title: 'Between songs', sub: 'Gapless: no silence between songs, which mpv opens before they are needed. Crossfades need the phone\'s web engine (Settings, Music player).',
+      items: [
+        { label: 'Off', note: 'Each song ends, then the next starts', on: f.mode === 'off', action: () => player.setFlow('off') },
+        { label: 'Gapless', on: f.mode !== 'off', action: () => player.setFlow('gapless') },
+      ],
+    });
+    return;
+  }
   sheet({
     title: 'Between songs', sub: 'Gapless: no silence between songs. Crossfade: the next comes in over the end of this one. Songs from the same album run on into each other.',
     items: [

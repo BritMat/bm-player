@@ -54,6 +54,8 @@ export default class ThemeCustomizerFeature {
   _buildThemePresetGrid(){
     const grid=el('tc-preset-grid');if(!grid)return;
     const presets=[
+      {name:'modern',  icon:'🏔️', colors:['#0D0F12','#161A20','#EEF0F3','#E8907A','#F0AA97']},
+      {name:'modern-dawn',icon:'🌄', colors:['#F3F4F6','#FFFFFF','#14171C','#A9533F','#8F4433']},
       {name:'dark',    icon:'🌙', colors:['#080b14','#111624','#e4eaf6','#5B6FF8','#00D4FF']},
       {name:'light',   icon:'☀️', colors:['#f0f2fa','#ffffff','#1a1d2b','#4757e3','#0098cf']},
       {name:'stage',   icon:'🎤', colors:['#0E0C0A','#1A1612','#F6EFE6','#FFB454','#FFC77D']},

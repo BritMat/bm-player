@@ -127,8 +127,10 @@ async function launch (dir, profile) {
   let parts = null;
   try {
     const mainAt = await app.evaluate(() => performance.timeOrigin);
-    const nav = await page.evaluate(() => ({ at: performance.timeOrigin, dcl: performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd || 0 }));
-    parts = { boot: (mainAt - t0) / 1000, main: (nav.at - mainAt) / 1000, page: nav.dcl / 1000, seen: ready - (nav.at - t0) / 1000 - nav.dcl / 1000 };
+    const nav = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { at: performance.timeOrigin, dcl: n.domContentLoadedEventEnd || 0, html: n.responseEnd || 0, parsed: n.domInteractive || 0, dclStart: n.domContentLoadedEventStart || 0 }; });
+    parts = { boot: (mainAt - t0) / 1000, main: (nav.at - mainAt) / 1000, page: nav.dcl / 1000, seen: ready - (nav.at - t0) / 1000 - nav.dcl / 1000,
+      // v3.60.0: the page itself in parts, after 3.60's first run spent 0.8 s more in it on the laptop
+      html: nav.html / 1000, parse: (nav.parsed - nav.html) / 1000, modules: (nav.dclStart - nav.parsed) / 1000, handlers: (nav.dcl - nav.dclStart) / 1000 };
   } catch (_) {}
   return { app, page, ready, parts };
 }
@@ -293,6 +295,7 @@ for (const mode of MODES) {
   const part = (list, k) => med(list.map(r => r.parts?.[k]));
   const sec = v => v == null ? '-' : v.toFixed(2) + ' s';
   if (n.some(r => r.parts)) say(`   start, in parts: ${[['boot', 'Electron to the app\'s main script'], ['main', 'main script to the page'], ['page', 'the page'], ['seen', 'then seen']].map(([k, label]) => `${label} ${sec(part(n, k))}${f.length ? ` (${sec(part(f, k))})` : ''}`).join(', ')}`);
+  if (n.some(r => r.parts?.modules != null)) say(`   the page, in parts: ${[['html', 'its HTML'], ['parse', 'reading it and its styles'], ['modules', 'the app\'s modules'], ['handlers', 'the start\'s handlers']].map(([k, label]) => `${label} ${sec(part(n, k))}${f.length && f.some(r => r.parts?.[k] != null) ? ` (${sec(part(f, k))})` : ''}`).join(', ')}`);
   const tabsNew = {}, tabsRef = {};
   for (const d of ['pdf', 'images', 'tv', 'music']) { tabsNew[d] = tab(n, d); tabsRef[d] = f.length ? tab(f, d) : null; }
   say(`   tabs, first open: ${Object.entries(tabsNew).map(([d, v]) => `${d} ${v == null ? '-' : Math.round(v) + ' ms'}${tabsRef[d] != null ? ` (${Math.round(tabsRef[d])})` : ''}`).join(', ')}`);

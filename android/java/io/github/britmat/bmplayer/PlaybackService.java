@@ -50,6 +50,8 @@ public class PlaybackService extends Service {
     private static final String FG = "fg";
     private static final long IDLE_STOP = 10 * 60 * 1000L;
     static volatile PlaybackService instance;
+    /** A video is open in the page (Bridge.videoShown): the buttons are its. */
+    static volatile boolean videoOpen;
 
     // What the page said last. Only touched on the main thread.
     private static boolean has, playing;
@@ -103,8 +105,9 @@ public class PlaybackService extends Service {
         }
     }
 
-    /** The music has stopped for good (the page is gone or closed). */
+    /** The music has stopped for good (the app is closing). */
     static void stopAll() {
+        MusicPlayer.stopAll();
         has = false;
         playing = false;
         PlaybackService s = instance;
@@ -136,7 +139,8 @@ public class PlaybackService extends Service {
         noisy = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
-                if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction())) {
+                // mpv's music pauses by itself (MusicPlayer): this is for the page's
+                if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction()) && !MusicPlayer.owns()) {
                     BMLog.i("headphones disconnected: pause");
                     remote("pause", null);
                 }
@@ -292,6 +296,10 @@ public class PlaybackService extends Service {
     }
 
     private void remote(String action, Object value) {
+        if (MusicPlayer.owns() && !(videoOpen && !"close".equals(action))) {
+            MusicPlayer.get(this).remote(action, value);
+            return;
+        }
         MainActivity a = MainActivity.current;
         if (a == null) { BMLog.w("'" + action + "' pressed with no page to tell"); return; }
         try {
@@ -336,8 +344,9 @@ public class PlaybackService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Swiped away from the recent apps: the page goes with the app's window, so the music stops.
+        // Swiped away from the recent apps: the app is put away, so the music stops.
         BMLog.i("the app was swiped away: the music stops");
+        MusicPlayer.stopAll();
         finish();
         super.onTaskRemoved(rootIntent);
     }

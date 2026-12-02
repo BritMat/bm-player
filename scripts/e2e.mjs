@@ -408,6 +408,9 @@ if (PART === 'a') {
       const R = e => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right), b: Math.round(r.bottom) }; };
       const bar = document.querySelector('.sidebar'), btns = [...bar.querySelectorAll('.sidebar-btn[data-dest]')];
       const act = bar.querySelector('.sidebar-btn.active'), cs = getComputedStyle(document.documentElement);
+      // the open tab's colour as it ends up: on a busy machine (GitHub's Linux runner, v3.59.0) no frame came in
+      // the 450 ms, the 0.14 s fade had not moved, and its first colour, transparent, was read
+      for (const a of act.getAnimations()) { try { a.finish(); } catch (_) {} }
       const c = document.createElement('canvas').getContext('2d'); const norm = v => { c.fillStyle = '#000'; c.fillStyle = v; return c.fillStyle; };
       return { bar: R(bar), btns: btns.map(b => ({ ...R(b), ico: R(b.querySelector('.ico')), lbl: R(b.querySelector('.sb-label')) })), view: R(document.getElementById('music-view')),
         win: innerWidth, actBg: norm(getComputedStyle(act).backgroundColor), accent: norm(cs.getPropertyValue('--accent').trim()), bg: norm(cs.getPropertyValue('--bg').trim()) };
@@ -425,6 +428,42 @@ if (PART === 'a') {
     const k = await look('dark');
     if (k.bar.w > 90 || k.view.t !== k.bar.t) throw new Error('Dark (Studio) lost its rail: ' + JSON.stringify([k.bar, k.view]));
     await page.evaluate(() => window.bmApp.switchDest('video'));
+  });
+
+  // v3.60.0: the Modern themes, their 3D sky on Home, and the fox in a mode of its own
+  await step('Modern numbers the sections and its Home is the 3D sky with the clock, the fox in a mode of its own', async () => {
+    const r = await page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const shown = e => !!e && (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden');
+      window.bmApp.applyTheme('modern'); window.bmApp.switchDest('video');
+      for (let i = 0; i < 60 && window.__bmScene?.def?.id !== 'sky'; i++) await wait(250);
+      await wait(1500);
+      const ws = document.getElementById('welcome-screen'), fox = document.getElementById('fox-stage');
+      const act = document.querySelector('.sidebar .sidebar-btn.active'), num = getComputedStyle(act, '::before').content;
+      const ico = act.querySelector('.ico');
+      const time = document.getElementById('mh-time');
+      const out = { scene: window.__bmScene?.def?.id, cost: window.__bmScene?.cost?.(), num, icoHidden: !shown(ico), font: getComputedStyle(document.body).fontFamily,
+        clock: shown(time) && /^\d\d:\d\d$/.test(time.textContent), foxAtHome: shown(fox), modes: [...document.querySelectorAll('#welcome-modes button')].map(b => b.dataset.m) };
+      await window.bmApp.setPlayMode('pet'); await wait(400);
+      out.foxInPet = shown(fox); out.skyInPet = shown(document.getElementById('scene-canvas')); out.restInPet = !!window.__bmScene?.resting;
+      await window.bmApp.setPlayMode('fox'); await wait(400);
+      window.bmApp.applyTheme('modern-dawn'); await wait(900);
+      const c = document.getElementById('scene-canvas').getBoundingClientRect(), w = ws.getBoundingClientRect();
+      out.dawn = { l: Math.round(c.left - w.left), t: Math.round(c.top - w.top), w: Math.round(c.width), ww: Math.round(w.width), clock: shown(time) };
+      window.bmApp.applyTheme('dark'); await wait(500);
+      out.after = { scene: window.__bmScene?.def?.id || null, cls: ws.className };
+      return out;
+    });
+    if (r.scene !== 'sky') throw new Error('Modern\'s Home has no sky: ' + JSON.stringify(r));
+    if (!/counter\(/.test(r.num) || !r.icoHidden) throw new Error('the sections are not numbered: ' + r.num);
+    if (!/Figtree/.test(r.font)) throw new Error('Modern\'s font is not Figtree: ' + r.font);
+    if (!r.clock) throw new Error('no clock on Modern\'s Home');
+    if (r.foxAtHome) throw new Error('the fox is in front of the scene');
+    if (r.modes.join() !== 'fox,pet' && !r.modes.join().startsWith('fox,pet,')) throw new Error('the modes are ' + r.modes.join());
+    if (!r.foxInPet || r.skyInPet || !r.restInPet) throw new Error('Fox mode does not show the fox alone with the sky resting: ' + JSON.stringify(r));
+    if (r.dawn.l < 20 || r.dawn.t < 20 || r.dawn.w > r.dawn.ww - 40 || r.dawn.clock) throw new Error('Modern Dawn\'s print is not in a mount: ' + JSON.stringify(r.dawn));
+    if (r.after.scene && r.after.scene !== null && /has-scene/.test(r.after.cls)) throw new Error('Dark kept the sky: ' + JSON.stringify(r.after));
+    console.log(`      (the sky drew ${r.cost?.frames ?? 0} frames)`);
   });
 
   await step('GPU fluid solver builds and steps in real Chromium, or refuses cleanly', async () => {
@@ -522,6 +561,13 @@ if (PART === 'a') {
   // The right-click menu (v3.27.0): a short standard menu with submenus. It
   // showed seven expanded sections at once, with a close button among them.
   await step('the right-click menu is short, with submenus that open on hover', async () => {
+    // v3.60.0: the pointer away first. On the laptop it was left where the menu opens, so
+    // Chromium's hover after layout opened a submenu "before any hover", and the menu left
+    // open by that failure then kept ? from the next step.
+    await page.mouse.move(4, 4); await page.waitForTimeout(50);
+    try { await ctxMenuCheck(); } finally { await page.evaluate(() => bmApp._closeCtxPanel()).catch(() => {}); }
+  });
+  async function ctxMenuCheck () {
     await page.evaluate(() => bmApp._openCtxPanel(300, 200));
     await page.waitForTimeout(200);
     const r = await page.evaluate(() => {
@@ -539,7 +585,7 @@ if (PART === 'a') {
     await page.evaluate(() => bmApp._closeCtxPanel());
     if (opened === 'none') throw new Error('hovering Volume did not open its submenu');
     console.log(`      (${r.rows.length} rows with nothing playing: ${r.rows.join(', ')})`);
-  });
+  }
 
   // Readable menus in every theme (v3.34.0). In Light the dropdowns were dark
   // with dark text, 1.04 to 1, readable only under the pointer, from colours

@@ -25,8 +25,8 @@ const playPart = name => once('play:' + name, { voice: () => import('../play/fox
 
 // The scenes Home can show instead of the theme's own (v3.48.0), each loaded
 // the first time it is chosen. 'theme' is the theme's own background.
-const SCENES = [['theme', 'The theme\'s own'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['garden', 'Butterfly Garden'], ['koi', 'Koi Pond']];
-const scenePart = id => once('scene:' + id, { aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), garden: () => import('../scenes/garden.js'), koi: () => import('../scenes/koi.js') }[id]);
+const SCENES = [['theme', 'The theme\'s own'], ['sky', 'Above the Clouds'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['garden', 'Butterfly Garden'], ['koi', 'Koi Pond']];
+const scenePart = id => once('scene:' + id, { sky: () => import('../scenes/sky.js'), aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), garden: () => import('../scenes/garden.js'), koi: () => import('../scenes/koi.js') }[id]);
 const AURORA_COLOURS = [['green', 'Green'], ['violet', 'Violet'], ['both', 'Both']];
 // v3.49.0: Jellyfish Drift's two looks (scenes/jellyfish.js LOOKS)
 const JELLY_LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];
@@ -34,6 +34,14 @@ const JELLY_LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];
 const GARDEN_TAPS = [['grow', 'Grow a flower'], ['gust', 'Gust']];
 // v3.59.0: what a tap does in the Koi Pond (scenes/koi.js TAPS)
 const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];
+// v3.60.0: Above the Clouds' three looks and its times of day (scenes/sky.js LOOKS, SKIES)
+const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print'], ['range', 'The song\'s range']];
+const SKY_TIMES = [['auto', 'Follows the clock'], ['dawn', 'First light'], ['day', 'Daylight'], ['dusk', 'Dusk'], ['night', 'Night']];
+// The Modern themes' own scene is Above the Clouds, Modern Dawn's in its Silver print look.
+const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
+const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const skyOpts = () => ({ look: document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_sky_look') || 'photo'), sky: store('bm_sky') || 'auto', clock: hhmm,
+  accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8907a' });
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } return null; };
 
 export default class EffectsFeature {
@@ -108,16 +116,19 @@ export default class EffectsFeature {
       const home=!!el('welcome-screen')?.classList.contains('active')&&!document.body.classList.contains('playing');
       const shown=home&&!document.hidden&&!this._winHidden;
       const mode=this._playMode||'fox';
-      const on=shown&&(mode!=='fox'||!power.idle);   // resting after two idle minutes (v3.39.0), with the fox only
+      const on=shown&&((mode!=='fox'&&mode!=='pet')||!power.idle);   // resting after two idle minutes (v3.39.0), at home and with the fox
       // v3.42.0: Flow and Fruit use the fluid alone; the fox and the scene wait.
       // v3.48.0: a scene chosen on Home runs instead of the theme's own: one at a time.
       const picked=!!this._sceneOn;
-      for(const fx of [this.fox,this.themeFX]){ try{ if(on&&mode==='fox'&&!(picked&&fx===this.themeFX))fx?.resume?.();else fx?.pause?.(); }catch(_){} }
-      try{ if(on&&!(picked&&mode==='fox'))this.auroraFX?.resume?.();else this.auroraFX?.pause?.(); }catch(_){}
+      // v3.60.0: with a scene on, Home shows the scene alone and the fox has a mode of its own ('pet'), on a plain background
+      const foxOn=on&&(mode==='pet'||(mode==='fox'&&!picked));
+      try{ if(foxOn)this.fox?.resume?.();else this.fox?.pause?.(); }catch(_){}
+      try{ if(on&&mode==='fox'&&!picked)this.themeFX?.resume?.();else this.themeFX?.pause?.(); }catch(_){}
+      try{ if(on&&mode!=='pet'&&!(picked&&mode==='fox'))this.auroraFX?.resume?.();else this.auroraFX?.pause?.(); }catch(_){}
       try{ this._sceneRunner?.rest(!(on&&mode==='fox')); }catch(_){}
-      try{ if(on&&mode==='fox')this.foxPlay?.resume();else this.foxPlay?.pause(); }catch(_){}
+      try{ if(foxOn)this.foxPlay?.resume();else this.foxPlay?.pause(); }catch(_){}
       if(!shown){ try{ this.foxVoice?.stop(); if(this.sliceGame?.busy) this.sliceGame.pause(); }catch(_){} }
-      this._foxMusic(on&&mode==='fox');
+      this._foxMusic(on&&(mode==='pet'||(mode==='fox'&&!picked)));
       // The visualisers too (v3.33.0), when the window is minimised or hidden;
       // only the ones that were running start again.
       const away=document.hidden||!!this._winHidden;
@@ -314,6 +325,8 @@ export default class EffectsFeature {
   // tab (src/js/play). Nothing of it runs until it is used, and it stops
   // with the welcome screen (_syncEffects).
   wirePlayModes(){
+    // v3.60.0: each song's shape, for The Song's Range, loaded once the start is over
+    setTimeout(()=>import('../modules/song-shape.js').then(m=>m.startShapes()).catch(()=>{}),4000);
     const ws=el('welcome-screen'), modes=el('welcome-modes');
     if(!ws||!modes)return;
     this._playMode='fox';
@@ -339,8 +352,16 @@ export default class EffectsFeature {
     const icon={fox:'<svg viewBox="0 0 24 24"><path d="M4 3l4.2 4.6h7.6L20 3l-.9 9.2L12 21l-7.1-8.8z" fill="currentColor"/></svg>',
       flow:'<svg viewBox="0 0 24 24"><path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
       fruit:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5" fill="currentColor"/><path d="M12 6c0-2 1-3 3-3.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'};
-    modes.innerHTML=[['fox','Fox'],['flow','Flow'],['fruit','Fruit']].filter(([k])=>k==='fox'||can).map(([k,l])=>`<button type="button" data-m="${k}" class="${k==='fox'?'on':''}" aria-pressed="${k==='fox'}">${icon[k]}<span>${l}</span></button>`).join('');
-    modes.classList.toggle('hidden',!can);
+    icon.scene='<svg viewBox="0 0 24 24"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor"/><circle cx="17" cy="6" r="2" fill="currentColor"/></svg>';
+    icon.pet=icon.fox;
+    // v3.60.0: with a scene on, the first button is the scene, and the fox is a mode of its own
+    this._buildModes=()=>{
+      const picked=!!this._sceneOn, cur=this._playMode||'fox';
+      const list=(picked?[['fox','Scene','scene'],['pet','Fox','pet']]:[['fox','Fox','fox']]).concat(can?[['flow','Flow','flow'],['fruit','Fruit','fruit']]:[]);
+      modes.innerHTML=list.map(([k,l,ic])=>`<button type="button" data-m="${k}" class="${k===cur?'on':''}" aria-pressed="${k===cur}">${icon[ic]}<span>${l}</span></button>`).join('');
+      modes.classList.toggle('hidden',list.length<2);
+    };
+    this._buildModes();
     modes.addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)this.setPlayMode(b.dataset.m);});
     el('flow-close')?.addEventListener('click',()=>this.setPlayMode('fox'));
     el('flow-pause')?.addEventListener('click',()=>{ this.flowToy?.pause(); setIcon(el('flow-pause'),this.flowToy?.paused?'play':'pause'); });
@@ -376,6 +397,11 @@ export default class EffectsFeature {
       +'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor"/><circle cx="17" cy="6" r="2" fill="currentColor"/></svg><span id="scene-btn-label"></span></button>'
       +'<div class="scene-menu hidden" id="scene-menu" role="menu" aria-label="Scene on Home">'
       +SCENES.map(([k,l])=>`<button type="button" role="menuitemradio" data-scene="${k}">${l}</button>`).join('')
+      +'<div class="scene-opts" id="scene-sky-opts"><div class="scene-opt-row" role="group" aria-label="How it looks">'
+      +SKY_LOOKS.map(([k,l])=>`<button type="button" data-sky-look="${k}">${l}</button>`).join('')
+      +'</div><div class="scene-opt-row" role="group" aria-label="Time of day">'
+      +SKY_TIMES.map(([k,l])=>`<button type="button" data-sky="${k}">${l}</button>`).join('')
+      +'</div></div>'
       +'<div class="scene-opts" id="scene-aurora-opts"><div class="scene-opt-row" role="group" aria-label="Colour of the lights">'
       +AURORA_COLOURS.map(([k,l])=>`<button type="button" data-colour="${k}">${l}</button>`).join('')
       +'</div><label class="scene-opt-check"><input type="checkbox" id="scene-shoot"> Shooting stars</label></div>'
@@ -398,6 +424,9 @@ export default class EffectsFeature {
       const s=e.target.closest('[data-scene]'), c=e.target.closest('[data-colour]'), lk=e.target.closest('[data-look]'), tp=e.target.closest('[data-tap]'), kt=e.target.closest('[data-koi-tap]');
       if(s){ this.setScene(s.dataset.scene); if(s.dataset.scene==='theme') open(false); else this._sceneMarks(); }
       if(c){ store('bm_aurora_colour',c.dataset.colour); this._sceneRunner?.set('colour',c.dataset.colour); this._sceneMarks(); }
+      const sl=e.target.closest('[data-sky-look]'), st=e.target.closest('[data-sky]');
+      if(sl){ store('bm_sky_look',sl.dataset.skyLook); this._sceneRunner?.set('look',skyOpts().look); this._sceneMarks(); }
+      if(st) this.setSky(st.dataset.sky);
       if(lk){ store('bm_jelly_look',lk.dataset.look); this._sceneRunner?.set('look',lk.dataset.look); this._sceneMarks(); }
       if(tp){ store('bm_garden_tap',tp.dataset.tap); this._sceneRunner?.set('tap',tp.dataset.tap); this._sceneMarks(); }
       if(kt){ store('bm_koi_tap',kt.dataset.koiTap); this._sceneRunner?.set('tap',kt.dataset.koiTap); this._sceneMarks(); }
@@ -421,7 +450,7 @@ export default class EffectsFeature {
   }
   _sceneMarks(){
     const id=this._sceneId||'theme', colour=store('bm_aurora_colour')||'green';
-    const lbl=el('scene-btn-label'); if(lbl) lbl.textContent=id==='theme'?'Scene':SCENES.find(x=>x[0]===id)[1];
+    const lbl=el('scene-btn-label'); if(lbl) lbl.textContent=id==='theme'?(isModern()?'Above the Clouds':'Scene'):SCENES.find(x=>x[0]===id)[1];
     for(const b of document.querySelectorAll('#scene-menu [data-scene]')){ const on=b.dataset.scene===id; b.classList.toggle('on',on); b.setAttribute('aria-checked',String(on)); }
     for(const b of document.querySelectorAll('#scene-menu [data-colour]')){ const on=b.dataset.colour===colour; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-aurora-opts')?.classList.toggle('hidden',id!=='aurora');
@@ -435,9 +464,19 @@ export default class EffectsFeature {
     const ktap=store('bm_koi_tap')||'touch';
     for(const b of document.querySelectorAll('#scene-menu [data-koi-tap]')){ const on=b.dataset.koiTap===ktap; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-koi-opts')?.classList.toggle('hidden',id!=='koi');
+    const skyOn=id==='sky'||(id==='theme'&&isModern()), skyLook=skyOpts().look, skyT=store('bm_sky')||'auto';
+    el('scene-sky-opts')?.classList.toggle('hidden',!skyOn);
+    for(const b of document.querySelectorAll('#scene-menu [data-sky-look]')){ const on=b.dataset.skyLook===skyLook; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
+    for(const b of document.querySelectorAll('#scene-menu [data-sky]')){ const on=b.dataset.sky===skyT; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     const pt=el('scene-petals'); if(pt) pt.checked=store('bm_koi_petals')!=='0';
     const dn=el('scene-dance'); if(dn) dn.checked=store('bm_koi_dance')!=='0';
     const sh=el('scene-shoot'); if(sh) sh.checked=store('bm_aurora_shoot')!=='0';
+  }
+  /** Above the Clouds' time of day: 'auto' follows the clock (v3.60.0). Kept for the next start. */
+  setSky(v){
+    if(!SKY_TIMES.some(x=>x[0]===v))v='auto';
+    store('bm_sky',v); this._sceneRunner?.set('sky',v); this._sceneMarks();
+    try{ window.dispatchEvent(new CustomEvent('bm-sky',{ detail: v })); }catch(_){}
   }
   /** The scene on Home: 'theme' (the theme's own) or one of SCENES. Kept for the next start. */
   setScene(id){
@@ -451,15 +490,19 @@ export default class EffectsFeature {
     const ws=el('welcome-screen'), cv=el('scene-canvas'); if(!ws||!cv)return;
     const id=this._sceneId||'theme', tok=++this._sceneTok, lite=!!this.isLite;
     let def=null, opts={};
-    if(id!=='theme'){
-      try{ def=(await scenePart(id)).default; }
-      catch(e){ console.error('[BM Player] the scene '+id+' could not be loaded:',e); this.showOSD('That scene could not be loaded'); }
-      opts={ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: id==='koi'?(store('bm_koi_tap')||'touch'):(store('bm_garden_tap')||'grow'), breeze: store('bm_garden_breeze')!=='0', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0' };
+    // the Modern themes' own scene is Above the Clouds (v3.60.0)
+    const sid=id==='theme'&&isModern()?'sky':id;   // in Lite too, as one still picture
+    if(sid!=='theme'){
+      try{ def=(await scenePart(sid)).default; }
+      catch(e){ console.error('[BM Player] the scene '+sid+' could not be loaded:',e); this.showOSD('That scene could not be loaded'); }
+      opts=sid==='sky'?{ ...skyOpts(), still: lite }:{ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: id==='koi'?(store('bm_koi_tap')||'touch'):(store('bm_garden_tap')||'grow'), breeze: store('bm_garden_breeze')!=='0', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0' };
     } else if(lite) def=themeScene(document.documentElement.getAttribute('data-theme')||'dark');
     if(tok!==this._sceneTok)return;
-    this._sceneOn=!!def&&id!=='theme';
+    this._sceneOn=!!def&&sid!=='theme';
     ws.classList.toggle('has-scene',!!def);
     ws.classList.toggle('scene-picked',this._sceneOn);
+    if(!this._sceneOn&&this._playMode==='pet') this.setPlayMode('fox');
+    this._buildModes?.(); this._sceneMarks?.();
     if(!def){ this._sceneRunner?.stop(); this._syncEffects(); return; }
     if(!this._sceneRunner){
       const meter=beatMeter();
@@ -470,6 +513,7 @@ export default class EffectsFeature {
     }
     const r=this._sceneRunner;
     if(r.def?.id!==def.id){ r.rest(true); r.run(def,opts); }
+    else if(def.id==='sky'){ r.set('look',opts.look); r.set('accent',opts.accent); }   // Modern and Modern Dawn share the scene
     this._syncEffects();
   }
 
@@ -485,7 +529,7 @@ export default class EffectsFeature {
     el('flow-panel')?.classList.add('hidden');
     if(was==='flow') this.flowToy?.leave();
     if(was==='fruit'){ this.sliceGame?.stop(); if(this._fruitSaved){ this.auroraFX?.restore?.(this._fruitSaved); this._fruitSaved=null; } }
-    if(was==='fox') this.foxVoice?.stop();
+    if(was==='fox'||was==='pet') this.foxVoice?.stop();
     const fx=this.auroraFX;
     let ready=Promise.resolve();
     // Each waits for its code the first time, and does nothing if the mode

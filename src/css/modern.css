@@ -1,0 +1,148 @@
+/* ═══════════════════════════════════════════════════════════════════
+   BM Player: Modern and Modern Dawn (v3.60.0)
+   The vast quiet look: peaks over a sea of cloud on Home (scenes/sky.js),
+   a numbered index for the sections, Spectral for the clock and titles,
+   Figtree for the rest, and one warm accent, the alpenglow. Modern is the
+   night version with the scene filling Home. Modern Dawn is light, with
+   the scene as a black and white print in a white mount.
+   This sheet loads after studio.css and only touches the two themes.
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root[data-theme^="modern"] {
+  --font-ui: 'Figtree', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Spectral', Georgia, serif;
+  --sidebar-w: 196px;
+  --mh-pad: 56px;
+}
+:root[data-theme="modern-dawn"] { color-scheme: light; }
+:root[data-theme^="modern"] ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+:root[data-theme^="modern"] .titlebar { background: var(--bg); border-bottom-color: var(--border); }
+
+/* ── The index: each section numbered, the open one in the accent ───── */
+:root[data-theme^="modern"] .sidebar { counter-reset: mnav; padding: 30px 0 18px 30px; gap: 0; background: var(--bg); border-right: 0; }
+:root[data-theme^="modern"] .sidebar-btn:has(.sb-label) {
+  counter-increment: mnav;
+  flex-direction: row; justify-content: flex-start !important; align-items: center; gap: 14px;
+  width: auto !important; height: 40px !important; min-height: 0; padding: 0 12px 0 0;
+  border-radius: 0; background: transparent !important; box-shadow: none !important; transform: none !important;
+  font: 400 15.5px/1 var(--font-ui); color: var(--text-muted); transition: color .3s;
+}
+:root[data-theme^="modern"] .sidebar-btn:has(.sb-label) .ico { display: none; }
+:root[data-theme^="modern"] .sidebar-btn:has(.sb-label)::before {
+  content: counter(mnav, decimal-leading-zero); display: inline-block; position: static; width: 20px; height: auto;
+  inset: auto; background: none; border-radius: 0; opacity: 1; transform: none; box-shadow: none;
+  font: 400 11.5px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-muted); transition: color .3s;
+}
+:root[data-theme^="modern"] .sidebar-btn:has(.sb-label):hover { color: var(--text) !important; }
+:root[data-theme^="modern"] .sidebar-btn.active { color: var(--text) !important; font-weight: 500; }
+:root[data-theme^="modern"] .sidebar-btn.active::before { color: var(--accent); }
+:root[data-theme^="modern"] .sidebar-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 960px) {
+  :root[data-theme^="modern"] { --sidebar-w: 64px; --mh-pad: 32px; }
+  :root[data-theme^="modern"] .sidebar { padding: 18px 0 12px 14px; }
+  :root[data-theme^="modern"] .sidebar-btn:has(.sb-label) .sb-label { display: none; }
+}
+
+/* ── Home: the scene behind, the clock in the sky, the song low in the cloud ── */
+:root[data-theme^="modern"] #welcome-screen { background: var(--bg); }
+.mh-shade, .mh-clock { display: none; }
+:root[data-theme="modern"] .mh-shade {
+  display: block; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(13,15,18,.42) 0%, rgba(13,15,18,0) 26%),
+    linear-gradient(180deg, rgba(13,15,18,0) 44%, rgba(13,15,18,.6) 66%, rgba(13,15,18,.9) 84%, var(--bg) 100%);
+}
+:root[data-theme="modern"] .mh-clock { display: block; position: absolute; z-index: 5; left: var(--mh-pad); top: 78px; }
+/* in the Screen print look the clock stands in the sky itself, behind the peaks */
+:root[data-theme="modern"] #welcome-screen.mh-poster .mh-time { display: none; }
+:root[data-theme="modern"] #welcome-screen.mh-poster .mh-day { margin-top: 0; }
+.mh-time { font: 200 116px/0.9 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.mh-day { margin-top: 14px; font: 400 16px/1.3 var(--font-ui); color: #B6BEC9; }
+.mh-sky {
+  margin-top: 18px; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 15px 0 12px;
+  border-radius: 999px; border: 1px solid rgba(238,240,243,.18); background: rgba(13,15,18,.35); color: var(--text);
+  font: 400 13px/1 var(--font-ui); cursor: pointer; transition: border-color .3s, background .3s;
+}
+.mh-sky:hover { border-color: var(--accent); background: rgba(13,15,18,.55); }
+.mh-sky svg { width: 16px; height: 16px; }
+
+:root[data-theme^="modern"] .welcome-center {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); grid-template-rows: 1fr auto auto auto;
+  column-gap: 56px; align-items: end; justify-content: stretch; text-align: left;
+  padding: 0 var(--mh-pad) 64px; gap: 0 56px; overflow: hidden;
+}
+:root[data-theme^="modern"] #welcome-screen.scene-picked:not([data-play="pet"]) :is(.fox-stage, .welcome-talk) { display: none; }
+:root[data-theme^="modern"] #welcome-screen .fox-stage { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: center; }
+:root[data-theme^="modern"] #welcome-screen .welcome-talk { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: end; }
+:root[data-theme^="modern"] .drop-hint { display: none; }
+:root[data-theme^="modern"] .welcome-title {
+  grid-column: 1; grid-row: 2; margin: 0; font: 300 66px/1.02 var(--font-display); letter-spacing: -0.01em; color: var(--text);
+}
+:root[data-theme^="modern"] .welcome-title :is(.wm-bm, .wm-player) {
+  font: inherit; letter-spacing: inherit; background: none; -webkit-text-fill-color: currentColor; color: inherit; text-shadow: none;
+}
+:root[data-theme^="modern"] .welcome-sub { grid-column: 1; grid-row: 3; margin: 10px 0 0; font: 400 15px/1.4 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text-muted); }
+.mh-now { display: none; }
+:root[data-theme^="modern"] #welcome-screen.mh-has-song .mh-now { display: block; grid-column: 1; grid-row: 2 / span 2; }
+:root[data-theme^="modern"] #welcome-screen.mh-has-song :is(.welcome-title, .welcome-sub) { display: none; }
+.mh-title { margin: 0; font: 300 62px/1.02 var(--font-display); letter-spacing: -0.01em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-meta { margin-top: 10px; font: 400 15px/1.4 var(--font-ui); color: #B6BEC9; }
+:root[data-theme="modern-dawn"] .mh-meta { color: var(--text-muted); }
+:root[data-theme^="modern"] .welcome-actions { grid-column: 1; grid-row: 4; margin-top: 26px; display: flex; gap: 12px; justify-content: flex-start; }
+:root[data-theme^="modern"] .welcome-actions :is(.btn-open, .btn-open-ghost) {
+  height: 44px; padding: 0 20px; border-radius: 999px; font: 500 14.5px/1 var(--font-ui); letter-spacing: 0;
+  box-shadow: none; transform: none; background-image: none; transition: border-color .3s, background .3s, color .3s;
+}
+:root[data-theme^="modern"] .welcome-actions .btn-open { background: transparent; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+:root[data-theme^="modern"] .welcome-actions .btn-open:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+:root[data-theme^="modern"] .welcome-actions .btn-open-ghost { background: transparent; color: var(--text-muted); border: 1px solid transparent; }
+:root[data-theme^="modern"] .welcome-actions .btn-open-ghost:hover { color: var(--text); }
+:root[data-theme^="modern"] .welcome-actions :is(.btn-open, .btn-open-ghost):active { transform: scale(.97); }
+
+/* the song's buttons, under its name */
+.mh-ctl { margin-top: 18px; display: flex; align-items: center; gap: 8px; }
+.mh-ctl button { width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background .25s, transform .15s; }
+.mh-ctl button:hover { background: var(--hover); }
+.mh-ctl button:active { transform: scale(.96); }
+.mh-ctl .mh-play { width: 54px; height: 54px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mh-ctl svg { width: 20px; height: 20px; }
+
+/* Recent and Favourites as quiet rows on the right */
+:root[data-theme^="modern"] .welcome-recent-section { grid-column: 2; grid-row: 2 / span 3; align-self: end; width: auto; max-width: none; margin: 0; padding: 0; background: none; border: 0; }
+:root[data-theme^="modern"] #welcome-fav-section { grid-row: 1; margin-bottom: 26px; }
+:root[data-theme^="modern"] .recent-header { margin-bottom: 8px; padding: 0; }
+:root[data-theme^="modern"] .recent-label { font: 500 12px/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
+:root[data-theme^="modern"] .recent-grid { display: flex; flex-direction: column; gap: 0; overflow: visible; padding: 0; scroll-snap-type: none; }
+:root[data-theme^="modern"] .welcome-recent-section .recent-card {
+  flex: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: auto; height: auto; padding: 11px 6px 11px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0;
+  background: transparent; box-shadow: none; transform: none; text-align: left; transition: background .3s;
+}
+:root[data-theme^="modern"] .welcome-recent-section .recent-card:nth-child(n+5) { display: none; }
+:root[data-theme^="modern"] .welcome-recent-section .recent-card:hover { background: var(--hover); transform: none; }
+:root[data-theme^="modern"] .recent-thumb { width: 20px; height: 20px; padding: 0; background: none; border: 0; color: var(--text-muted); }
+:root[data-theme^="modern"] .recent-thumb svg { width: 18px; height: 18px; }
+:root[data-theme^="modern"] .recent-info { min-width: 0; text-align: left; }
+:root[data-theme^="modern"] .recent-name { font: 400 15px/1.25 var(--font-ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^="modern"] .recent-ext { margin-top: 3px; font: 400 12.5px/1 var(--font-ui); color: var(--text-muted); }
+:root[data-theme^="modern"] .recent-card .rc-star { position: static; }
+
+/* ── Modern Dawn: the scene is a print in a white mount, the page is light ── */
+:root[data-theme="modern-dawn"] #welcome-screen .scene-canvas {
+  top: 72px; left: var(--mh-pad); right: auto; bottom: auto; width: calc(100% - 2 * var(--mh-pad)); height: 48%; box-sizing: border-box;
+  border: 20px solid #FBFBFC; outline: 1px solid rgba(20,23,28,.10); box-shadow: 0 22px 44px -28px rgba(20,23,28,.38);
+}
+:root[data-theme="modern-dawn"] .welcome-center { padding-bottom: 48px; }
+:root[data-theme="modern-dawn"] .welcome-title, :root[data-theme="modern-dawn"] .mh-title { font-size: 52px; }
+
+/* the scene button sits under the mode buttons, clear of the clock, and stays readable over the sky */
+:root[data-theme^="modern"] .scene-pick { left: var(--mh-pad); right: auto; top: 16px; }
+:root[data-theme="modern"] .scene-pick .scene-btn { background: rgba(13,15,18,.4); border-color: rgba(238,240,243,.16); color: var(--text); }
+
+@media (max-width: 960px) {
+  :root[data-theme^="modern"] .welcome-center { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme^="modern"] .welcome-recent-section { display: none; }
+  .mh-time { font-size: 84px; }
+  :root[data-theme^="modern"] :is(.welcome-title, .mh-title) { font-size: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .mh-sky, .mh-ctl button { transition: none; } }

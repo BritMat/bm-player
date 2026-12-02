@@ -1191,6 +1191,165 @@ try {
     await ev(() => { localStorage.removeItem('mock_sdk'); localStorage.removeItem('mock_delete'); });
   }
 
+  // v3.61.0: the music played by mpv in Android (MusicPlayer.java), here by
+  // its stand-in (m-android.js fakeMusic), which keeps the queue and moves on
+  // by itself as Android does. The page gives it the queue and follows it.
+  step = 'the music in mpv';
+  console.log('\n' + step);
+  {
+  const cdp = await page.context().newCDPSession(page);
+  const hold = async sel => {
+    const p = await ev(q => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
+    if (!p) throw new Error('nothing to hold at ' + sel);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p[0], y: p[1] }] });
+    await sleep(800);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  };
+  const toastSays = src => until(q => document.getElementById('toast').classList.contains('on') && new RegExp(q).test(document.getElementById('toast').textContent), src);
+  await ev(() => { localStorage.setItem('mock_music', '1'); localStorage.removeItem('mock_music_fast'); localStorage.removeItem('bm_m_queue'); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  await ev(() => { window.__bmPlayback = null; window.__bmMusic = { sets: [], lists: [], cmds: [] }; });
+  ok(await ev(() => window.bmLyrics?.music?.engine?.native === true), 'mpv plays the music where it can run');
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await until(() => document.querySelectorAll('#mu-list .vrow.song').length >= 3);
+  const firstSong = await ev(() => document.querySelector('#mu-list .vrow.song .t1')?.textContent || '');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => window.__bmMusic.sets.length === 1 && window.__bmMusic.sets[0].play === true && window.__bmMusic.sets[0].items.length >= 3), 'a song tapped: mpv is given the whole queue, to play');
+  ok(await until(t => window.__bmNativePlayback?.title === t && window.__bmNativePlayback.playing === true, firstSong), `Android shows it (${firstSong}), told by mpv's side`);
+  ok(await ev(() => window.__bmPlayback == null), 'the page does not tell Android itself');
+  ok(await until(t => document.getElementById('mini-title').textContent === t && !document.getElementById('mini').classList.contains('hidden'), firstSong), 'the music bar shows it');
+  ok(await until(() => window.bmLyrics.music.engine.currentTime > 0.4), 'its time moves');
+  // the visualisers hear it (Android's Visualizer, here a made-up beat)
+  ok(await ev(() => { const an = window.bmLyrics.music.engine.getAnalyser(), f = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(f); return f.some(v => v > 0) && an.fftSize === 1024; }), 'the visualisers hear the music through Android');
+  await ev(() => window.__bmFakeMusic.remote('pause'));
+  ok(await until(() => window.bmLyrics.music.engine.paused === true && document.getElementById('mini').classList.contains('paused') !== null), 'paused from the notification: the page follows');
+  await ev(() => window.__bmFakeMusic.remote('play'));
+  ok(await until(() => window.bmLyrics.music.engine.paused === false), 'and plays again');
+  await ev(() => window.__bmFakeMusic.remote('next'));
+  ok(await until(t => document.getElementById('mini-title').textContent !== t, firstSong), `next from the headset, in Android: the page follows (${await ev(() => document.getElementById('mini-title').textContent)})`);
+  ok(await ev(() => window.__bmMusic.sets.length === 1), 'without giving mpv the queue again');
+  await page.tap('#mini-next');
+  ok(await until(() => window.__bmMusic.cmds.some(c => c[0] === 'at' && c[1] === '2')), 'the bar\'s next: mpv is told the place, not the queue again');
+  // a song that goes to its end: mpv goes on by itself
+  await ev(() => localStorage.setItem('mock_music_fast', '1'));
+  const was = await ev(() => document.getElementById('mini-title').textContent);
+  ok(await until(t => document.getElementById('mini-title').textContent !== t, was, 8000), 'at a song\'s end mpv plays the next, and the page follows');
+  await ev(() => localStorage.removeItem('mock_music_fast'));
+  // the queue changed around the song playing
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await hold('#mu-list .vrow.song .txt');
+  await page.tap('#sel-acts button[aria-label="More"]');
+  await page.tap('#sheet .sh-item:has-text("Play next")');
+  ok(await until(() => window.__bmMusic.lists.length >= 1), 'Play next: mpv is given the queue as it now plays');
+  ok(await ev(() => window.__bmMusic.sets.length === 1), 'and the song playing goes on');
+  await ev(() => window.BMNative.back());
+  // the page opens again while the music plays on without it
+  const playing = await ev(() => window.__bmNativePlayback?.title);
+  await page.reload();
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(t => document.getElementById('mini-title').textContent === t && !document.getElementById('mini').classList.contains('hidden'), playing, 8000), `opened again, the page shows what mpv plays (${playing})`);
+  ok(await ev(() => !(window.__bmMusic?.sets?.length)), 'and leaves it playing, not started again');
+  // Close in the notification
+  await ev(() => window.__bmFakeMusic.remote('close'));
+  ok(await until(() => document.getElementById('mini').classList.contains('hidden')), 'Close in the notification puts the bar away');
+  // Settings: the music player
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await until(() => document.querySelector('#st-mplayer button.on')?.dataset.v === 'mpv'), 'Settings shows mpv as the music player');
+  // mpv could not start: the web engine takes the music
+  await ev(() => localStorage.setItem('mock_music_nostart', '1'));
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => window.bmLyrics.music.engine.native !== true && window.__bmPlayback?.playing === true, null, 8000), 'mpv could not start: the web engine plays the song instead');
+  ok(await toastSays('web engine'), 'and says so');
+  await page.tap('#mini-close');
+  await ev(() => { for (const k of ['mock_music', 'mock_music_nostart', 'mock_music_fast', 'bm_m_queue']) localStorage.removeItem(k); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  }
+
+  // v3.61.0: the Modern look on the phone (css/modern-m.css): Home is the
+  // sky with the time in it and the song over the clouds, the fox one of the
+  // ways to play, and the lists, the tabs and Settings ruled, not boxed.
+  step = 'Modern on the phone';
+  console.log('\n' + step);
+  {
+  const vis = sel => ev(q => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }, sel);
+  const modes = () => ev(() => [...document.querySelectorAll('#home-modes button')].map(b => b.textContent.trim()));
+  await ev(() => localStorage.setItem('bm_m_theme', 'dark'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok((await modes()).join() === 'Fox,Flow,Fruit' && await vis('#fox-stage'), 'a colour theme: Home is the fox, as before');
+  await ev(() => localStorage.setItem('bm_m_theme', 'modern'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(() => document.getElementById('v-home').classList.contains('has-scene'), null, 8000), 'Modern: Home is the sky');
+  ok(await until(() => [...document.querySelectorAll('#home-modes button')].map(b => b.textContent.trim()).join() === 'Scene,Fox,Flow,Fruit'), `the switch has Scene and Fox apart (${(await modes()).join(', ')})`);
+  ok(!(await vis('#fox-stage')) && !(await vis('.home-title')), 'the fox is out of the way');
+  ok(await until(() => /^\d\d:\d\d$/.test(document.getElementById('mh-time').textContent) && document.querySelector('.mh-clock').checkVisibility()), `the time is in the sky (${await ev(() => document.getElementById('mh-time').textContent)})`);
+  ok(await ev(() => getComputedStyle(document.querySelector('.m-h1')).fontFamily.includes('Spectral') && getComputedStyle(document.body).fontFamily.includes('Figtree')), 'Spectral for the titles, Figtree for the rest');
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await until(() => document.querySelectorAll('#mu-list .vrow.song').length >= 3);
+  ok(await ev(() => getComputedStyle(document.querySelector('#mu-chips .chip.on')).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('#mu-chips .chip.on'), '::after').height === '2px'), 'the tabs within a tab: words with a rule, not pills');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => !document.getElementById('mini').classList.contains('hidden') && document.getElementById('mini').checkVisibility()), 'a song plays: the music bar on the Music tab');
+  await page.tap('#nav button[data-tab="home"]');
+  ok(await until(() => !document.getElementById('mini').checkVisibility() && document.getElementById('mh-now').checkVisibility()), 'on Home the song shows over the clouds instead of the bar');
+  ok(await ev(() => document.getElementById('mh-title').textContent === document.getElementById('mini-title').textContent), `the same song (${await ev(() => document.getElementById('mh-title').textContent)})`);
+  await page.tap('#mh-play');
+  ok(await until(() => window.bmLyrics.music.engine.paused === true), 'its play button pauses it');
+  await page.tap('#mh-play');
+  await page.tap('#home-modes button[data-m="pet"]');
+  ok(await until(() => document.getElementById('fox-stage').checkVisibility() && getComputedStyle(document.getElementById('home-scene')).visibility === 'hidden'), 'Fox: the fox, on the theme\'s own background');
+  await ev(() => window.BMNative.back());
+  ok(await until(() => document.getElementById('v-home').dataset.mode === 'fox' && !document.getElementById('fox-stage').checkVisibility()), 'Back: the sky again');
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await ev(() => [...document.querySelectorAll('#st-themes .st-theme-group')].map(e => e.textContent).join() === 'Modern,Colours'), 'Settings: the Modern pair apart from the colour themes');
+  await ev(() => localStorage.setItem('bm_m_theme', 'modern-dawn'));
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(() => { const c = document.getElementById('home-scene'); const r = c.getBoundingClientRect(); return document.getElementById('v-home').classList.contains('has-scene') && r.top > 30 && r.height < innerHeight * 0.5 && getComputedStyle(c).borderTopWidth === '12px'; }), 'Modern Dawn: the sky a print in a white mount at the top');
+  await page.tap('#mini-close').catch(() => {});
+  await page.tap('#nav button[data-tab="music"]').catch(() => {});
+  await page.tap('#mini-close').catch(() => {});
+  await ev(() => { localStorage.setItem('bm_m_theme', 'dark'); localStorage.removeItem('bm_m_queue'); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  }
+
+  // v3.61.0: the Games tab, against Games.java's stand-in (m-android.js fakeGames)
+  step = 'games';
+  console.log('\n' + step);
+  {
+  await page.tap('#nav button[data-tab="games"]');
+  ok(await until(() => [...document.querySelectorAll('#gm-list .gm-h')].map(e => e.textContent).join() === 'Made for BM Player,By other people,Game Boy Advance,Your own'), 'the Games tab lists the four kinds');
+  ok(await ev(() => /Get/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"] .gm-go').textContent) && /KB/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"]').textContent)), 'a game not here yet: Get, and its size');
+  ok(await ev(() => /by Frank Force, MIT/.test(document.querySelector('#gm-list [data-id="lj-chess"]').textContent)), 'a game by someone else says who made it and its licence');
+  await page.tap('#gm-list [data-act="play"][data-id="trail"]');
+  ok(await until(() => /Getting it/.test(document.querySelector('#gm-list [data-id="trail"]')?.textContent || '')), 'Get: it is fetched');
+  ok(await until(() => window.__bmGameOpen?.url?.startsWith('https://b-trail.appassets.androidplatform.net/index.html?bg=')), `then it opens in its own window, on its own address (${await ev(() => window.__bmGameOpen?.url?.slice(0, 60))}…)`);
+  ok(await ev(() => window.__bmGameOpen.pad === 'arrows+space:Pause'), 'with the arrows and Pause on the screen, as Trail is played with keys');
+  ok(await until(() => /Play/.test(document.querySelector('#gm-list [data-act="play"][data-id="trail"] .gm-go')?.textContent || '') && !!document.querySelector('#gm-list [data-act="remove"][data-id="trail"]')), 'now here: Play, and a way to remove it');
+  await ev(() => { window.__bmGameOpen = null; });
+  await page.tap('#gm-list [data-act="play"][data-id="lj-chess"]');
+  ok(await until(() => window.__bmGameOpen?.url === 'https://b-lj-chess.appassets.androidplatform.net/games/chess.html?engine=min' && window.__bmGameOpen.pad === ''), 'a game by someone else opens as its author made it, with no buttons added');
+  await page.tap('#gm-list [data-act="addroms"]');
+  ok(await until(() => !!document.querySelector('#gm-list [data-act="rom"][data-id="abcdef012345"]')), 'Add GBA games: a game of yours is listed');
+  await ev(() => { window.__bmGameOpen = null; });
+  await page.tap('#gm-list [data-act="rom"][data-id="abcdef012345"]');
+  ok(await until(() => window.__bmGameOpen?.url?.startsWith('https://gba.appassets.androidplatform.net/index.html?rom=abcdef012345&') && window.__bmGameOpen.pad === 'gba'), 'it plays once the GBA player is fetched, with its whole pad');
+  await ev(() => localStorage.setItem('mock_games_fail', '1'));
+  await page.tap('#gm-list [data-act="play"][data-id="pairs"]');
+  ok(await until(() => document.getElementById('toast').classList.contains('on') && /could not be fetched: the server answered 404/.test(document.getElementById('toast').textContent)), 'a game that cannot be fetched: it says why');
+  await ev(() => localStorage.removeItem('mock_games_fail'));
+  await page.tap('#nav button[data-tab="home"]');
+  }
+
   // v3.48.0: the page started again lighter, after Android stopped its
   // process three times in a few minutes (MainActivity.restartPage)
   step = 'started lighter';

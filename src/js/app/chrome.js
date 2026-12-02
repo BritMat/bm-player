@@ -32,7 +32,8 @@ export default class ChromeFeature {
       localStorage.setItem('bm_theme',name);
       this.fox?.setTheme?.(name);
       // ── v1.8.0: fluid FX for ALL themes, blood only for dracula ──
-      if(name==='stage'||name==='daylight'){
+      if(name==='stage'||name==='daylight'||name.startsWith('modern')){
+        // v3.60.0: the Modern themes' background is their own scene, Above the Clouds (effects.js _applyScene).
         // v3.55.0: the two mockups were calm, with no moving background, so these themes have none.
         this.themeFX?.setMode('off');
         this.auroraFX?.setMode('off');
@@ -64,7 +65,11 @@ export default class ChromeFeature {
       }
       this.auroraFX?.setQuality?.(perf.tier);
       this.emitPlugin('theme-change',{theme:name});
-      if(this.isLite&&(this._sceneId||'theme')==='theme') this._applyScene?.();   // Lite: the new theme's still (v3.48.0)
+      // the new theme's own scene: Lite's still (v3.48.0), the Modern sky (v3.60.0). Only then: at start
+      // it ran for every theme and woke the background effects early, which cost 3.60's first run 0.8 s.
+      const wasModern=!!this._modernOn; this._modernOn=name.startsWith('modern');
+      if((this._sceneId||'theme')==='theme'&&(this.isLite||this._modernOn||wasModern)) this._applyScene?.();
+      if(name.startsWith('modern')) import('./modern-home.js').then(m=>m.mountModernHome(this)).catch(e=>console.error('[BM Player] the Modern Home could not load:',e));
       this._syncEffects();   // a theme change starts loops: settle them (v3.30.0)
     };
     // The effects layer follows the pointer too: snowflakes swirl away from it.

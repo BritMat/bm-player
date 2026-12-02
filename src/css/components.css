@@ -886,6 +886,7 @@ html.is-fs.lite-window body.playing:not(.pip-mode):has(#controls-bar.faded) #pla
 .welcome-talk .wt-ico { display: inline-flex; }
 .welcome-talk .ico { width: 16px; height: 16px; }
 .lite-mode .welcome-talk, .lite-mode .welcome-modes { display: none; }
+.lite-mode #welcome-screen.scene-picked .welcome-modes:not(.hidden) { display: flex; }   /* v3.60.0: Scene and Fox, with a scene on */
 #welcome-screen .flow-surface, #welcome-screen .flow-bar, #welcome-screen .flow-panel, #welcome-screen .sg-stage { display: none; }
 #welcome-screen[data-play="flow"] .welcome-center, #welcome-screen[data-play="fruit"] .welcome-center { opacity: 0; pointer-events: none; }
 #welcome-screen[data-play="flow"] #theme-fx-canvas, #welcome-screen[data-play="fruit"] #theme-fx-canvas { display: none; }
@@ -906,6 +907,9 @@ html.is-fs.lite-window body.playing:not(.pip-mode):has(#controls-bar.faded) #pla
    shows). Flow and Fruit have the welcome area to themselves. */
 .scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .6s; }
 #welcome-screen.has-scene .scene-canvas { opacity: 1; }
+/* v3.60.0: with a scene on, Home shows the scene alone, and the fox has a mode of its own on a plain background */
+#welcome-screen.scene-picked[data-play="fox"] :is(.fox-stage, .welcome-talk) { display: none; }
+#welcome-screen[data-play="pet"] :is(.scene-canvas, .mh-shade, .mh-clock, .scene-pick) { visibility: hidden; }
 #welcome-screen.scene-picked #theme-fx-canvas, #welcome-screen.scene-picked .aurora-canvas { visibility: hidden; }
 #welcome-screen.scene-picked[data-play="flow"] .aurora-canvas, #welcome-screen.scene-picked[data-play="fruit"] .aurora-canvas { visibility: visible; }
 #welcome-screen[data-play="flow"] .scene-canvas, #welcome-screen[data-play="fruit"] .scene-canvas,
