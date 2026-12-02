@@ -237,6 +237,8 @@ try {
   {
     // Moving: at whatever pace this browser's software drawing allows. On GitHub's machines (not Low,
     // so not a still) Aurora Lake drew one frame in the first 0.8 s while it made its land (v3.49.0).
+    // v3.62.1: a 3D still is drawn again until its programs are built and its picture is whole: then it stands
+    if (still) await until(() => window.__bmHome.scene.scene?.ready?.() !== false, null, 30000);
     const f0 = await ev(() => window.__bmHome.scene.cost().frames);
     if (still) await sleep(800);
     else await until(n => window.__bmHome.scene.cost().frames > n + 5, f0, 5000);

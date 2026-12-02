@@ -21,9 +21,18 @@
  *
  * The engine is made again for a new size a moment after the window stops
  * changing (the last picture stretched meanwhile), and the new one comes in
- * over a second. Lite (opts.still) draws the first picture whole. Low quality
+ * over a second. Lite (opts.still) is drawn again until the first picture is
+ * whole (v3.62.1: in steps, not in one frame, so a weak machine's graphics
+ * card is never held for long). Low quality
  * draws at a lower resolution, and with less motion asked for the scene goes
  * at half speed. The running scene has drawnIn3D: true, for the checks.
+ *
+ * v3.62.1: an engine may take a while before its first picture (its programs
+ * built on other threads, gl-build.js): the plain picture stands in, and a
+ * still (Lite) asks the runner to draw it again (host.later) until the
+ * picture is there.
+ * ready() says when it is. An engine that throws while drawing (a program
+ * that would not build) is put away and the hand-drawn scene takes over.
  */
 export function glScene (hand, makeEngine, cfg) {
   return {
@@ -35,14 +44,14 @@ export function glScene (hand, makeEngine, cfg) {
       const o = {};
       const fits = (k, v) => !cfg.choices?.[k] || cfg.choices[k].includes(v);
       for (const [k, v] of Object.entries(cfg.keys)) o[k] = host.opts && k in host.opts && fits(k, host.opts[k]) ? host.opts[k] : v;
-      let w = host.w, h = host.h, dpr = host.dpr * (low ? 0.7 : 1);
-      let gl = null, eng = null, inner = null, level = 0, resizeT = 0, shown = 0, cleared = true, now = 0;
+      let w = host.w, h = host.h, rdpr = host.dpr, dpr = host.dpr * (low ? 0.7 : 1);
+      let gl = null, eng = null, inner = null, level = 0, resizeT = 0, shown = 0, cleared = true, now = 0, pictured = false;
       const build = (first) => {
         try { eng?.stop(); } catch (_) {}
         eng = null;
         gl = doc.createElement('canvas');
         try {
-          eng = makeEngine(gl, { width: w, height: h, dpr, ...o, seed: cfg.seed || 3, speed: host.reduced ? 0.5 : 1, level: () => level, bandsPerStep: still ? 99 : 2 });
+          eng = makeEngine(gl, { width: w, height: h, dpr, ...o, seed: cfg.seed || 3, speed: host.reduced ? 0.5 : 1, level: () => level, bandsPerStep: 2 });
         } catch (e) { console.warn('[BM Player] the 3D ' + hand.name + ' could not start:', e); eng = null; }
         // no WebGL2 here: the hand-drawn scene, on the same canvas (later, at a new size, the plain picture)
         if (!eng) { gl = null; if (first) inner = hand.start(host); }
@@ -56,35 +65,50 @@ export function glScene (hand, makeEngine, cfg) {
       };
       build(true);
       if (inner) return inner;
-      return {
+      const me = {
         drawnIn3D: true,
+        /** True once the engine's own picture is on the canvas. */
+        ready: () => !!inner || pictured,
         frame (dt, t) {
           now = t;
+          if (inner) { inner.frame(dt, t); return; }
           const g = host.ctx, c = host.canvas;
           if (!eng) { plain(); return; }
-          const ok = eng.render(t, dt);
+          let ok = false;
+          try { ok = eng.render(t, dt); } catch (e) {
+            // it will not draw here after all: the hand-drawn scene, from now on
+            console.warn('[BM Player] the 3D ' + hand.name + ' could not draw, so it is drawn by hand:', e);
+            try { eng.stop(); } catch (_) {}
+            eng = null; gl = null; me.drawnIn3D = false;
+            inner = hand.start({ ...host, w, h, dpr: rdpr, opts: { ...host.opts, ...o } });
+            inner.frame(dt, t);
+            return;
+          }
           g.setTransform(1, 0, 0, 1, 0, 0);
           // until a picture is ready the plain one stands in (the canvas is empty after a resize)
-          if (!ok) { if (cleared) { plain(); shown = 0; } return; }
-          cleared = false;
+          if (!ok) { if (cleared) { plain(); shown = 0; } if (still) host.later?.(60); return; }
+          cleared = false; pictured = true;
           if (shown < 1) { shown = still ? 1 : Math.min(1, shown + dt / 1.2); plain(); g.globalAlpha = shown; }
           g.drawImage(gl, 0, 0, c.width, c.height);
           g.globalAlpha = 1;
         },
         resize (nw, nh, nd) {
+          if (inner) { inner.resize?.(nw, nh, nd); return; }
           if (nw === w && nh === h && nd * (low ? 0.7 : 1) === dpr) return;
-          w = nw; h = nh; dpr = nd * (low ? 0.7 : 1); cleared = true;
+          w = nw; h = nh; rdpr = nd; dpr = nd * (low ? 0.7 : 1); cleared = true;
           clearTimeout(resizeT); resizeT = setTimeout(() => build(false), 350);
         },
-        beat (l) { level = l; },
-        pointer (kind, x, y) { if (eng && cfg.pointer) cfg.pointer(eng, kind, x, y, now, w, h); },
+        beat (l) { level = l; inner?.beat?.(l); },
+        pointer (kind, x, y) { if (inner) inner.pointer?.(kind, x, y); else if (eng && cfg.pointer) cfg.pointer(eng, kind, x, y, now, w, h); },
+        rest (on) { inner?.rest?.(on); },
         set (key, value) {
           if (!(key in cfg.keys) || !fits(key, value)) return;
           o[key] = value;
-          eng?.set({ [key]: value });
+          if (inner) inner.set?.(key, value); else eng?.set({ [key]: value });
         },
-        stop () { clearTimeout(resizeT); try { eng?.stop(); } catch (_) {} eng = null; if (gl) { gl.width = 0; gl.height = 0; } }
+        stop () { clearTimeout(resizeT); try { eng?.stop(); } catch (_) {} eng = null; if (gl) { gl.width = 0; gl.height = 0; } inner?.stop?.(); }
       };
+      return me;
     }
   };
 }

@@ -16,6 +16,8 @@
  * whether the picture is ready. tap(x, y) in CSS pixels: a star in the sky,
  * or rings on the water.
  */
+import { programs } from './gl-build.js';
+
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, colour: 'green', shoot: true, seed: 3, speed: 1, bandsPerStep: 2, level: null }, opt || {});
   const W = opt.width, H = opt.height, S = opt.dpr;
@@ -143,20 +145,17 @@ void main(){
   vec2 frag = gl_FragCoord.xy + uOff;
   vec3 rd = camRay(frag);
   vec3 col = vec3(0.); float take = 0., dist = 160., kind = 0.;
-  if (rd.y >= 0.) {
-    if (land(CAM, rd, col, take, dist)) kind = 0.5;
-  } else {
-    // the lake: where the ray meets the water, the land in the water first, then what the water shows
-    float tw = -CAM.y / rd.y;
+  // one ray into the land: straight, or for the lake from where it meets the water, turned up.
+  // (land() once in the program, not three times: Direct3D's compiler takes the whole of it
+  // in each place it is called, and a program three times the size took far longer to build.)
+  vec3 ro = CAM, r2 = rd; bool lake = false; float tw = 0.;
+  if (rd.y < 0.) {
+    tw = -CAM.y / rd.y;
     vec2 at = (CAM + rd * tw).xz;
-    if (landness(at) > -0.45 || tw > 140.) { if (land(CAM, rd, col, take, dist)) kind = 0.5; }
-    else {
-      vec3 rr = vec3(rd.x, -rd.y, rd.z);
-      vec3 c2; float k2, d2;
-      if (land(vec3(at.x, 0.002, at.y), rr, c2, k2, d2)) { col = c2; take = k2; dist = d2; kind = 0.75; }
-      else { kind = 1.; dist = tw; }
-    }
+    if (!(landness(at) > -0.45 || tw > 140.)) { ro = vec3(at.x, 0.002, at.y); r2 = vec3(rd.x, -rd.y, rd.z); lake = true; }
   }
+  if (land(ro, r2, col, take, dist)) kind = lake ? 0.75 : 0.5;
+  else if (lake) { kind = 1.; dist = tw; }
   oCol = vec4(pow(clamp(col * 2., 0., 1.), vec3(1. / 2.2)) + (h12(frag * 1.37) - 0.5) / 255., take);
   oInfo = vec4(pack(clamp(dist / 200., 0., 0.999)).xyz, kind);
 }`;
@@ -279,9 +278,9 @@ void main(){
 }`;
 
   // ---------- GL plumbing ----------
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => (i + 1) + ': ' + l).join('\n').slice(0, 4000)); return s; };
-  const prog = fs => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, a.name); } return { p, u }; };
-  const P = { land: prog(LAND_FS), aur: prog(AUR_FS), comp: prog(COMP_FS) };
+  // the programs are built on other threads where the browser can (gl-build.js)
+  const progs = programs(gl);
+  const P = { land: progs.make(VS, LAND_FS), aur: progs.make(VS, AUR_FS), comp: progs.make(VS, COMP_FS) };
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const tex = (w, h, filter) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
@@ -305,7 +304,7 @@ void main(){
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
 
   function render (t, dt = 0.033) {
-    if (lost) return false;
+    if (lost || !progs.ready()) return false;
     t *= opt.speed;
     const level = typeof opt.level === 'function' ? Math.max(0, Math.min(1, opt.level() || 0)) : 0;
     gl.bindVertexArray(vao);

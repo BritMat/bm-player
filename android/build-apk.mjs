@@ -107,6 +107,7 @@ const FROM_DESKTOP = [
   // v3.48.0: the scene runner, and Aurora Lake for Home's scene picker (loaded when chosen)
   'js/scenes/runner.js', 'js/scenes/aurora.js', 'js/scenes/jellyfish.js', 'js/scenes/koi.js',
   'js/scenes/gl-scene.js', 'js/scenes/lake-gl.js', 'js/scenes/koi-gl.js', 'js/scenes/jelly-gl.js',   // v3.62.0: the scenes in 3D
+  'js/scenes/gl-build.js',                                                                            // v3.62.1: their programs built without waiting
   'js/scenes/aurora-2d.js', 'js/scenes/jellyfish-2d.js', 'js/scenes/koi-2d.js',                      // and drawn by hand, where there is no WebGL2
   // v3.60.0: Above the Clouds, the Modern themes' scene, and the songs' shapes it can draw
   'js/scenes/sky.js', 'js/scenes/sky-gl.js', 'js/modules/song-shape.js',

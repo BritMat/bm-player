@@ -17,6 +17,8 @@
  * Options: look 'natural' | 'glow' (neon colours, the light added).
  * make() gives null without WebGL2.
  */
+import { programs } from './gl-build.js';
+
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, look: 'natural', seed: 3, speed: 1, level: null }, opt || {});
   const W = opt.width, H = opt.height, S = opt.dpr;
@@ -223,16 +225,9 @@ void main(){
 }`;
 
   // ---------- GL plumbing ----------
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const prog = (vs, fs, attrs) => {
-    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
-    attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, a.name); }
-    return { p, u };
-  };
-  const P = { bg: prog(VS_FULL, BG_FS, ['p']), bell: prog(BELL_VS, BELL_FS, ['p']), strip: prog(STRIP_VS, STRIP_FS, ['aP', 'aUV', 'aC']) };
+  // the programs are built on other threads where the browser can (gl-build.js)
+  const progs = programs(gl);
+  const P = { bg: progs.make(VS_FULL, BG_FS, ['p']), bell: progs.make(BELL_VS, BELL_FS, ['p']), strip: progs.make(STRIP_VS, STRIP_FS, ['aP', 'aUV', 'aC']) };
   const vaoFull = gl.createVertexArray(); gl.bindVertexArray(vaoFull);
   const bFull = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bFull); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -429,7 +424,7 @@ void main(){
 
   let lastT = null, warm = false;
   function render (t, dt = 0.033) {
-    if (lost) return false;
+    if (lost || !progs.ready()) return false;
     t *= opt.speed;
     const level = typeof opt.level === 'function' ? Math.max(0, Math.min(1, opt.level() || 0)) : 0;
     if (!warm) { for (let i = 0; i < 150; i++) step(t - 5 + i / 30, 1 / 30, 0); warm = true; }
@@ -481,7 +476,7 @@ void main(){
   }
 
   return {
-    ready: () => true,
+    ready: () => { try { return progs.ready(); } catch (_) { return false; } },
     render,
     /** A tap (CSS pixels): a current that pushes them and lights them. */
     tap (x, y, t) { currents.push({ x, y, at: t * opt.speed, w: 1, hit: new Set() }); },

@@ -3566,7 +3566,7 @@ async function main() {
   // engine stands in for the graphics card: the scene draws its pictures, the
   // pointer and the options reach it (only values it knows), a new size makes
   // it again a moment later, and without an engine the hand-drawn scene runs.
-  await step('a 3D scene: its engine draws, takes the pointer and its options, is made again for a new size, and without WebGL2 the hand-drawn one runs', async () => {
+  await step('a 3D scene: its engine draws, takes the pointer and its options, is made again for a new size, a still waits for its picture, and without WebGL2 or with an engine that fails the hand-drawn one runs', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const { glScene } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/gl-scene.js')).href);
     let clock = 0; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => 12 };
@@ -3604,7 +3604,26 @@ async function main() {
       // without WebGL2: the engine factory gives nothing, and the hand-drawn scene runs instead
       const none = glScene(hand, () => null, { keys: {}, plain: ['#000', '#000', '#000'] });
       if (!r.run(none, {}) || handRan !== 1 || r.scene.drawnIn3D) throw new Error('the hand-drawn scene did not take over');
+      // v3.62.1: an engine whose program would not build throws when it draws: put away, and drawn by hand from then on
+      let failedStopped = false;
+      const failing = glScene(hand, () => ({ render () { throw new Error('a shader did not build: test'); }, stop () { failedStopped = true; }, set () {}, tap () {} }), { keys: {}, plain: ['#000', '#000', '#000'] });
+      if (!r.run(failing, {}) || !r.scene.drawnIn3D) throw new Error('the failing engine did not start');
+      tick(3);
+      if (handRan !== 2 || !failedStopped || r.scene.drawnIn3D || !r.scene.ready()) throw new Error('the hand-drawn scene did not take over from an engine that failed to draw');
       if (r.cost().errors) throw new Error('errors: ' + said.join(' | '));
+      r.stop();
+      // v3.62.1: a still (Lite) whose engine is not ready in its frame is drawn again until it is, then stands
+      const cv2 = window.document.createElement('canvas'); cv2.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 120 });
+      const r2 = new SceneRunner(cv2, { ...opts, still: true });
+      made.length = 0;
+      if (!r2.run(def, { still: true })) throw new Error('the still did not start');
+      for (let i = 0; i < 4; i++) { tick(2); await new Promise(z => setTimeout(z, 200)); }
+      tick(2);
+      const f = made[0].frames;
+      if (f !== 3 || !r2.scene.ready()) throw new Error(`a still was drawn ${f} times (3 wanted: two not ready, then the picture), ready ${r2.scene.ready()}`);
+      await new Promise(z => setTimeout(z, 300)); tick(2);
+      if (made[0].frames !== 3) throw new Error('once ready, the still went on drawing');
+      r2.destroy();
     } finally { console.warn = warn; r.destroy(); }
   });
 

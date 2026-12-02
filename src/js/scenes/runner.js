@@ -26,6 +26,9 @@
  *   set(key, value)       one of its options changed (runner.set)
  *   stop()                the scene is put away: let go of what it holds
  *
+ * host.later(ms), from v3.62.1: a still scene (Lite) whose picture was not
+ * ready in its one frame asks to be drawn again after ms.
+ *
  * host.reduced is true when the system asks for less motion: the scene
  * slows itself (the realistic scenes go at half speed, the theme ones at a
  * third). host.tier is perf.js's quality tier, for how much to draw.
@@ -81,7 +84,7 @@ export class SceneRunner {
     this._size();
     let scene;
     try {
-      scene = def.start({ canvas: this.canvas, ctx: this.ctx, w: this.w, h: this.h, dpr: this.dpr, tier: perf.tier, reduced: kit.reducedMotion(), kit, opts });
+      scene = def.start({ canvas: this.canvas, ctx: this.ctx, w: this.w, h: this.h, dpr: this.dpr, tier: perf.tier, reduced: kit.reducedMotion(), kit, opts, later: ms => this._later(ms) });
       if (!scene || typeof scene.frame !== 'function') throw new Error('start() gave no frame()');
     } catch (e) { this._fail('start', e); return false; }
     this.scene = scene;
@@ -155,7 +158,7 @@ export class SceneRunner {
 
   /** The scene put away, and the canvas cleared. */
   stop () {
-    this.running = false; this._caf(this._id); clearTimeout(this._stillT);
+    this.running = false; this._caf(this._id); clearTimeout(this._stillT); clearTimeout(this._laterT);
     const s = this.scene; this.scene = null; this.def = null;
     if (s?.stop) { try { s.stop(); } catch (e) { console.warn('[BM Player] a scene failed to stop:', e); } }
     this._clear();
@@ -181,6 +184,16 @@ export class SceneRunner {
 
   // Drawing, or for a still one frame of it.
   _show () { if (this.still && this._now() >= this._awake) this._stillFrame(); else this._go(); }
+
+  /**
+   * v3.62.1: a still whose picture is not ready in its frame (a 3D scene
+   * still building its programs) is drawn again in a moment, until it is.
+   * Nothing for a scene that is moving or resting.
+   */
+  _later (ms = 120) {
+    if (!this.still || this.running || this.resting || !this.scene) return;
+    clearTimeout(this._laterT); this._laterT = setTimeout(() => this._stillFrame(), ms);
+  }
 
   _stillFrame () {
     if (!this.scene || this.running) return;

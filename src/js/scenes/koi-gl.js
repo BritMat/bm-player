@@ -23,6 +23,8 @@
  * time from them. The floor's pebbles are drawn once for a size and kept.
  * make() gives null without WebGL2.
  */
+import { programs } from './gl-build.js';
+
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, tap: 'touch', petals: true, dance: true, seed: 5, speed: 1, level: null, fish: 7 }, opt || {});
   const W = opt.width, H = opt.height, S = opt.dpr;
@@ -312,9 +314,9 @@ void main(){
 }`;
 
   // ---------- GL plumbing ----------
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const prog = fs => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, a.name); } return { p, u }; };
-  const P = { floor: prog(FLOOR_FS), main: prog(MAIN_FS) };
+  // the programs are built on other threads where the browser can (gl-build.js)
+  const progs = programs(gl);
+  const P = { floor: progs.make(VS, FLOOR_FS), main: progs.make(VS, MAIN_FS) };
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const floorT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, floorT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -393,7 +395,7 @@ void main(){
 
   let lastT = null;
   function render (t, dt = 0.033) {
-    if (lost) return false;
+    if (lost || !progs.ready()) return false;
     t *= opt.speed;
     const level = typeof opt.level === 'function' ? Math.max(0, Math.min(1, opt.level() || 0)) : 0;
     gl.bindVertexArray(vao);

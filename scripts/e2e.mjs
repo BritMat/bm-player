@@ -63,7 +63,8 @@ try { ({ _electron } = await import('playwright-core')); } catch { skip('playwri
 
 // Part C runs the full visuals and has grown past 100 s (v3.33.0), and to about 120 s with
 // the lost-picture checks (v3.36.0): 240 s for it.
-const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, PART === 'c' ? 240000 : PART === 'd' ? 150000 : 100000);
+// v3.62.1: part A has 160 s, as its scene check now builds the three 3D scenes at three sizes
+const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, PART === 'c' ? 240000 : PART === 'd' ? 150000 : 160000);
 
 /* Fixtures, generated so nothing binary is committed. */
 const FIX = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-e2e-'));
@@ -802,7 +803,15 @@ if (PART === 'a') {
           c.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px;visibility:hidden;pointer-events:none`;
           document.body.append(c);
           const run = new SceneRunner(c);
+          const tStart = performance.now();
           run.run(def, { colour: 'both' });
+          const startMs = performance.now() - tStart;
+          // v3.62.1: a 3D scene's programs are built on other threads: its own picture is waited for (at most 30 s), and how long it took is kept
+          let readyMs = null;
+          if (run.scene?.drawnIn3D) {
+            while (!run.scene.ready() && performance.now() - tStart < 30000) await new Promise(z => setTimeout(z, 20));
+            readyMs = run.scene.ready() ? Math.round(performance.now() - tStart) : -1;
+          }
           // the first frame draws a scene's layers for the size (Aurora Lake's land): timed on its own
           const t0 = performance.now();
           while (!run.cost().frames && performance.now() - t0 < 5000) await new Promise(z => setTimeout(z, 5));
@@ -815,16 +824,16 @@ if (PART === 'a') {
           // something drawn: a pixel lit somewhere along the middle row
           const g = c.getContext('2d'), row = g.getImageData(0, Math.floor(c.height * 0.4), c.width, 1).data;
           let lit = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 8) lit++;
-          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0, in3D: !!run.scene?.drawnIn3D, gl2 });
+          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0, in3D: !!run.scene?.drawnIn3D, gl2, startMs: Math.round(startMs), readyMs });
           run.destroy(); c.remove();
         }
       }
       return out;
     });
-    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'koi'].includes(x.id) && (!x.lit || (x.gl2 && !x.in3D))));
+    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'koi'].includes(x.id) && (!x.lit || (x.gl2 && !x.in3D) || x.readyMs === -1)));
     if (r.length !== 39 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
     for (const size of ['640x360', '1280x720', '1920x1080']) {
-      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')}${x.in3D ? ' (3D)' : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
+      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')}${x.in3D ? ` (3D, started in ${x.startMs} ms, its picture after ${x.readyMs} ms)` : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
     }
   });
 
@@ -833,20 +842,27 @@ if (PART === 'a') {
     await page.click('#scene-btn');
     await page.click('#scene-menu [data-scene="aurora"]');
     await page.waitForFunction(() => window.__bmScene?.def?.id === 'aurora' && window.__bmScene.cost().frames >= 1, null, { timeout: 15000 });
+    // v3.62.1: drawn in 3D, a still is drawn again until its programs are built and its picture is there: then it stands
+    const t3d = Date.now();
+    await page.waitForFunction(() => window.__bmScene.scene?.ready?.() !== false, null, { timeout: 30000 });
+    const waited = Date.now() - t3d;
     await page.keyboard.press('Escape');
     const f0 = await page.evaluate(() => window.__bmScene.cost().frames);
     await page.waitForTimeout(1000);
     const f1 = await page.evaluate(() => window.__bmScene.cost().frames);
     const box = await page.evaluate(() => { const r = document.getElementById('welcome-screen').getBoundingClientRect(); return { x: r.left + r.width * 0.82, y: r.top + r.height * 0.3 }; });
     await page.mouse.click(box.x, box.y);
-    await page.waitForTimeout(900);
+    // v3.62.1: at most 5 s for it to move, as on a slow graphics card the 3D still's own picture can still be drawing when it is touched
+    const tTouch = Date.now();
+    await page.waitForFunction(n => window.__bmScene.cost().frames > n + 5, f1, { timeout: 5000 }).catch(() => {});
+    const moveMs = Date.now() - tTouch;
     const f2 = await page.evaluate(() => window.__bmScene.cost().frames);
     const picked = await page.evaluate(() => document.getElementById('welcome-screen').classList.contains('scene-picked') && localStorage.getItem('bm_home_scene') === 'aurora');
     await page.evaluate(() => window.bmApp.setScene('theme'));
     if (!picked) throw new Error('the scene was not shown or kept');
     if (f1 !== f0) throw new Error(`a still went on drawing: ${f0} frames, then ${f1}`);
     if (!(f2 > f1 + 5)) throw new Error(`touched, it did not move: ${f1} frames, then ${f2}`);
-    console.log(`      (${f0} frame for the still, ${f2 - f1} in the moment after a touch)`);
+    console.log(`      (${f0} frame${f0 === 1 ? '' : 's'} for the still${waited > 50 ? `, its 3D picture after ${waited} ms more` : ''}, moving ${moveMs} ms after a touch, ${f2 - f1} frames by then)`);
   });
 
   // Last in part A: it plays a song, and the checks before it want an app
