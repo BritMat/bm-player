@@ -48,7 +48,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const pass = n => { results.push(true);  console.log('  \x1b[32m✓\x1b[0m ' + n); };
 const fail = (n, e) => { results.push(false); console.log('  \x1b[31m✗\x1b[0m ' + n + (e ? '\n      ' + String(e.message || e).split('\n')[0].slice(0, 220) : '')); };
-const step = async (n, fn) => { try { await fn(); pass(n); } catch (e) { fail(n, e); } };
+// v3.62.2: BM_ONLY, a pattern, runs only the steps whose names match it (for a look at one step on a laptop)
+const step = async (n, fn) => { if (process.env.BM_ONLY && !new RegExp(process.env.BM_ONLY).test(n)) return; try { await fn(); pass(n); } catch (e) { fail(n, e); } };
 // Exit 0 on a skip, so CI without a display stays green. Under BM_STRICT
 // (the Windows check .bat sets it) a skip exits 3 instead: that batch file
 // once reported two skipped runs as "all passed".
@@ -410,8 +411,10 @@ if (PART === 'a') {
       const bar = document.querySelector('.sidebar'), btns = [...bar.querySelectorAll('.sidebar-btn[data-dest]')];
       const act = bar.querySelector('.sidebar-btn.active'), cs = getComputedStyle(document.documentElement);
       // the open tab's colour as it ends up: on a busy machine (GitHub's Linux runner, v3.59.0) no frame came in
-      // the 450 ms, the 0.14 s fade had not moved, and its first colour, transparent, was read
-      for (const a of act.getAnimations()) { try { a.finish(); } catch (_) {} }
+      // the 450 ms, the 0.14 s fade had not moved, and its first colour, transparent, was read.
+      // v3.62.1: and every tab, not only the open one. On that runner (v3.59.0 and v3.61.0) the other tabs were
+      // read half grown from the theme before, so one row looked like two. Stage now eases only their colours.
+      for (const a of bar.getAnimations({ subtree: true })) { try { a.finish(); } catch (_) {} }
       const c = document.createElement('canvas').getContext('2d'); const norm = v => { c.fillStyle = '#000'; c.fillStyle = v; return c.fillStyle; };
       return { bar: R(bar), btns: btns.map(b => ({ ...R(b), ico: R(b.querySelector('.ico')), lbl: R(b.querySelector('.sb-label')) })), view: R(document.getElementById('music-view')),
         win: innerWidth, actBg: norm(getComputedStyle(act).backgroundColor), accent: norm(cs.getPropertyValue('--accent').trim()), bg: norm(cs.getPropertyValue('--bg').trim()) };
@@ -787,7 +790,10 @@ if (PART === 'a') {
   // runs on, so the numbers are a real machine's (the frame gap keeps a scene
   // to about 72 a second, 30 with the battery saver).
   await step('every scene, drawn at three window sizes, with its frame rate', async () => {
-    const r = await page.evaluate(async () => {
+    // v3.62.2: a size at a time, each size's line printed as it is done, so a run that stops partway still shows where the time went
+    const r = [];
+    for (const size of [[640, 360], [1280, 720], [1920, 1080]]) {
+    const part = await page.evaluate(async ([W, H]) => {
       const { SceneRunner } = await import('./js/scenes/runner.js');
       const { themeScene, SCENE_THEMES } = await import('./js/theme-scenes.js');
       const aurora = (await import('./js/scenes/aurora.js')).default;
@@ -796,8 +802,8 @@ if (PART === 'a') {
       const defs = [aurora, jellyfish, koi, ...SCENE_THEMES.map(themeScene)];
       // v3.62.0: where the page has WebGL2, the three must be drawn in 3D, not by their hand-drawn stand-ins
       const gl2 = !!document.createElement('canvas').getContext('webgl2');
-      const sizes = [[640, 360], [1280, 720], [1920, 1080]], out = [];
-      for (const [W, H] of sizes) {
+      const out = [];
+      {
         for (const def of defs) {
           const c = document.createElement('canvas');
           c.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px;visibility:hidden;pointer-events:none`;
@@ -829,12 +835,13 @@ if (PART === 'a') {
         }
       }
       return out;
-    });
+    }, size);
+    r.push(...part);
+    const x0 = part[0];
+    console.log(`      (${x0.size}: ` + part.map(x => `${x.id.replace('theme:', '')}${x.in3D ? ` (3D, started in ${x.startMs} ms, its picture after ${x.readyMs} ms)` : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
+    }
     const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'koi'].includes(x.id) && (!x.lit || (x.gl2 && !x.in3D) || x.readyMs === -1)));
     if (r.length !== 39 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
-    for (const size of ['640x360', '1280x720', '1920x1080']) {
-      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')}${x.in3D ? ` (3D, started in ${x.startMs} ms, its picture after ${x.readyMs} ms)` : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
-    }
   });
 
   // In Lite (this part runs as Lite) a scene is a still that moves when touched.

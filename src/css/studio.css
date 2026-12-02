@@ -210,6 +210,10 @@ body:has(#music-view.active) .toast-stack { bottom: calc(var(--st-bar-h) + 14px)
   /* !important against the first paint's rules in index.html, which size every rail button */
   flex-direction: row; width: auto !important; min-height: 0; height: 38px !important; padding: 0 16px; border-radius: 19px; gap: 8px;
   font: 500 14px/1 var(--font-ui); color: var(--text-muted); transform: none !important;
+  /* v3.62.1: only the colours ease. The first paint's rule eases everything (transition: all), so a
+     switch to Stage grew each tab's height, padding and type over 0.15 s, the whole bar laid out
+     again each frame, and GitHub's busy Linux runner measured the tabs half grown. */
+  transition: background-color .14s, color .14s;
 }
 :root[data-theme="stage"] .sidebar-btn .ico { width: 18px; height: 18px; }
 :root[data-theme="stage"] .sidebar-btn:hover:not(.active) { background: var(--hover) !important; color: var(--text) !important; }
@@ -232,6 +236,7 @@ body:has(#music-view.active) .toast-stack { bottom: calc(var(--st-bar-h) + 14px)
 :root[data-theme="daylight"] .sidebar-btn {
   flex-direction: row; justify-content: flex-start !important; width: auto !important; min-height: 0; height: 44px !important; padding: 0 12px; gap: 12px;
   border-radius: 10px; font: 500 14.5px/1 var(--font-ui); color: var(--text); transform: none !important;
+  transition: background-color .14s, color .14s;   /* v3.62.1: only the colours ease, as in Stage */
 }
 :root[data-theme="daylight"] .sidebar-btn .ico { width: 20px; height: 20px; }
 :root[data-theme="daylight"] .sidebar-btn:hover:not(.active) { background: var(--hover) !important; color: var(--text) !important; }
