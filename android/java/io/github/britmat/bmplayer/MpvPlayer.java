@@ -28,7 +28,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -52,22 +51,19 @@ import is.xyz.mpv.MPVLib;
  * The order of the calls into mpv follows mpv-android's own player
  * (BaseMPVView and MPVView, release 2026-09-17), whose libraries these are:
  * create, the options, init, then the surface as it comes and goes. Every
- * call into mpv is made on the main thread. mpv's own thread reports through
- * MPVLib's listener, and those reports are posted to the main thread too.
+ * call into mpv is made on the main thread. Since v3.61.0 mpv is the app's
+ * (Mpv), and the music plays in it too: a video that opens takes it, and
+ * what mpv says comes here while it is this window's.
  *
  * Should mpv ever bring the app down while starting or opening a file, the
  * next run knows (a note kept until it succeeds): videos then fall back to
  * the web engine, and the log says why.
  */
-final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioManager.OnAudioFocusChangeListener {
+final class MpvPlayer implements Mpv.User, SurfaceHolder.Callback, AudioManager.OnAudioFocusChangeListener {
     /** mpv-android's release the libraries come from (android/build-apk.mjs pins it). */
-    static final String RELEASE = "2026-09-17";
-
-    // mpv's events (mpv_event_id), as the glue passes them on.
-    private static final int EV_SHUTDOWN = 1, EV_START_FILE = 6, EV_END_FILE = 7, EV_FILE_LOADED = 8,
-            EV_VIDEO_RECONFIG = 17, EV_PLAYBACK_RESTART = 21;
-    // mpv's log levels: fatal 10, error 20, warn 30, info 40.
-    private static final int LOG_WARN = 30;
+    static final String RELEASE = Mpv.RELEASE;
+    private static final int EV_START_FILE = Mpv.EV_START_FILE, EV_END_FILE = Mpv.EV_END_FILE, EV_FILE_LOADED = Mpv.EV_FILE_LOADED,
+            EV_VIDEO_RECONFIG = Mpv.EV_VIDEO_RECONFIG, EV_PLAYBACK_RESTART = Mpv.EV_PLAYBACK_RESTART;
 
     /** What the page may ask of mpv: commands, and the properties they may set. */
     private static final HashSet<String> COMMANDS = new HashSet<String>(Arrays.asList(
@@ -81,11 +77,10 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
             // v3.49.0: the sound modes, clear voice and night mode, as sound-chain.js writes them (AfGuard checks each)
             "af"));
 
-    // mpv is one per app. These describe it, whichever window made it, and
-    // owner is the window it reports to (a new window takes it over).
-    private static boolean created, broken, checked, voOff;
-    private static MpvPlayer owner;
-    private static String crashedOn, versions;
+    // mpv is one per app (Mpv, v3.61.0), shared with the music. The video
+    // player that has it is the window's: a new window takes it over.
+    private static boolean checked, voOff;
+    private static String crashedOn;
     // The file in mpv: begun, loaded, and whether its end was asked for.
     private static boolean active, loaded, stopping, paused = true;
     private static int subs;
@@ -103,10 +98,6 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
     private String pending;                 // what to open once the surface is there
     private double pendingStart;
     private boolean pendingPaused;
-    private final ArrayDeque<String> errors = new ArrayDeque<String>();
-    private int logged;                     // mpv's lines in the app's log for this file
-    private volatile long timeAt;
-    private volatile boolean timeNow;
     private boolean focus, resumeOnGain, ducked;
     private Object focusReq;                // an AudioFocusRequest (Android 8 and later), kept untyped for Android 7
     private BroadcastReceiver noisy;
@@ -119,15 +110,11 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         lastRun(prefs);
     }
 
-    /** Once a run: did mpv bring the app down last time? */
+    /** Once a run: did mpv bring the app down last time, starting or opening a video? */
     private static synchronized void lastRun(SharedPreferences p) {
+        Mpv.lastRun(p);
         if (checked) return;
         checked = true;
-        if (p.getBoolean("mpv_starting", false)) {
-            BMLog.e("mpv did not start last time: the app closed while it was starting. "
-                    + "Videos play with the web engine until mpv is chosen again in Settings.");
-            p.edit().putBoolean("mpv_starting", false).putBoolean("mpv_off", true).commit();
-        }
         String s = p.getString("mpv_opening", null);
         if (s != null && s.length() > 0) {
             crashedOn = s;
@@ -141,16 +128,13 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
     String state() {
         JSONObject o = new JSONObject();
         try {
-            String why = null;
-            if (broken) why = "mpv could not be started on this phone.";
-            else if (MPVLib.loadError() != null) why = "mpv's files could not be loaded (" + MPVLib.loadError() + ").";
-            else if (!libsPresent()) why = "mpv is not in this app for this phone's processor (" + Build.SUPPORTED_ABIS[0] + ").";
+            String why = Mpv.whyNot(app);
             o.put("available", why == null);
             if (why != null) o.put("reason", why);
             o.put("off", prefs.getBoolean("mpv_off", false));
             o.put("release", RELEASE);
             if (crashedOn != null) o.put("crashed", crashedOn);
-            if (versions != null) o.put("versions", versions);
+            if (Mpv.versions != null) o.put("versions", Mpv.versions);
         } catch (JSONException ignored) { }
         return o.toString();
     }
@@ -158,13 +142,6 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
     /** Chosen in Settings (true), or not: the web engine plays videos instead. */
     void setOn(boolean on) {
         prefs.edit().putBoolean("mpv_off", !on).apply();
-    }
-
-    private boolean libsPresent() {
-        try {
-            String dir = app.getApplicationInfo().nativeLibraryDir;
-            return dir != null && new File(dir, "libmpv.so").exists() && new File(dir, "libplayer.so").exists();
-        } catch (Exception e) { return false; }
     }
 
     /**
@@ -175,11 +152,12 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         Uri u = uriOf(src);
         String file = u == null ? null : readable(u);
         if (file == null) { error("BM Player could not open that file. It may have been moved, or access to it was taken away."); return; }
-        if (!ensure()) {
+        if (!Mpv.ensure(app, refreshRate())) {
             Throwable t = MPVLib.loadError();
-            send("unavailable", "reason", broken ? "mpv could not be started on this phone." : "mpv's files could not be loaded" + (t == null ? "." : " (" + t + ")."));
+            send("unavailable", "reason", Mpv.broken ? "mpv could not be started on this phone." : "mpv's files could not be loaded" + (t == null ? "." : " (" + t + ")."));
             return;
         }
+        take();
         // Kept until the first picture: if the app goes down before, the next run knows.
         prefs.edit().putString("mpv_opening", src).commit();
         pending = file;
@@ -189,8 +167,29 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         if (surface) loadPending();
     }
 
-    /** Calls into mpv only from the window it reports to. */
-    private boolean mine() { return created && owner == this; }
+    /** Calls into mpv only while this window's videos have it. */
+    private boolean mine() { return Mpv.holds(this); }
+
+    /**
+     * mpv for this window's videos (v3.61.0). Taken from the music, what the
+     * music set is put back as a video expects it: its picture, the sound
+     * track the file chooses, no filter until the page gives its own, the
+     * speed and the volume as they come.
+     */
+    private void take() {
+        int was = Mpv.take(Mpv.VIDEO, this);
+        if (was == Mpv.VIDEO) return;
+        MPVLib.setPropertyString("vid", "auto");
+        MPVLib.setPropertyString("aid", "auto");
+        MPVLib.setPropertyString("loop-file", "no");
+        MPVLib.setPropertyString("af", "");
+        MPVLib.setPropertyString("audio-pitch-correction", "yes");
+        MPVLib.setPropertyDouble("speed", 1.0);
+        MPVLib.setPropertyDouble("volume", 100.0);
+        MPVLib.command(new String[] { "stop" });                // the song that was in it, and the one after
+        float hz = refreshRate();
+        if (hz > 1) MPVLib.setOptionString("display-fps-override", String.valueOf(hz));
+    }
 
     /** The video closed: mpv stops, and the page is solid again. */
     void close() {
@@ -240,114 +239,7 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         } catch (Exception e) { BMLog.w("mpv subtitles: " + e); }
     }
 
-    // ── starting mpv ─────────────────────────────────────────────────
-    private boolean ensure() {
-        if (created) {
-            if (owner != this) { owner = this; MPVLib.setListener(this); }
-            return true;
-        }
-        if (broken) return false;
-        if (!MPVLib.load()) { BMLog.e("mpv's libraries could not be loaded: " + MPVLib.loadError()); return false; }
-        File conf = new File(app.getFilesDir(), "mpv"), cache = new File(app.getCacheDir(), "mpv");
-        conf.mkdirs();
-        cache.mkdirs();
-        fontsConf(new File(conf, "fonts.conf"));
-        long t0 = SystemClock.uptimeMillis();
-        prefs.edit().putBoolean("mpv_starting", true).commit();
-        owner = this;
-        MPVLib.setListener(this);
-        try {
-            MPVLib.create(app);
-        } catch (Throwable t) {
-            broken = true;
-            BMLog.e("mpv could not be made: " + t);
-            prefs.edit().putBoolean("mpv_starting", false).apply();
-            return false;
-        }
-        // mpv exists from here: whatever happens, create() is not called again in this run.
-        try {
-            // A folder of its own for settings (only fonts.conf, which tells
-            // libass where Android keeps its fonts) and one for its caches.
-            MPVLib.setOptionString("config", "yes");
-            MPVLib.setOptionString("config-dir", conf.getPath());
-            MPVLib.setOptionString("gpu-shader-cache-dir", cache.getPath());
-            MPVLib.setOptionString("icc-cache-dir", cache.getPath());
-            MPVLib.setOptionString("msg-level", "all=warn");
-            // mpv-android's choices for a phone.
-            MPVLib.setOptionString("profile", "fast");
-            MPVLib.setOptionString("vo", "gpu");
-            MPVLib.setOptionString("gpu-context", "android");
-            MPVLib.setOptionString("opengl-es", "yes");
-            MPVLib.setOptionString("hwdec", "mediacodec,mediacodec-copy");
-            MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1");
-            MPVLib.setOptionString("ao", "audiotrack,opensles");
-            // v3.48.0: half a second of sound ready ahead, not mpv's fifth of
-            // one. The phone's log had "Audio device underrun" several times a
-            // second in a film's first half minute, while the picture's decoder
-            // started (a gap heard each time). The volume swipe sets Android's
-            // own volume, so nothing waits on this but the boost past 100%.
-            MPVLib.setOptionString("audio-buffer", "0.5");
-            MPVLib.setOptionString("audio-set-media-role", "yes");
-            MPVLib.setOptionString("volume-max", "150");                 // the volume swipe's boost (v3.42.0)
-            // What mpv keeps in memory ahead of where it plays, and behind:
-            // by how much memory the phone has (v3.45.0). It was 64 MB both
-            // ways on every phone since Android 8, a lot on a 2 GB one.
-            int mb = cacheMegabytes();
-            MPVLib.setOptionString("demuxer-max-bytes", String.valueOf(mb * 1024 * 1024));
-            MPVLib.setOptionString("demuxer-max-back-bytes", String.valueOf(mb / 2 * 1024 * 1024));
-            float hz = refreshRate();
-            if (hz > 1) MPVLib.setOptionString("display-fps-override", String.valueOf(hz));
-            // BM Player's own: the last picture stays at the end (as a video
-            // element does), subtitle files beside the film are found, and
-            // subtitles in the phone's language are chosen, unless the film
-            // is already in that language.
-            MPVLib.setOptionString("keep-open", "yes");
-            MPVLib.setOptionString("sub-auto", "fuzzy");
-            MPVLib.setOptionString("slang", languages());
-            MPVLib.setOptionString("subs-with-matching-audio", "no");
-            MPVLib.setOptionString("sub-font", "sans-serif");
-            MPVLib.init();
-            MPVLib.setOptionString("save-position-on-quit", "no");
-            MPVLib.setOptionString("force-window", "no");
-            MPVLib.setOptionString("idle", "yes");
-            MPVLib.observeProperty("time-pos", MPVLib.FORMAT_DOUBLE);
-            MPVLib.observeProperty("duration", MPVLib.FORMAT_DOUBLE);
-            MPVLib.observeProperty("pause", MPVLib.FORMAT_FLAG);
-            MPVLib.observeProperty("paused-for-cache", MPVLib.FORMAT_FLAG);
-            MPVLib.observeProperty("seeking", MPVLib.FORMAT_FLAG);
-            MPVLib.observeProperty("eof-reached", MPVLib.FORMAT_FLAG);
-            MPVLib.observeProperty("speed", MPVLib.FORMAT_DOUBLE);
-            MPVLib.observeProperty("track-list", MPVLib.FORMAT_NONE);
-            MPVLib.observeProperty("sid", MPVLib.FORMAT_STRING);
-            MPVLib.observeProperty("aid", MPVLib.FORMAT_STRING);
-            MPVLib.observeProperty("hwdec-current", MPVLib.FORMAT_STRING);
-            created = true;
-            versions = MPVLib.getPropertyString("mpv-version") + ", FFmpeg " + MPVLib.getPropertyString("ffmpeg-version");
-            BMLog.i("mpv started in " + (SystemClock.uptimeMillis() - t0) + " ms: " + versions + " (mpv-android " + RELEASE + ")");
-        } catch (Throwable t) {
-            broken = true;
-            BMLog.e("mpv could not be started: " + t);
-        } finally {
-            prefs.edit().putBoolean("mpv_starting", false).apply();
-        }
-        return created;
-    }
-
-    @SuppressWarnings("deprecation")
-    /** 64 MB on a phone with 4 GB or more, 48 from 3 GB, 32 below, 16 on one Android calls low on memory. */
-    private int cacheMegabytes() {
-        try {
-            android.app.ActivityManager am = (android.app.ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return 32;
-            if (am.isLowRamDevice()) return 16;
-            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
-            am.getMemoryInfo(mi);
-            // A phone sold as 4 GB tells of 3.5 GB or so: what the system keeps is not counted.
-            long mb = mi.totalMem / (1024L * 1024L);
-            return mb >= 3400 ? 64 : mb >= 2600 ? 48 : 32;
-        } catch (Exception e) { return 32; }
-    }
-
+    // ── starting mpv: Mpv.ensure (v3.61.0) ───────────────────────────
     private float refreshRate() {
         try {
             Display d = a.getWindowManager().getDefaultDisplay();
@@ -355,47 +247,51 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         } catch (Throwable t) { return 0; }
     }
 
-    /** The phone's language, as subtitle languages are written in films (en,eng). */
-    private static String languages() {
-        Locale l = Locale.getDefault();
-        String two = l.getLanguage();
-        // Java's old names for three languages.
-        if ("in".equals(two)) two = "id"; else if ("iw".equals(two)) two = "he"; else if ("ji".equals(two)) two = "yi";
-        String three = "";
-        try { three = l.getISO3Language(); } catch (Exception ignored) { }
-        if (two.length() == 0) return "en,eng";
-        return three.length() > 0 && !three.equals(two) ? two + "," + three : two;
-    }
-
     /**
-     * Where libass finds fonts for subtitles: Android's own. The same as
-     * mpv-android writes (Utils.writeFontsConf, MIT licence).
+     * At the window's end. mpv goes too, and is made again when next needed,
+     * unless the music plays in it (v3.61.0): the music goes on without the
+     * window.
      */
-    private void fontsConf(File f) {
-        String s = "<fontconfig>\n<dir>/system/fonts/</dir>\n<dir>/product/fonts/</dir>\n"
-                + "<cachedir>" + app.getCacheDir().getPath() + "</cachedir>\n"
-                + "<alias><family>serif</family><prefer><family>Noto Serif</family></prefer></alias>\n"
-                + "<alias><family>sans-serif</family><prefer><family>Roboto</family><family>Noto Sans</family></prefer></alias>\n"
-                + "<alias><family>monospace</family><prefer><family>Droid Sans Mono</family></prefer></alias>\n"
-                + "</fontconfig>\n";
-        try {
-            FileOutputStream o = new FileOutputStream(f);
-            try { o.write(s.getBytes("UTF-8")); } finally { o.close(); }
-        } catch (Exception e) { BMLog.w("mpv fonts.conf: " + e); }
-    }
-
-    /** At the window's end. mpv goes too, and a new window makes it again. */
     void destroy() {
         close();
         if (view != null) view.getHolder().removeCallback(this);
+        if (mine() && surface) detach();
         surface = false;
-        if (!mine()) return;
-        created = false;
-        owner = null;
-        voOff = false;
         active = loaded = stopping = false;
-        MPVLib.setListener(null);
-        try { MPVLib.destroy(); } catch (Throwable t) { BMLog.w("mpv destroy: " + t); }
+        Mpv.forget(this);
+        if (!MusicPlayer.owns()) Mpv.destroy();
+    }
+
+    /** The music took mpv (ended false), or mpv ended by itself (true). */
+    @Override
+    public void lost(boolean ended) {
+        boolean wasShown = shown;
+        if (!ended && surface) detach();
+        surface = false;
+        if (ended) voOff = false;
+        active = loaded = stopping = false;
+        pending = null;
+        if (ended) {
+            // The surface goes too: the next mpv attaches to a fresh one when the view shows again.
+            if (view != null) view.setVisibility(View.GONE);
+            if (wasShown) error("mpv stopped.");
+        } else if (wasShown) {
+            resumeOnGain = false;
+            listenNoisy(false);
+            focus(false);
+            show(false);
+            error("The music took the player.");
+        }
+    }
+
+    /** mpv stops drawing into the surface, which is going (or another took mpv). */
+    private void detach() {
+        surface = false;
+        hwdecBefore = hwdecNow;
+        MPVLib.setPropertyString("vo", "null");
+        voOff = true;
+        MPVLib.setPropertyString("force-window", "no");
+        MPVLib.detachSurface();
     }
 
     // ── the picture ──────────────────────────────────────────────────
@@ -450,12 +346,7 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
     @Override
     public void surfaceDestroyed(SurfaceHolder h) {
         if (!mine() || !surface) return;
-        surface = false;
-        hwdecBefore = hwdecNow;
-        MPVLib.setPropertyString("vo", "null");
-        voOff = true;
-        MPVLib.setPropertyString("force-window", "no");
-        MPVLib.detachSurface();
+        detach();
     }
 
     private void loadPending() {
@@ -491,7 +382,10 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
      * mpv-android does (translateContentUri). Null when Android will not
      * give the file at all.
      */
-    private String readable(Uri u) {
+    private String readable(Uri u) { return readable(app, u); }
+
+    /** readable(u) for any part of the app (the music too, v3.61.0). */
+    static String readable(Context app, Uri u) {
         ParcelFileDescriptor pfd = null;
         try {
             pfd = app.getContentResolver().openFileDescriptor(u, "r");
@@ -522,7 +416,7 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
     }
 
     /** Text without characters outside Unicode's first plane (emoji), which JNI would pass on wrongly. */
-    private static String plain(String s) {
+    static String plain(String s) {
         StringBuilder b = null;
         for (int i = 0; i < s.length(); i++) {
             if (Character.isSurrogate(s.charAt(i))) {
@@ -534,58 +428,12 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         return b == null ? s : b.toString();
     }
 
-    // ── from mpv ─────────────────────────────────────────────────────
-    // These three run on mpv's thread: nothing here calls into mpv, and
-    // what the page needs is posted to the main thread.
+    // ── from mpv: on the main thread, while this window's videos have it (Mpv) ──
     @Override
-    public void property(final String name, final Object value) {
-        if ("time-pos".equals(name)) {
-            long now = SystemClock.uptimeMillis();
-            if (!timeNow && now - timeAt < 250) return;            // four times a second is plenty
-            timeNow = false;
-            timeAt = now;
-        }
-        a.ui.post(new Runnable() { public void run() { onProperty(name, value); } });
-    }
-
-    @Override
-    public void event(final int id) {
-        if (id == EV_PLAYBACK_RESTART) timeNow = true;
-        a.ui.post(new Runnable() { public void run() { onEvent(id); } });
-    }
-
-    // v3.48.0: the sound running dry, told at most every half minute with a
-    // count (it filled a third of the phone's log, a line each time), and a
-    // phone camera's own tags in its films, which mpv skips, not told at all.
-    private int underruns;
-    private long underrunTold;
-
-    @Override
-    public void log(String prefix, int level, String text) {
-        if (level > LOG_WARN || text == null) return;
-        if (text.startsWith("Skipping unhandled metadata")) return;
-        if (text.contains("Audio device underrun")) {
-            long now = SystemClock.elapsedRealtime();
-            int n;
-            synchronized (errors) {
-                underruns++;
-                if (underrunTold != 0 && now - underrunTold < 30000) return;
-                n = underruns; underruns = 0; underrunTold = now;
-            }
-            BMLog.w("mpv: the sound ran dry" + (n > 1 ? " " + n + " times since the last note" : "") + " (audio device underrun)");
-            return;
-        }
-        String line = "[" + prefix + "] " + text.trim();
-        synchronized (errors) {
-            errors.addLast(line);
-            while (errors.size() > 6) errors.removeFirst();
-            if (logged++ >= 40) return;                            // a broken file can say the same thing a thousand times
-        }
-        BMLog.w("mpv " + line);
-    }
-
-    private void onProperty(String name, Object v) {
+    public void onProperty(String name, Object v) {
         if (!mine()) return;
+        // The music's last news, before this window's first file begins.
+        if (!active && ("time-pos".equals(name) || "duration".equals(name) || "eof-reached".equals(name))) return;
         if ("time-pos".equals(name)) send("time", "t", v);
         else if ("duration".equals(name)) send("duration", "d", v);
         else if ("pause".equals(name)) {
@@ -608,13 +456,13 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         }
     }
 
-    private void onEvent(int id) {
-        if (id == EV_SHUTDOWN) { stopped(); return; }
+    @Override
+    public void onEvent(int id) {
         if (!mine()) return;
         if (id == EV_START_FILE) {
             active = true;
             loaded = false;
-            synchronized (errors) { errors.clear(); logged = 0; }
+            Mpv.newFile();
             send("start", null, null);
         } else if (id == EV_FILE_LOADED) {
             loaded = true;
@@ -625,6 +473,7 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         } else if (id == EV_VIDEO_RECONFIG) {
             videoInfo();
         } else if (id == EV_END_FILE) {
+            if (!active) return;                                   // the music's, which this window's video replaced
             boolean wasLoaded = loaded, asked = stopping;
             active = false;
             loaded = false;
@@ -634,23 +483,6 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
             if (!wasLoaded) error("mpv could not open this file.");
             else send("end", "text", lastErrors());
         }
-    }
-
-    /** mpv ended by itself, which it should not: it is made again for the next video. */
-    private void stopped() {
-        if (!mine()) return;
-        BMLog.e("mpv stopped by itself: " + lastErrors());
-        boolean wasShown = shown;
-        created = false;
-        owner = null;
-        surface = false;
-        voOff = false;
-        active = loaded = stopping = false;
-        MPVLib.setListener(null);
-        try { MPVLib.destroy(); } catch (Throwable t) { BMLog.w("mpv destroy: " + t); }
-        // The surface goes too: the next mpv attaches to a fresh one when the view shows again.
-        if (view != null) view.setVisibility(View.GONE);
-        if (wasShown) error("mpv stopped.");
     }
 
     private void loadedInfo() {
@@ -713,11 +545,7 @@ final class MpvPlayer implements MPVLib.Listener, SurfaceHolder.Callback, AudioM
         return out;
     }
 
-    private String lastErrors() {
-        StringBuilder b = new StringBuilder();
-        synchronized (errors) { for (String l : errors) b.append(b.length() > 0 ? "\n" : "").append(l); }
-        return b.toString();
-    }
+    private static String lastErrors() { return Mpv.lastErrors(); }
 
     private void error(String what) {
         BMLog.w("mpv: " + what + (lastErrors().length() > 0 ? " " + lastErrors().replace('\n', ' ') : ""));

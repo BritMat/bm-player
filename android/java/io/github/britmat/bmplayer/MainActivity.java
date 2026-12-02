@@ -246,7 +246,9 @@ public class MainActivity extends Activity {
             BMLog.e("the page's process " + (crashed ? "crashed" : "was stopped by Android to free memory")
                     + (n > 1 ? " (" + n + " times in three minutes)" : "")
                     + (started ? ": starting it again" : ", out of sight: it starts again when BM Player is opened"));
-            PlaybackService.stopAll();
+            // The music in mpv plays on (MusicPlayer, v3.61.0): the new page asks how it stands.
+            // The page's own music went with it.
+            if (!MusicPlayer.owns()) PlaybackService.stopAll();
             if (mpv != null) mpv.close();                   // its controls went with the page
             if (web == view) {
                 root.removeView(view);
@@ -369,6 +371,9 @@ public class MainActivity extends Activity {
         videoBehind = on;
         if (web != null) web.setBackgroundColor(on ? Color.TRANSPARENT : screen.barColor);
     }
+
+    /** The window is on the screen (started, not behind other apps). */
+    boolean seen() { return started; }
 
     // ── talking to the page ──────────────────────────────────────────
     /** An event for the page: window.BMNative.event(type, data). Safe from any thread. */
@@ -609,8 +614,11 @@ public class MainActivity extends Activity {
         }
         if (pip != null) pip.release();
         if (route != null) { route.release(); route = null; }
-        // The music lives in the page: with the page gone it stops, and the service with it.
-        PlaybackService.stopAll();
+        // The page's music goes with the page, and the service with it. The
+        // music in mpv (MusicPlayer, v3.61.0) plays on: the notification
+        // brings the window back, and its page asks how things stand. Closing
+        // the app (Back's exit, or swiped away) stops it before this.
+        if (!MusicPlayer.owns()) PlaybackService.stopAll();
         if (mpv != null) mpv.destroy();
         if (web != null) {
             try { root.removeView(web); web.destroy(); } catch (Exception ignored) { }

@@ -1191,6 +1191,87 @@ try {
     await ev(() => { localStorage.removeItem('mock_sdk'); localStorage.removeItem('mock_delete'); });
   }
 
+  // v3.61.0: the music played by mpv in Android (MusicPlayer.java), here by
+  // its stand-in (m-android.js fakeMusic), which keeps the queue and moves on
+  // by itself as Android does. The page gives it the queue and follows it.
+  step = 'the music in mpv';
+  console.log('\n' + step);
+  {
+  const cdp = await page.context().newCDPSession(page);
+  const hold = async sel => {
+    const p = await ev(q => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
+    if (!p) throw new Error('nothing to hold at ' + sel);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p[0], y: p[1] }] });
+    await sleep(800);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(250);
+  };
+  const toastSays = src => until(q => document.getElementById('toast').classList.contains('on') && new RegExp(q).test(document.getElementById('toast').textContent), src);
+  await ev(() => { localStorage.setItem('mock_music', '1'); localStorage.removeItem('mock_music_fast'); localStorage.removeItem('bm_m_queue'); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  await ev(() => { window.__bmPlayback = null; window.__bmMusic = { sets: [], lists: [], cmds: [] }; });
+  ok(await ev(() => window.bmLyrics?.music?.engine?.native === true), 'mpv plays the music where it can run');
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await until(() => document.querySelectorAll('#mu-list .vrow.song').length >= 3);
+  const firstSong = await ev(() => document.querySelector('#mu-list .vrow.song .t1')?.textContent || '');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => window.__bmMusic.sets.length === 1 && window.__bmMusic.sets[0].play === true && window.__bmMusic.sets[0].items.length >= 3), 'a song tapped: mpv is given the whole queue, to play');
+  ok(await until(t => window.__bmNativePlayback?.title === t && window.__bmNativePlayback.playing === true, firstSong), `Android shows it (${firstSong}), told by mpv's side`);
+  ok(await ev(() => window.__bmPlayback == null), 'the page does not tell Android itself');
+  ok(await until(t => document.getElementById('mini-title').textContent === t && !document.getElementById('mini').classList.contains('hidden'), firstSong), 'the music bar shows it');
+  ok(await until(() => window.bmLyrics.music.engine.currentTime > 0.4), 'its time moves');
+  // the visualisers hear it (Android's Visualizer, here a made-up beat)
+  ok(await ev(() => { const an = window.bmLyrics.music.engine.getAnalyser(), f = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(f); return f.some(v => v > 0) && an.fftSize === 1024; }), 'the visualisers hear the music through Android');
+  await ev(() => window.__bmFakeMusic.remote('pause'));
+  ok(await until(() => window.bmLyrics.music.engine.paused === true && document.getElementById('mini').classList.contains('paused') !== null), 'paused from the notification: the page follows');
+  await ev(() => window.__bmFakeMusic.remote('play'));
+  ok(await until(() => window.bmLyrics.music.engine.paused === false), 'and plays again');
+  await ev(() => window.__bmFakeMusic.remote('next'));
+  ok(await until(t => document.getElementById('mini-title').textContent !== t, firstSong), `next from the headset, in Android: the page follows (${await ev(() => document.getElementById('mini-title').textContent)})`);
+  ok(await ev(() => window.__bmMusic.sets.length === 1), 'without giving mpv the queue again');
+  await page.tap('#mini-next');
+  ok(await until(() => window.__bmMusic.cmds.some(c => c[0] === 'at' && c[1] === '2')), 'the bar\'s next: mpv is told the place, not the queue again');
+  // a song that goes to its end: mpv goes on by itself
+  await ev(() => localStorage.setItem('mock_music_fast', '1'));
+  const was = await ev(() => document.getElementById('mini-title').textContent);
+  ok(await until(t => document.getElementById('mini-title').textContent !== t, was, 8000), 'at a song\'s end mpv plays the next, and the page follows');
+  await ev(() => localStorage.removeItem('mock_music_fast'));
+  // the queue changed around the song playing
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await hold('#mu-list .vrow.song .txt');
+  await page.tap('#sel-acts button[aria-label="More"]');
+  await page.tap('#sheet .sh-item:has-text("Play next")');
+  ok(await until(() => window.__bmMusic.lists.length >= 1), 'Play next: mpv is given the queue as it now plays');
+  ok(await ev(() => window.__bmMusic.sets.length === 1), 'and the song playing goes on');
+  await ev(() => window.BMNative.back());
+  // the page opens again while the music plays on without it
+  const playing = await ev(() => window.__bmNativePlayback?.title);
+  await page.reload();
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await until(t => document.getElementById('mini-title').textContent === t && !document.getElementById('mini').classList.contains('hidden'), playing, 8000), `opened again, the page shows what mpv plays (${playing})`);
+  ok(await ev(() => !(window.__bmMusic?.sets?.length)), 'and leaves it playing, not started again');
+  // Close in the notification
+  await ev(() => window.__bmFakeMusic.remote('close'));
+  ok(await until(() => document.getElementById('mini').classList.contains('hidden')), 'Close in the notification puts the bar away');
+  // Settings: the music player
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await until(() => document.querySelector('#st-mplayer button.on')?.dataset.v === 'mpv'), 'Settings shows mpv as the music player');
+  // mpv could not start: the web engine takes the music
+  await ev(() => localStorage.setItem('mock_music_nostart', '1'));
+  await page.tap('#nav button[data-tab="music"]');
+  await page.tap('#mu-chips .chip[data-k="songs"]');
+  await page.tap('#mu-list .vrow.song .txt');
+  ok(await until(() => window.bmLyrics.music.engine.native !== true && window.__bmPlayback?.playing === true, null, 8000), 'mpv could not start: the web engine plays the song instead');
+  ok(await toastSays('web engine'), 'and says so');
+  await page.tap('#mini-close');
+  await ev(() => { for (const k of ['mock_music', 'mock_music_nostart', 'mock_music_fast', 'bm_m_queue']) localStorage.removeItem(k); });
+  await page.goto(URL0);
+  await until(() => window.__bmStarted === true, null, 20000);
+  }
+
   // v3.48.0: the page started again lighter, after Android stopped its
   // process three times in a few minutes (MainActivity.restartPage)
   step = 'started lighter';

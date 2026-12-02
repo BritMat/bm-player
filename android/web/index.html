@@ -167,6 +167,9 @@
 
       <h2 class="st-h">Playback</h2>
       <div class="st-card">
+        <div class="st-row st-col"><span class="st-label">Music player</span><span class="st-note" id="st-mplayer-note"></span>
+          <div class="seg" id="st-mplayer"><button type="button" data-v="mpv">mpv (built in)</button><button type="button" data-v="web">Web engine</button></div></div>
+        <div class="st-row hidden" id="st-hear-row"><span class="st-text"><span class="st-label">Visualiser</span><span class="st-note">Android lets the visualiser hear mpv's music only with the microphone permission. Nothing else is heard, and nothing is kept.</span></span><button class="st-btn" type="button" id="st-hear">Allow</button></div>
         <div class="st-row st-col"><span class="st-label">Battery saver</span><span class="st-note">Draws the visualiser at 30 frames a second instead of 60, which uses about half the power.</span>
           <div class="seg" id="st-saver"><button type="button" data-v="auto">On battery</button><button type="button" data-v="on">Always</button><button type="button" data-v="off">Never</button></div></div>
         <div class="st-row st-col"><span class="st-label">Visualiser quality</span><span class="st-note" id="st-quality-note"></span>

@@ -337,6 +337,7 @@ export function openVideo (item, { engine = null, start = null, list = null, ind
   if (list) { v.list = list; v.index = index; } else if (!v.open || !v.list || !v.list.includes(item)) { v.list = null; v.index = -1; }
   else v.index = v.list.indexOf(item);
   if (item !== v.item) v.rot = 0;           // a turn is the video's: kept only when the same one opens again (another engine)
+  call('videoShown', true);                        // the headset's buttons are the video's while it is open (v3.61.0)
   v.item = item; v.open = true; v.turn = 'auto'; v.failed = false; v.waiting = false; v.lifted = false; v.besideTried = false;
   v.zoom = 1; v.pan = [0, 0]; v.boost = 100; v.ab = { a: null, b: null }; v.held = false;
   eng = engine || engineFor(item);
@@ -382,6 +383,7 @@ export function closeVideo () {
   const vp = $('vp');
   savePos();
   v.open = false;
+  call('videoShown', false);
   tellPip();
   eng.close();
   clearSubs();

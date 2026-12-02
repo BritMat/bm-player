@@ -197,6 +197,48 @@ final class Bridge {
         onUi(new Runnable() { public void run() { a.mpv.addSubtitles(name, text); } });
     }
 
+    // ── the music in mpv (MusicPlayer, v3.61.0) ───────────────────────
+    /** Whether mpv plays the music here: JSON { available, reason, web, crashed }. */
+    @JavascriptInterface
+    public String musicInfo() { return MusicPlayer.info(a); }
+
+    /** Settings: mpv plays the music (true), or the phone's web engine (false). */
+    @JavascriptInterface
+    public void musicChoose(boolean mpv) { MusicPlayer.choose(a, mpv); }
+
+    /** A queue to play, or to keep waiting (MusicPlayer.set). */
+    @JavascriptInterface
+    public void musicSet(final String json) {
+        onUi(new Runnable() { public void run() { MusicPlayer.get(a).set(json); } });
+    }
+
+    /** The queue changed around the song playing (MusicPlayer.list). */
+    @JavascriptInterface
+    public void musicList(final String json) {
+        onUi(new Runnable() { public void run() { MusicPlayer.get(a).list(json); } });
+    }
+
+    /** A control: play, pause, next, seek and the rest (MusicPlayer.command). */
+    @JavascriptInterface
+    public void musicDo(final String cmd, final String value) {
+        onUi(new Runnable() { public void run() { MusicPlayer.get(a).command(cmd, value); } });
+    }
+
+    /** How the music stands, for a page that opens while it plays. */
+    @JavascriptInterface
+    public String musicState() { return MusicPlayer.snapshot(); }
+
+    /** The music's latest moment of sound for the visualisers, one character a sample (VizTap). */
+    @JavascriptInterface
+    public String vizWave() { return VizTap.wave(a); }
+
+    @JavascriptInterface
+    public String vizInfo() { return VizTap.info(a); }
+
+    /** A video is open in the page, or closed: the headset's buttons are its while it is. */
+    @JavascriptInterface
+    public void videoShown(boolean on) { PlaybackService.videoOpen = on; }
+
     /** Android's file picker: 'video', 'audio', 'image', 'pdf' or 'any'. The file comes back as an 'open' event. */
     @JavascriptInterface
     public void pickMedia(final String kind) {

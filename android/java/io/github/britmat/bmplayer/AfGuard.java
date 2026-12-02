@@ -4,8 +4,9 @@ import java.util.Arrays;
 import java.util.HashSet;
 
 /**
- * The sound modes for films (v3.49.0): the page hands mpv an audio filter
- * (its af), made by sound-chain.js, the same one the desktop gives mpv. An
+ * The sound modes for films (v3.49.0), and since v3.61.0 for the music too:
+ * the page hands mpv an audio filter (its af), made by sound-chain.js, the
+ * same one the desktop gives mpv. An
  * af can name any of FFmpeg's filters, and some of those open files or
  * addresses of their own (amovie, for one), so the page's is taken only when
  * it is made of the filters sound-chain.js uses, with plain numbers and
@@ -20,7 +21,11 @@ final class AfGuard {
     /** What sound-chain.js uses, and nothing else. */
     static final HashSet<String> FILTERS = new HashSet<String>(Arrays.asList(
             "volume", "equalizer", "dialoguenhance", "pan", "aformat", "acompressor", "alimiter", "asplit", "amix",
-            "highpass", "lowpass", "lowshelf", "aecho", "apulsator", "vibrato"));
+            "highpass", "lowpass", "lowshelf", "aecho", "apulsator", "vibrato",
+            // v3.61.0: v3.59.0's own, which were missing here, so a video's sound with any of them on
+            // was not taken at all: the headphone correction's high shelf, crossfeed, the key (asetrate,
+            // aresample, atempo) and the voice changer's tremolo.
+            "highshelf", "crossfeed", "asetrate", "aresample", "atempo", "tremolo"));
 
     private static final String LABELS = "(\\[[a-z0-9]{1,12}\\])+";
     private static final String FILTER = "[a-z]{2,20}(=[A-Za-z0-9_.:|+*=\\-]{1,400})?";
