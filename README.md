@@ -127,7 +127,7 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
-- The scenes in 3D (3.62.0). Aurora Lake, the Koi Pond and Jellyfish Drift
+- The scenes in 3D (3.62.1). Aurora Lake, the Koi Pond and Jellyfish Drift
   are drawn on the graphics card, as Above the Clouds is. Aurora Lake has
   curtains of light with a sharp lower edge and rays, held upside down in
   the lake below snowy peaks lit by the moon. The Koi Pond is at night,
@@ -135,8 +135,9 @@ read by BM Player's built-in updater. You don't need to download them.
   shadows on the stones and petals falling from a tree. In Jellyfish Drift
   the bells are clear and glow at their edges, with what is inside showing
   through, and the tentacles trail as they swim. Their options and taps are
-  as before. A computer or phone without WebGL2 gets the hand-drawn scenes.
-  The Butterfly Garden is gone.
+  as before. A scene shows a plain picture while the graphics card gets
+  ready, so the app never waits for it, and a computer or phone without
+  WebGL2 gets the hand-drawn scenes. The Butterfly Garden is gone.
 - The phone (3.61.0). On Android the songs now play in mpv, in Android
   itself, not in the app's page: they go on unbroken with the screen off,
   another app in front or on Bluetooth headphones, where before they could
