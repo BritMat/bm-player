@@ -230,11 +230,15 @@ try {
   await page.tap('#sheet .sh-item:has-text("Aurora Lake")');
   ok(await until(() => window.__bmHome.scene?.def?.id === 'aurora' && window.__bmHome.scene.cost().frames >= 1, null, 10000), 'Scene: Aurora Lake draws behind the fox');
   ok(await ev(() => document.getElementById('v-home').classList.contains('has-scene') && !window.__bmHome.theme?.running && localStorage.getItem('bm_m_scene') === 'aurora'), 'in place of the theme\'s own, and kept');
+  // v3.62.0: in 3D where this browser has WebGL2, and no Butterfly Garden on offer
+  ok(await ev(() => !document.createElement('canvas').getContext('webgl2') || !!window.__bmHome.scene.scene?.drawnIn3D), 'drawn in 3D (WebGL2 here: ' + await ev(() => !!document.createElement('canvas').getContext('webgl2')) + ')');
   // On Low quality (a weak phone, and this browser often) it is a still that moves when touched.
   const still = await ev(() => window.__bmHome.scene.still);
   {
     // Moving: at whatever pace this browser's software drawing allows. On GitHub's machines (not Low,
     // so not a still) Aurora Lake drew one frame in the first 0.8 s while it made its land (v3.49.0).
+    // v3.62.1: a 3D still is drawn again until its programs are built and its picture is whole: then it stands
+    if (still) await until(() => window.__bmHome.scene.scene?.ready?.() !== false, null, 30000);
     const f0 = await ev(() => window.__bmHome.scene.cost().frames);
     if (still) await sleep(800);
     else await until(n => window.__bmHome.scene.cost().frames > n + 5, f0, 5000);
@@ -276,6 +280,13 @@ try {
   await page.tap('#sheet .sh-item:has-text("Look: Glow")');
   ok(await until(() => localStorage.getItem('bm_m_jelly_look') === 'glow' && localStorage.getItem('bm_m_scene') === 'jellyfish'), 'the look is kept, and the scene');
   await sleep(600); await shot('00b-home-jellyfish');
+  ok(await ev(() => window.__bmHome.scene.cost().errors === 0), 'with no error');
+  // v3.62.0: the Koi Pond, in 3D, with its taps; the Butterfly Garden is no longer offered
+  await page.tap('#home-scene-btn');
+  ok(await until(() => /Koi Pond/.test(document.getElementById('sheet').textContent) && !/Butterfly Garden/.test(document.getElementById('sheet').textContent)), 'the Koi Pond is offered, the Butterfly Garden is not');
+  await page.tap('#sheet .sh-item:has-text("Koi Pond")');
+  ok(await until(() => window.__bmHome.scene?.def?.id === 'koi' && window.__bmHome.scene.cost().frames >= 1, null, 10000), 'Scene: the Koi Pond draws in its place');
+  await sleep(900); await shot('00c-home-koi');
   ok(await ev(() => window.__bmHome.scene.cost().errors === 0), 'with no error');
   await page.tap('#home-scene-btn');
   await page.tap('#sheet .sh-item:has-text("The theme\'s own")');

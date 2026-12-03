@@ -48,7 +48,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const pass = n => { results.push(true);  console.log('  \x1b[32m✓\x1b[0m ' + n); };
 const fail = (n, e) => { results.push(false); console.log('  \x1b[31m✗\x1b[0m ' + n + (e ? '\n      ' + String(e.message || e).split('\n')[0].slice(0, 220) : '')); };
-const step = async (n, fn) => { try { await fn(); pass(n); } catch (e) { fail(n, e); } };
+// v3.62.2: BM_ONLY, a pattern, runs only the steps whose names match it (for a look at one step on a laptop)
+const step = async (n, fn) => { if (process.env.BM_ONLY && !new RegExp(process.env.BM_ONLY).test(n)) return; try { await fn(); pass(n); } catch (e) { fail(n, e); } };
 // Exit 0 on a skip, so CI without a display stays green. Under BM_STRICT
 // (the Windows check .bat sets it) a skip exits 3 instead: that batch file
 // once reported two skipped runs as "all passed".
@@ -63,7 +64,8 @@ try { ({ _electron } = await import('playwright-core')); } catch { skip('playwri
 
 // Part C runs the full visuals and has grown past 100 s (v3.33.0), and to about 120 s with
 // the lost-picture checks (v3.36.0): 240 s for it.
-const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, PART === 'c' ? 240000 : PART === 'd' ? 150000 : 100000);
+// v3.62.1: part A has 160 s, as its scene check now builds the three 3D scenes at three sizes
+const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, PART === 'c' ? 240000 : PART === 'd' ? 150000 : 160000);
 
 /* Fixtures, generated so nothing binary is committed. */
 const FIX = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-e2e-'));
@@ -204,9 +206,14 @@ let earlyOpen = null;
 if (PART === 'b' && VIDEO) {
   await page.waitForFunction(() => window.bmApp, null, { timeout: 15000 });
   const mpvReady = await page.evaluate(async () => { const r = await window.api.mpv.cmd('get_property', 'idle-active'); return !(r && r.error); });
+  const tOpen = Date.now();
   await page.evaluate(f => bmApp.playMedia([f]), VIDEO);
-  await page.waitForTimeout(5000);
-  earlyOpen = { mpvReady, t: await page.evaluate(() => bmApp.currentTime || 0) };
+  // v3.62.3: up to 15 s for it to be a second in, and how long it took said. With a fixed 5 s it failed
+  // once on the laptop (3.62.2, at 0.00 s), after passing there every time before with the same code.
+  // What this guards against, a file opened early that never plays, still fails.
+  let tEarly = 0;
+  while (Date.now() - tOpen < 15000) { tEarly = await page.evaluate(() => bmApp.currentTime || 0); if (tEarly > 1) break; await page.waitForTimeout(250); }
+  earlyOpen = { mpvReady, t: tEarly, ms: Date.now() - tOpen };
   await page.evaluate(() => bmApp.stop());
 }
 
@@ -409,8 +416,10 @@ if (PART === 'a') {
       const bar = document.querySelector('.sidebar'), btns = [...bar.querySelectorAll('.sidebar-btn[data-dest]')];
       const act = bar.querySelector('.sidebar-btn.active'), cs = getComputedStyle(document.documentElement);
       // the open tab's colour as it ends up: on a busy machine (GitHub's Linux runner, v3.59.0) no frame came in
-      // the 450 ms, the 0.14 s fade had not moved, and its first colour, transparent, was read
-      for (const a of act.getAnimations()) { try { a.finish(); } catch (_) {} }
+      // the 450 ms, the 0.14 s fade had not moved, and its first colour, transparent, was read.
+      // v3.62.1: and every tab, not only the open one. On that runner (v3.59.0 and v3.61.0) the other tabs were
+      // read half grown from the theme before, so one row looked like two. Stage now eases only their colours.
+      for (const a of bar.getAnimations({ subtree: true })) { try { a.finish(); } catch (_) {} }
       const c = document.createElement('canvas').getContext('2d'); const norm = v => { c.fillStyle = '#000'; c.fillStyle = v; return c.fillStyle; };
       return { bar: R(bar), btns: btns.map(b => ({ ...R(b), ico: R(b.querySelector('.ico')), lbl: R(b.querySelector('.sb-label')) })), view: R(document.getElementById('music-view')),
         win: innerWidth, actBg: norm(getComputedStyle(act).backgroundColor), accent: norm(cs.getPropertyValue('--accent').trim()), bg: norm(cs.getPropertyValue('--bg').trim()) };
@@ -786,45 +795,58 @@ if (PART === 'a') {
   // runs on, so the numbers are a real machine's (the frame gap keeps a scene
   // to about 72 a second, 30 with the battery saver).
   await step('every scene, drawn at three window sizes, with its frame rate', async () => {
-    const r = await page.evaluate(async () => {
+    // v3.62.2: a size at a time, each size's line printed as it is done, so a run that stops partway still shows where the time went
+    const r = [];
+    for (const size of [[640, 360], [1280, 720], [1920, 1080]]) {
+    const part = await page.evaluate(async ([W, H]) => {
       const { SceneRunner } = await import('./js/scenes/runner.js');
       const { themeScene, SCENE_THEMES } = await import('./js/theme-scenes.js');
       const aurora = (await import('./js/scenes/aurora.js')).default;
       const jellyfish = (await import('./js/scenes/jellyfish.js')).default;   // v3.49.0
-      const garden = (await import('./js/scenes/garden.js')).default;   // v3.59.0
       const koi = (await import('./js/scenes/koi.js')).default;         // v3.59.0
-      const defs = [aurora, jellyfish, garden, koi, ...SCENE_THEMES.map(themeScene)];
-      const sizes = [[640, 360], [1280, 720], [1920, 1080]], out = [];
-      for (const [W, H] of sizes) {
+      const defs = [aurora, jellyfish, koi, ...SCENE_THEMES.map(themeScene)];
+      // v3.62.0: where the page has WebGL2, the three must be drawn in 3D, not by their hand-drawn stand-ins
+      const gl2 = !!document.createElement('canvas').getContext('webgl2');
+      const out = [];
+      {
         for (const def of defs) {
           const c = document.createElement('canvas');
           c.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px;visibility:hidden;pointer-events:none`;
           document.body.append(c);
           const run = new SceneRunner(c);
+          const tStart = performance.now();
           run.run(def, { colour: 'both' });
+          const startMs = performance.now() - tStart;
+          // v3.62.1: a 3D scene's programs are built on other threads: its own picture is waited for (at most 30 s), and how long it took is kept
+          let readyMs = null;
+          if (run.scene?.drawnIn3D) {
+            while (!run.scene.ready() && performance.now() - tStart < 30000) await new Promise(z => setTimeout(z, 20));
+            readyMs = run.scene.ready() ? Math.round(performance.now() - tStart) : -1;
+          }
           // the first frame draws a scene's layers for the size (Aurora Lake's land): timed on its own
           const t0 = performance.now();
           while (!run.cost().frames && performance.now() - t0 < 5000) await new Promise(z => setTimeout(z, 5));
           const first = run.cost(), t1 = performance.now();
           await new Promise(z => setTimeout(z, 600));
-          // the page itself can be busy for a moment (seen once with the garden, which runs at 30 a second on its own): a second look before it counts as stopped
+          // the page itself can be busy for a moment (seen once with a scene that runs at 30 a second on its own): a second look before it counts as stopped
           if (run.cost().frames === first.frames) await new Promise(z => setTimeout(z, 600));
           const c2 = run.cost(), secs = (performance.now() - t1) / 1000, n = c2.frames - first.frames;
           const cost = { frames: n, msPerFrame: n ? (c2.frames * c2.msPerFrame - first.frames * first.msPerFrame) / n : 0, errors: c2.errors };
           // something drawn: a pixel lit somewhere along the middle row
           const g = c.getContext('2d'), row = g.getImageData(0, Math.floor(c.height * 0.4), c.width, 1).data;
           let lit = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 8) lit++;
-          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0 });
+          out.push({ id: def.id, size: W + 'x' + H, first: Math.round(first.msPerFrame), fps: +(cost.frames / secs).toFixed(0), ms: +cost.msPerFrame.toFixed(1), errors: cost.errors, lit: lit > 0, in3D: !!run.scene?.drawnIn3D, gl2, startMs: Math.round(startMs), readyMs });
           run.destroy(); c.remove();
         }
       }
       return out;
-    });
-    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'garden', 'koi'].includes(x.id) && !x.lit));
-    if (r.length !== 42 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
-    for (const size of ['640x360', '1280x720', '1920x1080']) {
-      console.log(`      (${size}: ` + r.filter(x => x.size === size).map(x => `${x.id.replace('theme:', '')} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
+    }, size);
+    r.push(...part);
+    const x0 = part[0];
+    console.log(`      (${x0.size}: ` + part.map(x => `${x.id.replace('theme:', '')}${x.in3D ? ` (3D, started in ${x.startMs} ms, its picture after ${x.readyMs} ms)` : ''} ${x.fps}/s ${x.ms} ms` + (x.first > 20 ? ` (first ${x.first} ms)` : '')).join(', ') + ')');
     }
+    const bad = r.filter(x => x.errors || x.fps < 1 || (['aurora', 'jellyfish', 'koi'].includes(x.id) && (!x.lit || (x.gl2 && !x.in3D) || x.readyMs === -1)));
+    if (r.length !== 39 || bad.length) throw new Error(JSON.stringify(bad.length ? bad : r));
   });
 
   // In Lite (this part runs as Lite) a scene is a still that moves when touched.
@@ -832,20 +854,27 @@ if (PART === 'a') {
     await page.click('#scene-btn');
     await page.click('#scene-menu [data-scene="aurora"]');
     await page.waitForFunction(() => window.__bmScene?.def?.id === 'aurora' && window.__bmScene.cost().frames >= 1, null, { timeout: 15000 });
+    // v3.62.1: drawn in 3D, a still is drawn again until its programs are built and its picture is there: then it stands
+    const t3d = Date.now();
+    await page.waitForFunction(() => window.__bmScene.scene?.ready?.() !== false, null, { timeout: 30000 });
+    const waited = Date.now() - t3d;
     await page.keyboard.press('Escape');
     const f0 = await page.evaluate(() => window.__bmScene.cost().frames);
     await page.waitForTimeout(1000);
     const f1 = await page.evaluate(() => window.__bmScene.cost().frames);
     const box = await page.evaluate(() => { const r = document.getElementById('welcome-screen').getBoundingClientRect(); return { x: r.left + r.width * 0.82, y: r.top + r.height * 0.3 }; });
     await page.mouse.click(box.x, box.y);
-    await page.waitForTimeout(900);
+    // v3.62.1: at most 5 s for it to move, as on a slow graphics card the 3D still's own picture can still be drawing when it is touched
+    const tTouch = Date.now();
+    await page.waitForFunction(n => window.__bmScene.cost().frames > n + 5, f1, { timeout: 5000 }).catch(() => {});
+    const moveMs = Date.now() - tTouch;
     const f2 = await page.evaluate(() => window.__bmScene.cost().frames);
     const picked = await page.evaluate(() => document.getElementById('welcome-screen').classList.contains('scene-picked') && localStorage.getItem('bm_home_scene') === 'aurora');
     await page.evaluate(() => window.bmApp.setScene('theme'));
     if (!picked) throw new Error('the scene was not shown or kept');
     if (f1 !== f0) throw new Error(`a still went on drawing: ${f0} frames, then ${f1}`);
     if (!(f2 > f1 + 5)) throw new Error(`touched, it did not move: ${f1} frames, then ${f2}`);
-    console.log(`      (${f0} frame for the still, ${f2 - f1} in the moment after a touch)`);
+    console.log(`      (${f0} frame${f0 === 1 ? '' : 's'} for the still${waited > 50 ? `, its 3D picture after ${waited} ms more` : ''}, moving ${moveMs} ms after a touch, ${f2 - f1} frames by then)`);
   });
 
   // Last in part A: it plays a song, and the checks before it want an app
@@ -939,7 +968,8 @@ if (PART === 'b') {
   if (earlyOpen) {
     await step('a file opened before mpv has started still plays', () => {
       if (earlyOpen.mpvReady) console.log('      (mpv was already up, so this run could not test the early case)');
-      if (!(earlyOpen.t > 1)) throw new Error(`nothing played: position ${earlyOpen.t.toFixed(2)}s five seconds after opening`);
+      if (!(earlyOpen.t > 1)) throw new Error(`nothing played: position ${earlyOpen.t.toFixed(2)}s fifteen seconds after opening`);
+      console.log(`      (a second into the film ${(earlyOpen.ms / 1000).toFixed(1)} s after it was opened${earlyOpen.mpvReady ? '' : ', mpv not yet started when it was'})`);
     });
   }
   await step('in-app engine plays a real file through bmfile://', async () => {

@@ -3510,7 +3510,7 @@ async function main() {
     r.destroy();
   });
 
-  await step('Aurora Lake runs on the runner: its layers, a tap on the sky and the lake, colours and the beat', async () => {
+  await step('Aurora Lake (hand-drawn, without WebGL2) runs on the runner: its layers, a tap on the sky and the lake, colours and the beat', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const aurora = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/aurora.js')).href)).default;
     let clock = 0; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => 12 };
@@ -3531,7 +3531,7 @@ async function main() {
   // v3.49.0: Jellyfish Drift, on the same runner: it starts, draws, takes a
   // tap (a current), the pointer's light, a change of look and of size, and
   // the music's beat, with nothing thrown. Low quality has fewer jellies.
-  await step('Jellyfish Drift runs on the scene runner: taps, its looks, a new size and the beat', async () => {
+  await step('Jellyfish Drift (hand-drawn, without WebGL2) runs on the scene runner: taps, its looks, a new size and the beat', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const jelly = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/jellyfish.js')).href)).default;
     const { perf } = await import(pathToFileURL(path.join(ROOT, 'src/js/perf.js')).href);
@@ -3560,45 +3560,76 @@ async function main() {
     } finally { perf.setSessionTier(keepSession || null); console.warn = warn; r.destroy(); }
   });
 
-  // v3.59.0: the Butterfly Garden, on the same runner: it starts, draws, grows
-  // a flower where a tap lands, sends a gust in the other mode, takes the
-  // breeze off and on, a pointer held still, a new size and the beat, with
-  // nothing thrown. Low quality has fewer leaves and butterflies.
-  await step('the Butterfly Garden runs on the scene runner: a tap grows a flower or sends a gust, the breeze, a new size and the beat', async () => {
+  // v3.62.0: Aurora Lake, Jellyfish Drift and the Koi Pond are drawn in 3D
+  // (scenes/gl-scene.js), each with its hand-drawn scene as the stand-in.
+  // jsdom has no WebGL2, so the checks above ran the stand-ins. Here a pretend
+  // engine stands in for the graphics card: the scene draws its pictures, the
+  // pointer and the options reach it (only values it knows), a new size makes
+  // it again a moment later, and without an engine the hand-drawn scene runs.
+  await step('a 3D scene: its engine draws, takes the pointer and its options, is made again for a new size, a still waits for its picture, and without WebGL2 or with an engine that fails the hand-drawn one runs', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
-    const garden = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/garden.js')).href)).default;
-    const { perf } = await import(pathToFileURL(path.join(ROOT, 'src/js/perf.js')).href);
-    let clock = 0, beat = 0; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => 12 };
+    const { glScene } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/gl-scene.js')).href);
+    let clock = 0; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => 12 };
     let box = { left: 0, top: 0, width: 200, height: 120 };
     const cv = window.document.createElement('canvas'); cv.getBoundingClientRect = () => box;
-    const r = new SceneRunner(cv, { ...opts, level: () => beat });
-    const warn = console.warn; let said = ''; console.warn = (...a) => { said += a.join(' '); };
+    const r = new SceneRunner(cv, { ...opts, level: () => 0.6 });
     const tick = n => { for (let i = 0; i < n; i++) { clock += 16; queue.splice(0).forEach(f => f()); } };
-    const keepSession = perf._session;
+    const made = [], said = [];
+    let handRan = 0;
+    const hand = { id: 'test', name: 'Test Scene', start: () => { handRan++; return { frame () {} }; } };
+    const make = (canvas, o) => {
+      const e = { o, frames: 0, taps: [], sets: [], stopped: false, levels: [],
+        render (t) { this.frames++; this.levels.push(o.level()); return this.frames > 2; },   // ready from the third frame
+        tap (x, y, t) { this.taps.push([x, y, t]); }, set (v) { this.sets.push(v); }, stop () { this.stopped = true; } };
+      made.push(e); return e;
+    };
+    const def = glScene(hand, make, { keys: { colour: 'green', shoot: true }, choices: { colour: ['green', 'violet'] }, plain: ['#000', '#111', '#222'],
+      pointer (eng, kind, x, y, t) { if (kind === 'down') eng.tap(x, y, t); } });
+    const warn = console.warn; console.warn = (...a) => { said.push(a.join(' ')); };
     try {
-      if (!r.run(garden, { tap: 'grow', breeze: true }) || garden.id !== 'garden' || garden.name !== 'Butterfly Garden') throw new Error('it did not start');
-      tick(10);
-      r.pointer('down', 100, 40); tick(6);
-      r.set('tap', 'gust'); r.set('tap', 'nonsense'); r.pointer('down', 60, 60); tick(4);
-      r.set('breeze', false); tick(4); r.set('breeze', true);
-      r.pointer('move', 90, 50); tick(20);
-      beat = 0.9; tick(4); beat = 0.1; tick(4); beat = 0.95; tick(4);
-      box = { left: 0, top: 0, width: 320, height: 180 }; r.resize(); tick(8);
-      r.pointer('leave', 0, 0);
-      const c = r.cost();
-      if (c.errors || c.frames < 20) throw new Error(`${JSON.stringify(c)} ${said}`);
-      if (cv.width !== Math.round(320 * r.dpr)) throw new Error('the canvas did not take the new size: ' + cv.width);
+      if (!r.run(def, { colour: 'violet', shoot: false }) || def.id !== 'test' || !r.scene.drawnIn3D) throw new Error('it did not start in 3D');
+      if (handRan || made.length !== 1 || made[0].o.colour !== 'violet' || made[0].o.shoot !== false || made[0].o.width !== 200) throw new Error('the engine was not made as asked: ' + JSON.stringify(made[0]?.o));
+      tick(8);
+      const e = made[0];
+      if (e.frames < 3 || !e.levels.includes(0.6)) throw new Error('the engine did not draw, or did not hear the music: ' + e.frames + ' ' + e.levels);
+      r.pointer('down', 50, 40);
+      if (e.taps.length !== 1 || e.taps[0][0] !== 50) throw new Error('the tap did not reach it');
+      r.set('colour', 'nonsense'); r.set('colour', 'green'); r.set('other', 1);
+      if (JSON.stringify(e.sets) !== '[{"colour":"green"}]') throw new Error('options passed on: ' + JSON.stringify(e.sets));
+      box = { left: 0, top: 0, width: 320, height: 180 }; r.resize(); tick(2);
+      await new Promise(z => setTimeout(z, 420)); tick(4);
+      if (made.length !== 2 || !e.stopped || made[1].o.width !== 320 || made[1].o.colour !== 'green') throw new Error('not made again for the new size: ' + made.length);
       r.stop();
-      perf.setSessionTier('low');
-      if (!r.run(garden, {})) throw new Error('it did not start at low quality');
-      tick(6);
-      if (r.cost().errors) throw new Error('at low quality: ' + said);
-    } finally { perf.setSessionTier(keepSession || null); console.warn = warn; r.destroy(); }
+      if (!made[1].stopped) throw new Error('stopping the scene did not stop its engine');
+      // without WebGL2: the engine factory gives nothing, and the hand-drawn scene runs instead
+      const none = glScene(hand, () => null, { keys: {}, plain: ['#000', '#000', '#000'] });
+      if (!r.run(none, {}) || handRan !== 1 || r.scene.drawnIn3D) throw new Error('the hand-drawn scene did not take over');
+      // v3.62.1: an engine whose program would not build throws when it draws: put away, and drawn by hand from then on
+      let failedStopped = false;
+      const failing = glScene(hand, () => ({ render () { throw new Error('a shader did not build: test'); }, stop () { failedStopped = true; }, set () {}, tap () {} }), { keys: {}, plain: ['#000', '#000', '#000'] });
+      if (!r.run(failing, {}) || !r.scene.drawnIn3D) throw new Error('the failing engine did not start');
+      tick(3);
+      if (handRan !== 2 || !failedStopped || r.scene.drawnIn3D || !r.scene.ready()) throw new Error('the hand-drawn scene did not take over from an engine that failed to draw');
+      if (r.cost().errors) throw new Error('errors: ' + said.join(' | '));
+      r.stop();
+      // v3.62.1: a still (Lite) whose engine is not ready in its frame is drawn again until it is, then stands
+      const cv2 = window.document.createElement('canvas'); cv2.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 120 });
+      const r2 = new SceneRunner(cv2, { ...opts, still: true });
+      made.length = 0;
+      if (!r2.run(def, { still: true })) throw new Error('the still did not start');
+      for (let i = 0; i < 4; i++) { tick(2); await new Promise(z => setTimeout(z, 200)); }
+      tick(2);
+      const f = made[0].frames;
+      if (f !== 3 || !r2.scene.ready()) throw new Error(`a still was drawn ${f} times (3 wanted: two not ready, then the picture), ready ${r2.scene.ready()}`);
+      await new Promise(z => setTimeout(z, 300)); tick(2);
+      if (made[0].frames !== 3) throw new Error('once ready, the still went on drawing');
+      r2.destroy();
+    } finally { console.warn = warn; r.destroy(); }
   });
 
   // v3.59.0: the Koi Pond, on the same runner: a ripple, food, the petals
   // off, a still pointer, the music's beat, a new size, nothing thrown.
-  await step('the Koi Pond runs on the scene runner: a ripple, food, the petals and the dance, a new size and the beat', async () => {
+  await step('the Koi Pond (hand-drawn, without WebGL2) runs on the scene runner: a ripple, food, the petals and the dance, a new size and the beat', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const koi = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/koi.js')).href)).default;
     const { perf } = await import(pathToFileURL(path.join(ROOT, 'src/js/perf.js')).href);

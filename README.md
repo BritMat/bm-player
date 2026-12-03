@@ -127,6 +127,17 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- The scenes in 3D (3.62.3). Aurora Lake, the Koi Pond and Jellyfish Drift
+  are drawn on the graphics card, as Above the Clouds is. Aurora Lake has
+  curtains of light with a sharp lower edge and rays, held upside down in
+  the lake below snowy peaks lit by the moon. The Koi Pond is at night,
+  under the moon and a stone lantern on the bank, with round koi casting
+  shadows on the stones and petals falling from a tree. In Jellyfish Drift
+  the bells are clear and glow at their edges, with what is inside showing
+  through, and the tentacles trail as they swim. Their options and taps are
+  as before. A scene shows a plain picture while the graphics card gets
+  ready, so the app never waits for it, and a computer or phone without
+  WebGL2 gets the hand-drawn scenes. The Butterfly Garden is gone.
 - The phone (3.61.0). On Android the songs now play in mpv, in Android
   itself, not in the app's page: they go on unbroken with the screen off,
   another app in front or on Bluetooth headphones, where before they could
@@ -298,14 +309,15 @@ read by BM Player's built-in updater. You don't need to download them.
   slicing game whose juice pours into the fluid. Nothing of it runs until
   you use it.
 - A scene of its own behind the fox, chosen at the top left of the home
-  screen instead of the theme's background: **Aurora Lake**, the northern
-  lights over a mountain lake that holds the sky. Tap the sky for a new
-  star and the lake for ripples. Shooting stars now and then, and the
-  lights sway with the music, green, violet or both. Or **Jellyfish
-  Drift**: moon jellies, sea nettles and comb jellies in deep water, their
-  bells pulsing in time with the music. Rest the pointer and they drift to
-  its light, tap the water to send a current, natural colours or glowing.
-  A scene rests when the home screen is out of sight or a film plays, and
+  screen instead of the theme's background, each drawn in 3D:
+  **Aurora Lake**, the northern lights over a mountain lake that holds the
+  sky. Tap the sky for a new star and the lake for ripples. Shooting stars
+  now and then, and the lights brighten with the music, green, violet or
+  both. Or **Jellyfish Drift**: moon jellies, sea nettles and comb jellies
+  in deep water, their bells pulsing in time with the music. Rest the
+  pointer and they drift to its light, tap the water to send a current,
+  natural colours or glowing. Or the **Koi Pond** at night, with petals,
+  food to give the fish, and koi that swim round with the music. A scene rests when the home screen is out of sight or a film plays, and
   in Lite it is a still picture that moves for a moment when you touch it.
 - The app's windows run in Chromium's sandbox, as web pages in a browser do,
   and stay on the app: a link or a stray dropped file can no longer replace

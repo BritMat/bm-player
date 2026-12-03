@@ -59,18 +59,17 @@ const h = { visible: false, fg: true, mode: 'fox', fox: null, fluid: null, theme
   opts: null, musicT: 0, hintT: 0, plays: 0, scene: null, sceneId: 'theme', sceneTok: 0 };
 
 // v3.48.0: the scenes Home can show instead of the theme's own, loaded when chosen
-const SCENES = [['theme', 'The theme\'s own', 'Its colours\' own background'], ['sky', 'Above the Clouds', 'Peaks over a sea of cloud, in 3D'], ['aurora', 'Aurora Lake', 'A mountain lake under the northern lights'],
-  ['jellyfish', 'Jellyfish Drift', 'Jellyfish pulsing in deep water, in time with the music'],
-  ['garden', 'Butterfly Garden', 'Butterflies over a garden bed, landing on the flowers'],   // v3.59.0
-  ['koi', 'Koi Pond', 'Koi under lily pads at night, swimming round in time with the music']];   // v3.59.0
-const TAPS = [['grow', 'Grow a flower'], ['gust', 'Gust']];   // v3.59.0: the Butterfly Garden's (scenes/garden.js)
+// v3.62.0: Aurora Lake, Jellyfish Drift and Koi Pond in 3D, and the Butterfly Garden gone
+const SCENES = [['theme', 'The theme\'s own', 'Its colours\' own background'], ['sky', 'Above the Clouds', 'Peaks over a sea of cloud, in 3D'], ['aurora', 'Aurora Lake', 'A mountain lake under the northern lights, in 3D'],
+  ['jellyfish', 'Jellyfish Drift', 'Jellyfish pulsing in deep water, in 3D'],
+  ['koi', 'Koi Pond', 'Koi at night under a lantern, in 3D']];   // v3.59.0
 const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];   // v3.59.0: the Koi Pond's (scenes/koi.js)
 const LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];       // v3.49.0: Jellyfish Drift's (scenes/jellyfish.js)
 const COLOURS = [['green', 'Green'], ['violet', 'Violet'], ['both', 'Both']];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } return null; };
 const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print']];   // v3.60.0: Above the Clouds' (scenes/sky.js)
 const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
-const loadScene = id => ({ sky: () => import('./scenes/sky.js'), aurora: () => import('./scenes/aurora.js'), jellyfish: () => import('./scenes/jellyfish.js'), garden: () => import('./scenes/garden.js'), koi: () => import('./scenes/koi.js') }[id]?.() || Promise.resolve(null));
+const loadScene = id => ({ sky: () => import('./scenes/sky.js'), aurora: () => import('./scenes/aurora.js'), jellyfish: () => import('./scenes/jellyfish.js'), koi: () => import('./scenes/koi.js') }[id]?.() || Promise.resolve(null));
 
 const MODE_ICON = {
   fox: '<svg viewBox="0 0 24 24"><path d="M4 3l4.2 4.6h7.6L20 3l-.9 9.2L12 21l-7.1-8.8z" fill="currentColor"/></svg>',
@@ -169,11 +168,6 @@ function sceneSheet () {
     const look = store('bm_m_jelly_look') || 'natural';
     items.push(...LOOKS.map(([k, l]) => ({ label: 'Look: ' + l, on: look === k, action: () => { store('bm_m_jelly_look', k); h.scene?.set('look', k); } })));
   }
-  if (h.sceneId === 'garden') {
-    const tap = store('bm_m_garden_tap') || 'grow', breeze = store('bm_m_garden_breeze') !== '0';
-    items.push(...TAPS.map(([k, l]) => ({ label: 'A tap: ' + l.toLowerCase(), on: tap === k, action: () => { store('bm_m_garden_tap', k); h.scene?.set('tap', k); } })));
-    items.push({ label: 'Breeze', note: breeze ? 'On' : 'Off', on: breeze, action: () => { store('bm_m_garden_breeze', breeze ? '0' : '1'); h.scene?.set('breeze', !breeze); } });
-  }
   if (h.sceneId === 'sky' || (h.sceneId === 'theme' && isModern())) {
     const look = store('bm_m_sky_look') || 'photo';
     items.push(...SKY_LOOKS.map(([k, l]) => ({ label: l, on: look === k, action: () => { store('bm_m_sky_look', k); h.scene?.set('look', k); } })));
@@ -215,7 +209,7 @@ async function applyScene () {
   }
   const skyLook = document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_m_sky_look') || 'photo');
   if (def.id === 'sky') { if (h.scene.def?.id !== 'sky') { h.scene.rest(true); h.scene.run(def, { look: skyLook, sky: 'auto', still: perf.tier === 'low', accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8907a' }); } else h.scene.set('look', skyLook); }
-  else if (h.scene.def?.id !== def.id) { h.scene.rest(true); h.scene.run(def, { colour: store('bm_m_aurora_colour') || 'green', shoot: store('bm_m_aurora_shoot') !== '0', look: store('bm_m_jelly_look') || 'natural', tap: def.id === 'koi' ? (store('bm_m_koi_tap') || 'touch') : (store('bm_m_garden_tap') || 'grow'), breeze: store('bm_m_garden_breeze') !== '0', petals: store('bm_m_koi_petals') !== '0', dance: store('bm_m_koi_dance') !== '0' }); }
+  else if (h.scene.def?.id !== def.id) { h.scene.rest(true); h.scene.run(def, { colour: store('bm_m_aurora_colour') || 'green', shoot: store('bm_m_aurora_shoot') !== '0', look: store('bm_m_jelly_look') || 'natural', tap: store('bm_m_koi_tap') || 'touch', petals: store('bm_m_koi_petals') !== '0', dance: store('bm_m_koi_dance') !== '0', still: perf.tier === 'low' }); }
   sync();
 }
 
