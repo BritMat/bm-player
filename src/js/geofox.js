@@ -7,7 +7,7 @@
  * fox rests. It blinks, twitches an ear and tilts towards the pointer, and,
  * like the 3D fox, it no longer floats.
  */
-import { TRIANGLES, PARTS, PIVOTS } from './fox3d-mesh.js';
+import { TRIANGLES, PARTS, PIVOTS, NECK, SKIN } from './fox3d-mesh.js';
 import { hatTriangles } from './fox3d.js';   // a function: called once both modules are loaded
 
 const W = 400;
@@ -55,8 +55,7 @@ function group(parent, cls, origin) {
 // The head turns about the neck, as on the 3D fox (fox3d.js, v3.30.1): each
 // point follows it by its height, none below y -1.85 (the chest), fully above
 // -1.35, so the chest stays put and the neck bends.
-const NECK = [0, -1.55, -0.1];
-function headWeight(y) { const t = Math.max(0, Math.min(1, (y + 1.85) / 0.5)); return t * t * (3 - 2 * t); }
+function headWeight(y) { const t = Math.max(0, Math.min(1, (y - SKIN[0]) / (SKIN[1] - SKIN[0]))); return t * t * (3 - 2 * t); }   // as fox3d.js bends it
 function turn(v, c, origin = true) {
   const o = origin ? NECK : [0, 0, 0];
   const x = v[0] - o[0], y = v[1] - o[1], z = v[2] - o[2];

@@ -128,10 +128,11 @@ read by BM Player's built-in updater. You don't need to download them.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
 - The geometric fox (3.63.0). The fox on Home is a new 3D model in the
-  polygon-art style: about 1,200 flat facets, each its own shade of orange,
-  cream or brown, with white cheek ruffs, dark eye patches, amber eyes and
-  big ears. It moves, reacts, is petted and dozes as before, wears its hat
-  in Snow, and Lite draws the same fox flat.
+  polygon-art style, made to be charming: about a thousand flat facets in
+  warm orange and cream, a big round head, big shiny eyes, a button nose
+  with a small smile, soft pink-lined ears, fluffy cheeks and a white bib.
+  It moves, reacts, is petted and dozes as before, wears its hat in Snow,
+  and Lite draws the same fox flat.
 - The scenes in 3D (3.62.3). Aurora Lake, the Koi Pond and Jellyfish Drift
   are drawn on the graphics card, as Above the Clouds is. Aurora Lake has
   curtains of light with a sharp lower edge and rays, held upside down in
