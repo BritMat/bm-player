@@ -2791,10 +2791,13 @@ if (PART === 'd') {
     fs.writeFileSync(SUB_ML, '1\n00:00:00,000 --> 00:01:00,000\nപരീക്ഷണത്തിന്റെ ആദ്യ വരി\n');
     // v3.59.0: another film beside it, for what each film keeps of its own (film-memory.js)
     const VID2 = VID.replace(/(\.[^.]+)$/, ' (other)$1'); try { fs.copyFileSync(VID, VID2); } catch (_) {}
+    // Playing means this film (v3.64.0): with another film already past 0.5 s, the time alone
+    // said "started" before the new one had loaded, and the picture check read the old one's zoom.
     const startFilm = async (v = VID) => {
       await page.evaluate(v => { bmApp.playMedia([v]); }, v);
-      let t = 0; for (let k = 0; k < 30 && !(t > 0.5); k++) { await page.waitForTimeout(200); t = (await mpvGet('time-pos')) || 0; }
-      if (!(t > 0.5)) throw new Error('the film did not start');
+      let t = 0, p = null;
+      for (let k = 0; k < 40 && !(p === v && t > 0.5); k++) { await page.waitForTimeout(200); p = await mpvGet('path'); t = p === v ? (await mpvGet('time-pos')) || 0 : 0; }
+      if (!(p === v && t > 0.5)) throw new Error(`the film did not start (mpv has ${p ? base(p) : 'nothing'} at ${t})`);
     };
 
     // v3.59.0: subtitles from the audio through the app and the real mpv,
