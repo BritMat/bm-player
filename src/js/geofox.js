@@ -7,7 +7,7 @@
  * fox rests. It blinks, twitches an ear and tilts towards the pointer, and,
  * like the 3D fox, it no longer floats.
  */
-import { TRIANGLES, MATERIALS, MATERIAL_ORDER, PARTS, PIVOTS } from './fox3d-mesh.js';
+import { TRIANGLES, PARTS, PIVOTS } from './fox3d-mesh.js';
 import { hatTriangles } from './fox3d.js';   // a function: called once both modules are loaded
 
 const W = 400;
@@ -90,10 +90,8 @@ export function buildFoxSVG() {
     if (rot(n)[2] <= 0) return;                       // facing away: hidden
     (parts[name] = parts[name] || []).push({ p: p.map(to2), p3: p, n, col, lit, z: (rot(p[0])[2] + rot(p[1])[2] + rot(p[2])[2]) / 3, fill: shade(col, n, lit, rim) });
   };
-  for (const t of TRIANGLES) {
-    const mat = MATERIAL_ORDER[t[12]], col = MATERIALS[mat].map(c => c / 255);
-    add(PARTS[t[13]], [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)], t.slice(9, 12), col, mat === 'glint' ? 0 : 1);
-  }
+  for (const t of TRIANGLES)
+    add(PARTS[t[16]], [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)], t.slice(9, 12), [t[12] / 255, t[13] / 255, t[14] / 255], t[15]);
   try { for (const h of hatTriangles()) add('hat', h.p, h.n, h.col, 1); } catch {}
   const mirror = v => [-v[0], v[1], v[2]];
   const eyeAt = name => to2(name === 'eye_l' ? PIVOTS.eye_l : mirror(PIVOTS.eye_l));
@@ -111,7 +109,7 @@ export function buildFoxSVG() {
   svg._facets = facets; svg._rim = rim;
   for (const [name, list] of Object.entries(parts)) {
     const g = groups[name] || groups.head;
-    list.sort((a, b) => a.z - b.z);
+    if (!name.startsWith('eye')) list.sort((a, b) => a.z - b.z);   // an eye's layers keep their order: lid, iris, pupil, glint
     for (const f of list) {
       const e = document.createElementNS(NS, 'polygon');
       e.setAttribute('points', pts(f.p)); e.setAttribute('fill', f.fill);
