@@ -4,7 +4,7 @@ export const PARTS = ["head", "nose", "ear_l", "ear_r", "eye_l", "eye_r"];
 export const PIVOTS = {"ear_l": [-0.56, 0.54, -0.12], "ear_axis_l": [0.908, 0.415, 0.059], "ear_up_l": [-0.409, 0.908, -0.089], "eye_l": [-0.47, -0.25, 0.78], "nose": [0.0, -0.56, 1.25]};
 // Where its parts are for play (hit), where its mouth opens, and where the Snow hat sits.
 export const SPOTS = [["nose", 0, [0, -0.58, 1.22], 0.26], ["eye", -1, [-0.47, -0.25, 0.86], 0.3], ["eye", 1, [0.47, -0.25, 0.86], 0.3], ["ear", -1, [-0.8, 1.1, -0.16], 0.46], ["ear", 1, [0.8, 1.1, -0.16], 0.46], ["head", 0, [0, 0.42, 0.62], 0.58], ["cheek", -1, [-0.96, -0.56, 0.4], 0.42], ["cheek", 1, [0.96, -0.56, 0.4], 0.42], ["chin", 0, [0, -0.92, 0.92], 0.26]];
-export const MOUTH = {"top": [0, -0.72, 1.15], "down": [0, -1, -0.45], "h": 0.28, "w": 0.13};
+export const MOUTH = {"top": [0, -0.71, 1.282], "down": [0, -1, -0.45], "h": 0.28, "w": 0.13};
 export const HAT = {"dy": -0.18, "dz": -0.03};
 export const NECK = [0, -1.05, -0.15];
 export const SKIN = [-1.3, -0.95];

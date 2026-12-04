@@ -277,7 +277,7 @@ SPOTS = [
     ['ear', -1, [-0.80, 1.10, -0.16], 0.46], ['ear', 1, [0.80, 1.10, -0.16], 0.46], ['head', 0, [0, 0.42, 0.62], 0.58],
     ['cheek', -1, [-0.96, -0.56, 0.40], 0.42], ['cheek', 1, [0.96, -0.56, 0.40], 0.42], ['chin', 0, [0, -0.92, 0.92], 0.26],
 ]
-MOUTH = {'top': [0, -0.72, 1.15], 'down': [0, -1, -0.45], 'h': 0.28, 'w': 0.13}
+MOUTH = {'top': [0, -0.71, None], 'down': [0, -1, -0.45], 'h': 0.28, 'w': 0.13}   # top's z: just in front of the snout, found below
 HAT = {'dy': -0.18, 'dz': -0.03}               # the hat's place on this crown, from where fox3d.js builds it
 # The head turns at the neck, low under the big head; the chest below SKIN[0] stays, the head above SKIN[1] turns.
 NECK_AT = [0, -1.05, -0.15]
@@ -331,7 +331,8 @@ def build(stats=False):
     b, up, fwd, ax, L = ear_frame(-1)
     pivots = {'ear_l': np.round(b, 3).tolist(), 'ear_axis_l': np.round(ax, 3).tolist(), 'ear_up_l': np.round(up, 3).tolist(),
               'eye_l': np.round(eyes[-1], 3).tolist(), 'nose': np.round(NOSE_TIP, 3).tolist()}
-    if stats: print(counts, pivots)
+    MOUTH['top'][2] = round(float(surface_at(head_sdf, 0, MOUTH['top'][1])) + 0.03, 3)
+    if stats: print(counts, pivots, MOUTH)
     return out, pivots, counts
 
 def export_js(path):
