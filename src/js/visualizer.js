@@ -1,6 +1,9 @@
 /**
  * BM Player — Audio Visualizer
- * Modes: bars | radial | wave | particles | fluid (Smoke) | flow (HD Flow) | neon | bubbles | milkdrop | off
+ * Modes: bars | radial | wave | particles | fluid (Smoke) | flow (HD Flow) | neon | bubbles | orb | milkdrop | off
+ * v3.64.0: wave, bubbles and neon are drawn in 3D where the graphics card can
+ * (The Song's Range, Glass bubbles, the Neon tunnel), and orb is new (the
+ * Liquid orb): viz3d.js. Elsewhere they draw flat, as before (orb as Radial).
  * Falls back to beautiful synthetic animation when no audio stream is available.
   *
  * NOTE: this class prefers a real AnalyserNode whenever one is attached, and
@@ -15,6 +18,7 @@ import { drawNeon, drawBubbles, drawParticles, bands, tone } from './viz-art.js'
 import { perf } from './perf.js';
 import { BeatTracker } from './viz-beat.js';   // v3.36.0
 import { NeonGL } from './neon-gl.js';          // v3.38.0
+import { Viz3D, STYLE_3D } from './viz3d.js';    // v3.64.0
 import { frameGap, power } from './power.js';   // v3.39.0
 
 /* MilkDrop (v3.32.0): butterchurn (MIT) plays the MilkDrop presets that
@@ -198,6 +202,7 @@ export class Visualizer {
     if (mode !== 'fluid' && mode !== 'flow') { this._fluid?.halt?.(); this._fluidStyle = null; if (this._fluidCanvas) this._fluidCanvas.style.display = 'none'; }   // halt: hidden, so no fade (v3.33.0)
     if (mode !== 'milkdrop' && this._mdCanvas) this._mdCanvas.style.display = 'none';
     if (mode !== 'neon' && this._neonCanvas) this._neonCanvas.style.display = 'none';
+    if (!STYLE_3D[mode] && this._3dCanvas) this._3dCanvas.style.display = 'none';
     if (mode === 'off') { this.stop(); return; }
     if (!this.active) this.start();
     this._restSoon();                                        // what the last style drew with, if it is not drawn again
@@ -236,6 +241,10 @@ export class Visualizer {
       try { this._neonR.destroy(); } catch (_) {}
       this._neonCanvas?.remove(); this._neonCanvas = null; this._neonR = null;
     }
+    if (this._3d && !(shown && STYLE_3D[this.mode])) {
+      try { this._3d.destroy(); } catch (_) {}
+      this._3dCanvas?.remove(); this._3dCanvas = null; this._3d = null;
+    }
     if (!shown && this.canvas && this.canvas.width > 1) {
       this.canvas.width = 1; this.canvas.height = 1;          // a 2D canvas is memory too: 6 MB at 1600x977
       this._shrunk = true;
@@ -252,6 +261,7 @@ export class Visualizer {
     if (this._fluidCanvas) this._fluidCanvas.style.display = 'none';
     if (this._mdCanvas) this._mdCanvas.style.display = 'none';
     if (this._neonCanvas) this._neonCanvas.style.display = 'none';
+    if (this._3dCanvas) this._3dCanvas.style.display = 'none';
   }
 
   // Neon on the graphics card (v3.38.0, neon-gl.js): a canvas of its own over
@@ -281,6 +291,49 @@ export class Visualizer {
     if (nc.style.width !== px(c.offsetWidth)) nc.style.width = px(c.offsetWidth);
     if (nc.style.height !== px(c.offsetHeight)) nc.style.height = px(c.offsetHeight);
     return r;
+  }
+
+  // The 3D styles (v3.64.0, viz3d.js): a canvas of their own over the
+  // visualiser's, as Neon's. Not in Lite or on the Low quality setting, and
+  // not where the graphics are drawn by the processor (Viz3D.make), unless
+  // window.__bmViz3d is true (the checks); false turns them off. Given up
+  // after its picture has been taken away four times.
+  _layer3D () {
+    if (window.__bmViz3d === false || this._3dFailed || !this.canvas?.parentNode) return null;
+    const forced = window.__bmViz3d === true;
+    if (!forced && (document.documentElement.classList.contains('lite-mode') || perf.tier === 'low')) return null;
+    let r = this._3d;
+    if (r && r.lost) {
+      r.destroy(); this._3dCanvas?.remove(); this._3dCanvas = null; this._3d = r = null;
+      if ((this._3dLost = (this._3dLost || 0) + 1) > 3) { this._3dFailed = true; return null; }
+    }
+    if (!r) {
+      const c3 = document.createElement('canvas');
+      c3.className = 'viz-neon-canvas viz-3d-canvas';           // placed absolutely, clicks pass through (components.css)
+      const z = getComputedStyle(this.canvas).zIndex; if (z && z !== 'auto') c3.style.zIndex = z;
+      c3.style.display = 'none';
+      this.canvas.parentNode.insertBefore(c3, this.canvas.nextSibling);
+      r = Viz3D.make(c3, { force: forced });
+      if (!r) { c3.remove(); this._3dFailed = true; return null; }
+      this._3dCanvas = c3; this._3d = r;
+    }
+    return r;
+  }
+
+  // A 3D style drawn this frame: true, and the flat canvas wiped. False while
+  // it is being built or where it cannot be, and the flat style draws.
+  _draw3D (mode) {
+    const r = this._layer3D();
+    const want = Math.max(1000 / 60, frameGap('viz')) / 1000;
+    if (!r || !r.draw(STYLE_3D[mode], this, bands, want)) { if (this._3dCanvas) this._3dCanvas.style.display = 'none'; return false; }
+    const c3 = this._3dCanvas, c = this.canvas, px = v => v + 'px';
+    c3.style.display = '';
+    if (c3.style.left !== px(c.offsetLeft)) c3.style.left = px(c.offsetLeft);
+    if (c3.style.top !== px(c.offsetTop)) c3.style.top = px(c.offsetTop);
+    if (c3.style.width !== px(c.offsetWidth)) c3.style.width = px(c.offsetWidth);
+    if (c3.style.height !== px(c.offsetHeight)) c3.style.height = px(c.offsetHeight);
+    if (this._neonCanvas) this._neonCanvas.style.display = 'none';
+    return true;
   }
 
   // The clock in sixtieths of a second (v3.36.0), for what turns or drifts at a
@@ -475,6 +528,7 @@ export class Visualizer {
 
   _draw () {
     if (!this.ctx || !this.canvas) return;
+    if (STYLE_3D[this.mode] && this._draw3D(this.mode)) { this._wipe(); return; }   // v3.64.0
     if (this.mode !== 'fluid' && this.mode !== 'flow' && this.mode !== 'milkdrop') this._inked = true;
     switch (this.mode) {
       case 'bars':     this._drawBars();     break;
@@ -483,6 +537,7 @@ export class Visualizer {
       case 'particles':drawParticles(this);break;
       case 'neon':     drawNeon(this);     break;
       case 'bubbles':  drawBubbles(this);  break;
+      case 'orb':      this._drawRadial();   break;   // the Liquid orb, flat (v3.64.0)
       case 'milkdrop': this._drawMilk();   break;
       case 'flow':     this._drawFluid();  break;
       case 'fluid':    this._drawFluid();    break;

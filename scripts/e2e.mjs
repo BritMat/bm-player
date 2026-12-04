@@ -90,10 +90,26 @@ function wavLeft(file, seconds, hz) {
   h.writeUInt32LE(rate * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
   fs.writeFileSync(file, Buffer.concat([h, d]));
 }
+// A beat (v3.64.0): a kick twice a second over a soft tone, for what the
+// 3D visualisers do on the beat (a pure tone has none).
+function wavBeats(file, seconds) {
+  const rate = 22050, n = Math.floor(rate * seconds), d = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, u = t % 0.5, kick = Math.sin(2 * Math.PI * (50 * u + 2 * (1 - Math.exp(-u * 30)))) * Math.exp(-u * 8);
+    d.writeInt16LE(Math.round(9000 * kick + 1500 * Math.sin(2 * Math.PI * 330 * t)), i * 2);
+  }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+  fs.writeFileSync(file, Buffer.concat([h, d]));
+}
 const TONE = path.join(FIX, 'tone & one.wav');          // hostile name on purpose
 // 30 seconds: at 3 it could end partway through part B on a slow run, and the
 // visualiser step then found no music to show.
 wav(TONE, 30, 330);
+const BEATS = path.join(FIX, 'beats.wav');
+wavBeats(BEATS, 30);
 // A test video: ffmpeg if present, otherwise mpv's own encoder. Windows
 // machines rarely have ffmpeg, but anyone running BM Player has mpv.
 // 20 seconds: at 4 it could end before part C's PiP step on a slow run, and
@@ -1737,6 +1753,7 @@ if (PART === 'c') {
     const paneBack = await pane(o => o <= 0.05);
     const r = await page.evaluate(async () => {
       const v = bmApp.viz, out = {};
+      window.__bmViz3d = false;    // v3.64.0: the flat styles, as Lite and weak machines draw them (the 3D ones have a step of their own)
       const lit = () => {
         // Neon draws on the graphics card since v3.38.0, into a canvas of its own:
         // that is copied to a 2D one to be read.
@@ -1773,6 +1790,7 @@ if (PART === 'c') {
         out[style] = { share: playing.share, edges: playing.edges, made, after, gl: style === 'neon' ? !!v._neonR : undefined };
       }
       v.setOptions({ style: 'bars' }); v.setMode('bars'); bmMusic.engine?.stop?.();
+      delete window.__bmViz3d;
       return out;
     });
     if (paneHidden > 0.05) throw new Error('the side pane shows in the visual mode');
@@ -1788,6 +1806,65 @@ if (PART === 'c') {
     // WebGL works here (the fluid uses it), so Neon has to have drawn with it.
     if (!r.neon.gl) throw new Error('Neon drew in 2D where WebGL was there to draw with');
     console.log(`      (lit: neon ${(r.neon.share * 100).toFixed(1)}% on the graphics card, bubbles ${(r.bubbles.share * 100).toFixed(1)}%, particles ${(r.particles.share * 100).toFixed(1)}%, at every edge)`);
+  });
+
+  // The 3D styles (v3.64.0, viz3d.js): The Song's Range (Wave), Glass bubbles,
+  // the Neon tunnel and the Liquid orb. Asked for whatever the graphics (here
+  // they may be drawn by the processor, which the app would leave to the flat
+  // styles). Each is built, draws a picture that moves and has colour, acts
+  // on the music (bubbles made, beats taken), and makes nothing in silence.
+  await step('the 3D visualisers draw, move with the music, and make nothing in silence', async () => {
+    const r = await page.evaluate(async song => {
+      window.__bmViz3d = true;
+      bmApp.switchDest('music'); bmMusic.play(song, 0); await new Promise(z => setTimeout(z, 1200));
+      // the visual mode, which makes the visualiser the first time (once the song is playing)
+      for (let i = 0; i < 40 && !(bmApp.viz?.canvas?.offsetWidth > 0); i++) { bmApp.switchDest('video'); await new Promise(z => setTimeout(z, 250)); }
+      await new Promise(z => setTimeout(z, 600));
+      const v = bmApp.viz, el = bmMusic.engine.el; el.loop = true;
+      if (!v) return { none: true };
+      const grab = () => {
+        const c = v._3dCanvas; if (!c || c.style.display === 'none') return null;
+        const t = document.createElement('canvas'); t.width = 96; t.height = 54;
+        const g = t.getContext('2d'); g.drawImage(c, 0, 0, 96, 54); return g.getImageData(0, 0, 96, 54).data;
+      };
+      const out = {};
+      for (const [style, s3] of [['wave', 'range'], ['bubbles', 'bubbles'], ['neon', 'tunnel'], ['orb', 'orb']]) {
+        if (el.paused) await el.play().catch(() => {});
+        for (let i = 0; i < 30 && !(v._loudness() > 0.01); i++) await new Promise(z => setTimeout(z, 100));
+        v.setOptions({ style }); v.setMode(style);
+        // built (the graphics card's compiler may take a while), then drawn for at least 2.5 s and 20 frames
+        let t0 = performance.now();
+        while (!(v._3d?.info(s3).ready && v._3dCanvas?.style.display !== 'none') && performance.now() - t0 < 30000) await new Promise(z => setTimeout(z, 100));
+        const built = performance.now() - t0, k0 = v._tick; t0 = performance.now();
+        while (performance.now() - t0 < 2500 || (v._tick - k0 < 10 && performance.now() - t0 < 8000)) await new Promise(z => setTimeout(z, 100));
+        const a = grab(); await new Promise(z => setTimeout(z, 700)); const b = grab();
+        let lit = 0, moved = 0; const cols = new Set();
+        if (a && b) for (let i = 0; i < a.length; i += 4) {
+          const l = a[i] + a[i + 1] + a[i + 2];
+          if (l > 60 && a[i + 3] > 25) { lit++; cols.add(a[i] >> 4 << 8 | a[i + 1] >> 4 << 4 | a[i + 2] >> 4); }
+          if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) moved++;
+        }
+        const made = v._3d?.made(s3) || 0;
+        el.pause(); await new Promise(z => setTimeout(z, 700));
+        const m1 = v._3d?.made(s3) || 0; await new Promise(z => setTimeout(z, 1500));
+        const after = (v._3d?.made(s3) || 0) - m1;
+        el.play(); await new Promise(z => setTimeout(z, 400));
+        out[style] = { built: Math.round(built), drawn: !!(a && b), lit: lit / (96 * 54), moved: moved / (96 * 54), colours: cols.size, made, after, info: v._3d?.info(s3), why: a ? undefined : { layer: !!v._3d, failed: !!v._3dFailed, lost: v._3dLost || 0, mode: v.mode, active: v.active, hidden: !!v._hid, canvas: v._3dCanvas?.style.display, gl3: !!v._3d?.S?.[s3], bad: v._3d?.failed?.[s3] } };
+        if (!a) break;
+      }
+      v.setOptions({ style: 'bars' }); v.setMode('bars'); bmMusic.engine?.stop?.();
+      delete window.__bmViz3d;
+      return out;
+    }, BEATS);
+    if (r.none) throw new Error('the visual mode did not open with the song playing');
+    for (const [style, x] of Object.entries(r)) {
+      if (!x.drawn) throw new Error(`${style} did not draw in 3D: ${JSON.stringify(x)}`);
+      if (!(x.lit > 0.03 && x.colours >= 8)) throw new Error(`${style} drew next to nothing: ${JSON.stringify(x)}`);
+      if (!(x.moved > 0.01)) throw new Error(`${style} stood still with music playing: ${JSON.stringify(x)}`);
+      if (!(x.made > 0)) throw new Error(`${style} made nothing of the music: ${JSON.stringify(x)}`);
+      if (x.after !== 0) throw new Error(`${style} made ${x.after} more in silence`);
+    }
+    console.log('      (' + Object.entries(r).map(([s, x]) => `${s}: built in ${(x.built / 1000).toFixed(1)} s, lit ${(x.lit * 100) | 0}%, moved ${(x.moved * 100) | 0}%, ${x.made} made, drawn at ${x.info?.scale}`).join('; ') + ')');
   });
 
   // MilkDrop (v3.32.0): butterchurn plays the presets, which come ready-built,
