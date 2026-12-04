@@ -237,13 +237,18 @@ try {
   {
     // Moving: at whatever pace this browser's software drawing allows. On GitHub's machines (not Low,
     // so not a still) Aurora Lake drew one frame in the first 0.8 s while it made its land (v3.49.0).
-    // v3.62.1: a 3D still is drawn again until its programs are built and its picture is whole: then it stands
-    if (still) await until(() => window.__bmHome.scene.scene?.ready?.() !== false, null, 30000);
-    const f0 = await ev(() => window.__bmHome.scene.cost().frames);
+    // v3.62.1: a 3D still is drawn again until its programs are built and its picture is whole: then it stands.
+    // v3.63.0: moving too, its own picture is waited for first. On GitHub's Linux runner (3.62.3) it drew 2
+    // frames in 5 s while its land was still being drawn in software, and failed.
+    // v3.63.0, after a run of the branch: ready, it then drew no frame at all in 5 s there (the lake in
+    // software on the phone's full screen can take seconds a frame). Moving is new frames coming, however
+    // slowly: two within 30 s. A scene that stood still would draw none.
+    await until(() => window.__bmHome.scene.scene?.ready?.() !== false, null, 30000);
+    const f0 = await ev(() => window.__bmHome.scene.cost().frames), t0 = Date.now();
     if (still) await sleep(800);
-    else await until(n => window.__bmHome.scene.cost().frames > n + 5, f0, 5000);
-    const f1 = await ev(() => window.__bmHome.scene.cost().frames);
-    ok(still ? f1 === f0 : f1 > f0 + 5, still ? 'on Low it is a still picture' : `it moves (${f1 - f0} frames)`);
+    else await until(n => window.__bmHome.scene.cost().frames > n + 1, f0, 30000);
+    const f1 = await ev(() => window.__bmHome.scene.cost().frames), secs = ((Date.now() - t0) / 1000).toFixed(1);
+    ok(still ? f1 === f0 : f1 > f0 + 1, still ? 'on Low it is a still picture' : `it moves (${f1 - f0} frames in ${secs} s)`);
     // a place the scene gets: not the fox, a button or a row (an update's card can come and go above the fox)
     const free = above => ev(up => {
       const no = 'button, a, input, .fox-stage, .home-recent, .home-favs';
