@@ -2493,7 +2493,12 @@ if (PART === 'd') {
   // Every message the app shows, in order.
   await page.evaluate(() => { const real = bmApp.showOSD.bind(bmApp); window.__osd = []; bmApp.showOSD = (m, ms) => { window.__osd.push(String(m)); return real(m, ms); }; });
   await page.evaluate(() => { window.__mpvStatus = []; bmApp.api.mpv.onStatus(s => window.__mpvStatus.push(s.state)); });
-  const mpvGet = (name) => page.evaluate(async n => { const v = await bmApp.api.mpv.cmd('get_property', n); return v && typeof v === 'object' && 'error' in v ? null : v; }, name);
+  // At most 5 s (v3.64.0): on GitHub's Linux runner mpv once stopped answering here and the
+  // suite sat for minutes until its deadline, saying nothing of where.
+  const mpvGet = (name) => Promise.race([
+    page.evaluate(async n => { const v = await bmApp.api.mpv.cmd('get_property', n); return v && typeof v === 'object' && 'error' in v ? null : v; }, name),
+    new Promise((_, no) => setTimeout(() => no(new Error(`mpv did not answer for "${name}" in 5 s`)), 5000)),
+  ]);
 
   await step('a folder of songs named in other scripts and with symbols is read in full', async () => {
     const r = await page.evaluate(async d => {
