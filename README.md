@@ -127,6 +127,17 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- The visualisers in 3D (3.64.0). Range, Bubbles and Tunnel (Wave, Bubbles
+  and Neon before) are drawn in 3D by the graphics card, and Orb is new.
+  The Song's Range flies along a valley over a sea of cloud between
+  mountains the music raises, lit by alpenglow. Glass bubbles rise through
+  soft lights and bend them, more and larger as the music is louder, and
+  pop on the beat. The Neon tunnel flies through glowing rings that pulse
+  and twist with the beat. The Liquid orb is a drop of coloured chrome that
+  ripples, swells and spins with the music. Each takes the colour setting,
+  draws at a size that keeps it smooth on the machine, and rests in
+  silence. Lite, the Low setting and machines without a graphics card keep
+  the flat versions.
 - The geometric fox (3.63.0). The fox on Home is a new 3D model in the
   polygon-art style, made to be charming: about a thousand flat facets in
   warm orange and cream, a big round head, big shiny eyes, a button nose

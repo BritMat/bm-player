@@ -55,16 +55,16 @@ float land(vec2 p){
   float big = texture(uLand, p * 0.030).r;
   float m = 0.45 + 1.2 * spec(p.x);                                        // the music raises the peaks
   float valley = smoothstep(1.0, 5.0, abs(p.x));                             // a valley to fly along
-  float h = big * big * 8.0 * m * (0.10 + 0.90 * valley);
+  float h = big * big * 9.5 * m * (0.10 + 0.90 * valley);
   h += texture(uLand, p * 0.13).r * 0.45 * (0.3 + 0.7 * valley);
   return h - 0.9;                                                            // the valley floor under the clouds
 }
 float cloud(vec2 p){
   float a = texture(uLand, p * 0.045 + vec2(uTime * 0.004, 0.0)).r;
   float b = texture(uLand, p * 0.15 - vec2(0.0, uTime * 0.006)).r;
-  return 0.22 + 0.48 * smoothstep(0.15, 0.80, a * 0.7 + b * 0.4);
+  return 0.08 + 0.46 * smoothstep(0.15, 0.80, a * 0.7 + b * 0.4);
 }
-vec3 glowCol(){ return mix(vec3(1.0, 0.56, 0.40), uC1, 0.15); }           // the alpenglow, a touch of the chosen colours
+vec3 glowCol(){ return mix(vec3(1.0, 0.56, 0.40), uC1, 0.45); }           // the alpenglow, a touch of the chosen colours
 vec3 horizon(vec3 rd);
 vec3 sky(vec3 rd, vec3 sun){
   float y = rd.y;
@@ -82,18 +82,18 @@ vec3 horizon(vec3 rd){                                       // the air far off:
 }
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 ro = vec3(sin(uTime * 0.05) * 0.6, 1.55 + 0.12 * sin(uTime * 0.11), uFly);
+  vec3 ro = vec3(sin(uTime * 0.05) * 0.6, 1.70 + 0.12 * sin(uTime * 0.11), uFly);
   vec3 rd = normalize(vec3(uv.x, uv.y - 0.17, 1.35));
   vec3 sun = normalize(vec3(0.85, 0.16, -0.45));             // low, behind and to the right: the peaks ahead glow
   vec3 col = sky(rd, sun);
   // march over the land and the cloud tops together
   float t = 0.4, hit = -1.0; bool isCloud = false;
-  for (int i = 0; i < 100 * uOne; i++) {
+  for (int i = 0; i < 120 * uOne; i++) {
     vec3 p = ro + rd * t;
-    float dl = p.y - land(p.xz), dc = p.y > 0.75 ? p.y - 0.70 : p.y - cloud(p.xz);   // the clouds are no higher than 0.7
+    float dl = p.y - land(p.xz), dc = p.y > 0.6 ? p.y - 0.54 : p.y - cloud(p.xz);   // the clouds are no higher than 0.54
     float d = min(dl, dc);
     if (d < 0.002 * t) { hit = t; isCloud = dc < dl; break; }
-    t += max(0.012, d * 0.45);
+    t += max(0.012, d * 0.36);
     if (t > 110.0) break;
   }
   if (hit < 0.0 && rd.y < 0.03) col = mix(horizon(rd), col, smoothstep(-0.01, 0.03, rd.y));   // the far cloud, not a gap
@@ -119,7 +119,7 @@ void main(){
     vec2 e = vec2(0.16, 0.0);
     vec3 n = normalize(vec3(cloud(p.xz - e.xy) - cloud(p.xz + e.xy), 2.0 * e.x, cloud(p.xz - e.yx) - cloud(p.xz + e.yx)));
     float lit = clamp(dot(n, sun) * 0.6 + 0.4, 0.0, 1.0);
-    float top = smoothstep(0.25, 0.68, p.y);
+    float top = smoothstep(0.10, 0.52, p.y);
     vec3 c = mix(vec3(0.46, 0.51, 0.66), vec3(0.93, 0.93, 0.96), top);
     c = c * (0.55 + 0.55 * lit) + glowCol() * pow(lit, 3.0) * top * (0.45 + 0.5 * uPunch);
     float fog = 1.0 - exp(-hit * 0.03);
@@ -176,7 +176,9 @@ void main(){
     float win2 = smoothstep(0.93, 0.96, dot(R, normalize(vec3(0.6, -0.2, 0.75)))) * 0.6;
     vec3 tint = film(ct * 2.2 + pop.y + p.y * 0.4);
     vec3 rim = mix(uC2, tint, 0.55) * pow(1.0 - ct, 2.5) * 1.3;
-    vec3 shine = rim + vec3(1.0) * (win * 1.8 + win2);
+    vec3 room = mix(uC0 * 0.5 + 0.03, uC1 * 0.30 + uC2 * 0.10, R.y * 0.5 + 0.5) * (0.25 + 0.75 * fr);   // the room, seen in the glass
+    float caustic = smoothstep(0.55, 0.95, dot(n, normalize(vec3(0.45, -0.65, 0.6)))) * (1.0 - fr);      // light gathered low inside
+    vec3 shine = rim + room + mix(uC2, vec3(1.0), 0.4) * caustic * 0.35 + vec3(1.0) * (win * 1.8 + win2);
     float fade = 1.0 - pop.x;
     lay = mix(lay, thru, fade * (1.0 - fr * 0.6));
     lay += shine * fade;
@@ -358,14 +360,14 @@ function landTile (n = 256) {
     const a = at(xi, yi, p), b = at(xi + 1, yi, p), c = at(xi, yi + 1, p), d = at(xi + 1, yi + 1, p);
     return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
   };
-  const out = new Uint8Array(n * n);
+  const out = new Float32Array(n * n);                 // in floats (a half-float texture): 256 steps showed as terraces on the peaks
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let h = 0, amp = 0.55, w = 0, prev = 1;
     for (let o = 0, p = 4; o < 5; o++, p *= 2) {
       const r = 1 - Math.abs(vn(x / n * p, y / n * p, p) * 2 - 1), v = r * r * prev;
       h += v * amp; w += amp; prev = Math.min(1, v * 1.6); amp *= 0.5;
     }
-    out[y * n + x] = Math.max(0, Math.min(255, Math.round(h / w * 255)));
+    out[y * n + x] = Math.max(0, Math.min(1, h / w));
   }
   return out;
 }
@@ -465,7 +467,8 @@ export class Viz3D {
     const gl = this.gl, tex = (unit, w, h, data, wrap) => {
       const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+      if (data instanceof Float32Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, data);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
       return t;
