@@ -2039,7 +2039,9 @@ if (PART === 'c') {
     await page.waitForTimeout(700);
     const a1 = await page.evaluate(() => window.__bmScene.cost().frames);
     await page.evaluate(() => window.bmApp.switchDest('video'));
-    await page.waitForTimeout(700);
+    // v3.64.0: up to four seconds for its frames to come again (once here, on two cores drawing in
+    // software, none came in the 700 ms this used to allow)
+    await page.waitForFunction(n => window.__bmScene.cost().frames > n + 5, a1, { timeout: 4000 }).catch(() => {});
     const back = await page.evaluate(() => ({ frames: window.__bmScene.cost().frames, theme: !!window.bmApp.themeFX?.running }));
     await page.evaluate(() => window.bmApp.setScene('theme'));
     await page.waitForTimeout(400);
