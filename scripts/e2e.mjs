@@ -65,7 +65,8 @@ try { ({ _electron } = await import('playwright-core')); } catch { skip('playwri
 // Part C runs the full visuals and has grown past 100 s (v3.33.0), and to about 120 s with
 // the lost-picture checks (v3.36.0): 240 s for it.
 // v3.62.1: part A has 160 s, as its scene check now builds the three 3D scenes at three sizes
-const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, PART === 'c' ? 240000 : PART === 'd' ? 150000 : 160000);
+// v3.63.0: twice as long on GitHub's runners (CI is set there), which draw in software, the 3D scenes slowly
+const hard = setTimeout(() => { console.log('\n  DEADLINE: e2e ran too long'); process.exit(1); }, (PART === 'c' ? 240000 : PART === 'd' ? 150000 : 160000) * (process.env.CI ? 2 : 1));
 
 /* Fixtures, generated so nothing binary is committed. */
 const FIX = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-e2e-'));
