@@ -276,7 +276,7 @@ export default class EffectsFeature {
     el('viz-btn-music')?.addEventListener('click',()=>this.switchDest('music'));
     el('pip-play')?.addEventListener('click',e=>{e.stopPropagation();this.togglePlay();});
     // Cycle visualiser modes by clicking the canvas — bars/radial/wave/particles
-    const modes=['bars','radial','wave','particles','fluid','flow','neon','bubbles','milkdrop'];let mi=Math.max(0,modes.indexOf(vizSettings().style));
+    const modes=['bars','radial','wave','particles','fluid','flow','neon','bubbles','orb','milkdrop'];let mi=Math.max(0,modes.indexOf(vizSettings().style));
     el('visualizer-canvas')?.addEventListener('click',()=>{
       if(!this._audioVizMode)return;
       mi=(mi+1)%modes.length;saveVizSettings({...vizSettings(),style:modes[mi]});allVisualisers().forEach(v=>v.setMode(modes[mi]));window.bmVizPanel?.sync?.();this.showOSD('Visualiser: '+modes[mi]);

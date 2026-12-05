@@ -200,7 +200,11 @@ try {
   { const c = await page.context().newCDPSession(page); const t = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     await t('touchStart', 80, 300); for (let i = 1; i <= 12; i++) { await t('touchMove', 80 + i * 18, 300 + i * 22); await sleep(25); } await t('touchEnd'); }
   ok(await until(n => (window.__bmHome.fluid.splats || 0) > n + 5, splats0), 'a finger pours colour into it');
+  // v3.64.0: under load (a two-core machine drawing in software) a tap here now and then reached the
+  // button (pointerdown, touchstart, pointerup and touchend all seen on it) and Chrome made no click of
+  // it. A person would tap again, and so does the check, once, if nothing opened in three seconds.
   await page.tap('#flow-settings');
+  if (!await until(() => document.querySelectorAll('#sheet .fp-row').length >= 12, null, 3000)) await page.tap('#flow-settings');
   ok(await until(() => document.querySelectorAll('#sheet .fp-row').length >= 12), 'its settings: colours, swirl, glow, lines and more');
   await page.tap('#sheet .fp-seg button[data-v="fire"]');
   ok(await until(() => window.__bmHome.toy.settings.colors === 'fire' && JSON.parse(localStorage.getItem('bm_flow_toy')).colors === 'fire'), 'a choice applies and is kept');
