@@ -235,6 +235,7 @@ final class MusicPlayer implements Mpv.User, AudioManager.OnAudioFocusChangeList
             case "gapless": gapless = !"0".equals(value) && !"no".equals(value); if (inMpv) MPVLib.setPropertyString("gapless-audio", gapless ? "weak" : "no"); break;
             case "repeat": repeat = repeatOf(value); if (inMpv) { MPVLib.setPropertyString("loop-file", "one".equals(repeat) ? "inf" : "no"); queueNext(true); } break;
             case "close": close(); break;
+            case "pure": pure = "yes".equals(value); { Item c = current(); if (inMpv && c != null) outFor(c); } break;   // v3.66.0
             default: BMLog.w("music: no such control: " + cmd);
         }
     }
@@ -302,6 +303,26 @@ final class MusicPlayer implements Mpv.User, AudioManager.OnAudioFocusChangeList
         return duration > 0 ? Math.min(t, duration) : t;
     }
 
+    /** Pure on the page (v3.66.0): nothing in the way, and a USB DAC bit-perfect where the phone offers it. */
+    private boolean pure = false;
+
+    /**
+     * mpv's way out for this song, and the USB DAC (v3.66.0, HiResOut):
+     * AAudio for a hi-res song, AudioTrack for the rest, and a USB DAC at
+     * the song's own rate. The page hears what was done ('hires').
+     */
+    private void outFor(Item it) {
+        if (it == null || !Mpv.holds(this)) return;
+        HiResOut.Fmt k = HiResOut.of(app, it.uri);
+        String ao = HiResOut.aoFor(k);
+        if (!ao.equals(HiResOut.aoNow)) {
+            HiResOut.setAo(ao);
+            BMLog.i("music: mpv's sound out by " + (ao.startsWith("aaudio") ? "AAudio" : "AudioTrack") + (k != null ? ", for a " + k.bits + "-bit song at " + k.rate + " Hz" : ""));
+        }
+        String usb = HiResOut.usbFor(app, k, pure);
+        emit("hires", "d", HiResOut.describe(k, HiResOut.aoNow, usb));
+    }
+
     /** Song i, from start seconds, into mpv: playing, or paused there. */
     private void load(int i, double start, boolean startPaused) {
         if (i < 0 || i >= items.size()) return;
@@ -321,6 +342,7 @@ final class MusicPlayer implements Mpv.User, AudioManager.OnAudioFocusChangeList
             park(i, 0);
             return;
         }
+        outFor(it);   // v3.66.0: AAudio for a hi-res song, and the USB DAC at its rate
         prefs.edit().putString("music_opening", it.src).commit();   // kept until it is heard: if the app goes down, the next run knows
         MPVLib.setPropertyBoolean("pause", startPaused);
         if (!startPaused) { focus(true); listenNoisy(true); }
@@ -460,6 +482,7 @@ final class MusicPlayer implements Mpv.User, AudioManager.OnAudioFocusChangeList
     void close() {
         boolean was = has;
         has = false;
+        HiResOut.clear(app);   // v3.66.0: the USB DAC as Android chooses again
         if (inMpv && Mpv.holds(this)) MPVLib.command(new String[] { "stop" });
         inMpv = active = loaded = false;
         waitFor = curFile = nextFile = null;
@@ -567,6 +590,7 @@ final class MusicPlayer implements Mpv.User, AudioManager.OnAudioFocusChangeList
                 nextFile = null;
                 Item it = current();
                 duration = it == null ? 0 : it.duration;
+                outFor(it);   // v3.66.0
                 setTime(0);
                 started();
                 queueNext(false);

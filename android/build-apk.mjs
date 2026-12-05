@@ -111,6 +111,8 @@ const FROM_DESKTOP = [
   'js/scenes/aurora-2d.js', 'js/scenes/jellyfish-2d.js', 'js/scenes/koi-2d.js',                      // and drawn by hand, where there is no WebGL2
   // v3.60.0: Above the Clouds, the Modern themes' scene, and the songs' shapes it can draw
   'js/scenes/sky.js', 'js/scenes/sky-gl.js', 'js/modules/song-shape.js',
+  // v3.66.0: headphone correction on the phone, from OPRA's database (read in the page), and OPRA's logo for its credit
+  'js/modules/opra-db.js', 'vendor/opra/opra-logo.png', 'vendor/opra/NOTICE.txt',
   'js/play/sfx.js', 'js/play/fox-play.js', 'js/play/fox-voice.js', 'js/play/flow-toy.js', 'js/play/slice-game.js',
   'css/play.css', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/pdfjs-LICENSE.txt',
   'vendor/milkdrop/butterchurn.min.js', 'vendor/milkdrop/presets.js', 'vendor/milkdrop/previews.js', 'vendor/milkdrop/previews.jpg',

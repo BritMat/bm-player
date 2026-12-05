@@ -758,3 +758,14 @@ body.home-full .m-home { bottom: 0; z-index: 20; }
 .lyr-tm-bar { position: sticky; bottom: 0; padding: 8px 0; background: var(--bg, #000); }
 .lyr-tm-now { min-width: 6em; font-weight: 700; }
 .lyr-words { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+
+/* v3.66.0: headphone correction in the sound sheet (m-sound.js) */
+.snd .hp-cur { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 8px; }
+.snd .hp-by { font-weight: 600; font-size: 13.5px; color: var(--text); flex: 1 1 180px; }
+.snd .hp-q { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; font-size: 14px; }
+.snd .hp-list { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.snd .hp-item { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.snd .hp-name { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+.snd .hp-eq { display: block; width: 100%; text-align: left; margin: 3px 0; white-space: normal; }
+.snd .hp-opra { display: flex; gap: 10px; align-items: center; }
+.snd .hp-opra img { flex: 0 0 auto; opacity: .9; }

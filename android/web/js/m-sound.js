@@ -13,6 +13,21 @@
 import { MODES, VOICES, lavfi } from './sound-chain.js';
 import { player } from './m-player.js';
 import { sheet } from './m-ui.js';
+import { parse as opraParse, search as opraSearch, curve as opraCurve } from './modules/opra-db.js';   // v3.66.0
+
+// OPRA's database, read once (about 13 MB, fetched and kept by Java: LocalServer.opra)
+let opraDb = null, opraLoading = null;
+async function opra () {
+  if (opraDb) return opraDb;
+  if (!opraLoading) opraLoading = (async () => {
+    const r = await fetch('/net/opra/database_v1.jsonl');
+    if (!r.ok) throw new Error(r.status === 599 ? 'OPRA could not be reached' : 'OPRA answered ' + r.status);
+    opraDb = opraParse(await r.text());
+    return opraDb;
+  })().finally(() => { opraLoading = null; });
+  return opraLoading;
+}
+const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export const modeName = m => (MODES.find(x => x[0] === m) || MODES[0])[1];
 
@@ -26,7 +41,7 @@ export function soundNote () {
 /** mpv's audio filter for a video, from what is kept ('' for none). */
 export function videoAf () {
   const s = player.sound();
-  return lavfi({ mode: s.mode, voice: s.voice, night: s.night, key: s.key, voicefx: s.voicefx, headroom: s.headroom, crossfeed: s.crossfeed });   // v3.59.0: the key, the voice changer, headroom and crossfeed too
+  return lavfi({ mode: s.mode, voice: s.voice, night: s.night, key: s.key, voicefx: s.voicefx, headroom: s.headroom, crossfeed: s.crossfeed, hp: s.hp });   // v3.59.0: the key, the voice changer, headroom and crossfeed too (v3.66.0: and headphone correction)
 }
 
 const chips = (key, list, cur) => `<div class="eq-presets snd-chips" role="group">${list.map(([k, l]) => `<button type="button" class="chip${k === cur ? ' on' : ''}" data-${key}="${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
@@ -53,6 +68,11 @@ export function soundSheet ({ film = false } = {}) {
     '<p class="snd-note">For headphones: the lows reach both ears, as from speakers.</p>' +
     (film ? '' : '<div class="snd-h">Pure</div>' + chips('pure', onOff, player.hifiGet().pure ? 'on' : 'off') +
     '<p class="snd-note">Songs go to Android at their own rate with nothing in the way: no equaliser, effects or visualiser.</p>') +
+    // v3.66.0: headphone correction, as on the desktop: a curve from OPRA for each way out
+    '<div class="snd-h">Headphone correction</div><div class="hp-cur" data-hp-cur></div>' +
+    '<input type="search" class="hp-q" data-hp-q placeholder="Your headphones, by name" aria-label="Your headphones, by name" autocomplete="off">' +
+    '<div class="hp-list" data-hp-list></div>' +
+    '<p class="snd-note hp-opra"><img src="vendor/opra/opra-logo.png" alt="OPRA" width="64"> EQ curves from OPRA, an open database of headphone EQ, CC BY-SA 4.0: github.com/opra-project/OPRA. Kept for the way out it is chosen on.</p>' +
     `<p class="snd-note snd-path" data-path>${player.signal()}</p>`;
   // every chip from what is kept, after each tap
   const mark = () => {
@@ -76,5 +96,35 @@ export function soundSheet ({ film = false } = {}) {
     mark();
     setTimeout(() => { const p = body.querySelector('[data-path]'); if (p) p.textContent = player.signal(); }, 300);
   });
+  // headphone correction: what is on now, a search, the headphones found, then a curve (v3.66.0)
+  const hpCur = body.querySelector('[data-hp-cur]'), q = body.querySelector('[data-hp-q]'), list = body.querySelector('[data-hp-list]');
+  const showCur = () => {
+    const hp = player.hpNow(), where = player.outName() || 'The phone';
+    hpCur.innerHTML = hp ? `<div class="hp-by">${esc(where)}: ${esc(hp.name)}, EQ by ${esc(hp.author)}${hp.details ? ' · ' + esc(hp.details) : ''}</div><button type="button" class="chip" data-hp-off>Off</button>`
+      : `<p class="snd-note">None for ${esc(where.toLowerCase())}. Look for your headphones by name.</p>`;
+  };
+  showCur();
+  let t = 0;
+  q.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const text = q.value.trim();
+      if (text.length < 2) { list.innerHTML = ''; return; }
+      if (!opraDb) list.innerHTML = '<p class="snd-note">Looking… (the first time, OPRA\'s database, about 13 MB, is fetched and kept)</p>';
+      let found;
+      try { found = opraSearch(await opra(), text); } catch (e) { list.innerHTML = '<p class="snd-note">' + esc(String(e.message || e)) + '.</p>'; return; }
+      if (q.value.trim() !== text) return;
+      list.innerHTML = found.length ? found.map(p => `<div class="hp-item"><div class="hp-name">${esc(p.vendor + ' ' + p.name)}</div>${p.eqs.map(e => `<button type="button" class="chip hp-eq" data-hp-eq="${esc(e.id)}">EQ by ${esc(e.author)}${e.details ? ' · ' + esc(e.details) : ''}</button>`).join('')}</div>`).join('')
+        : '<p class="snd-note">No headphones by that name in OPRA.</p>';
+    }, 300);
+  });
+  body.addEventListener('click', e => {
+    const b = e.target.closest('[data-hp-eq],[data-hp-off]'); if (!b) return;
+    e.stopPropagation();
+    if (b.hasAttribute('data-hp-off')) player.setHp(null);
+    else { const c = opraDb && opraCurve(opraDb, b.dataset.hpEq); if (!c) return; player.setHp(c); list.innerHTML = ''; q.value = ''; }
+    showCur();
+    setTimeout(() => { const p = body.querySelector('[data-path]'); if (p) p.textContent = player.signal(); }, 300);
+  }, true);
   sheet({ title: 'Sound', sub: film ? 'For this video and the music.' : 'For the music and the videos.', body, wide: true });
 }

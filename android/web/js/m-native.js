@@ -152,7 +152,7 @@ export class NativeEngine {
     this._sendAf();
   }
   setGuard (on) { this._guard = !!on; this._sendAf(); }
-  setPure (on) { this.pure = !!on; this._sendAf(); }
+  setPure (on) { this.pure = !!on; this._sendAf(); call('musicDo', 'pure', this.pure ? 'yes' : 'no'); }   // v3.66.0: Java knows, for a USB DAC's bit-perfect mode
   /** mpv's filter for the sound as set: nothing at all with Pure. */
   _afNow () { return this.pure ? '' : lavfi({ ...this._sound, headroom: this._guard }); }
   _sendAf () {
@@ -192,6 +192,7 @@ export class NativeEngine {
       case 'order': this._emit('order', d); break;
       case 'error': this._emit('error', d); break;
       case 'closed': this._sig = ''; this._paused = true; this._emit('closed'); break;
+      case 'hires': this.hires = d.d || null; this._emit('hires', d.d); break;   // v3.66.0: how the song goes out (HiResOut.java)
     }
   }
 }

@@ -178,6 +178,7 @@ final class MpvPlayer implements Mpv.User, SurfaceHolder.Callback, AudioManager.
      */
     private void take() {
         int was = Mpv.take(Mpv.VIDEO, this);
+        HiResOut.setAo(HiResOut.AO_STANDARD);   // v3.66.0: a video through AudioTrack, as before, whatever the last song used
         if (was == Mpv.VIDEO) return;
         MPVLib.setPropertyString("vid", "auto");
         MPVLib.setPropertyString("aid", "auto");
