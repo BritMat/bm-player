@@ -46,6 +46,15 @@
  * and costs half). With opts.still (Lite), a scene is
  * a still picture: one frame is drawn, and it moves only when touched, for a
  * few seconds (wake).
+ *
+ * v3.65.0: balance for a weaker graphics card. A scene drawn in 3D whose
+ * frames keep coming late (the middle of 45 gaps over half as long again as
+ * the scene asks for) is drawn at a smaller size: its pixel ratio times 0.8,
+ * then 0.64, then 0.5, the picture stretched to fill. After 12 seconds on time
+ * it steps back up. A step is a new size for the scene, which on the shared
+ * context (gl-shared.js) builds nothing. Frames after a start, a new size or
+ * a rest are not counted, nor a window behind others. scale() says where it
+ * is, for the checks and Diagnostics.
  */
 import { frameGap } from '../power.js';
 import { perf } from '../perf.js';
@@ -70,6 +79,7 @@ export class SceneRunner {
     this.running = false; this.resting = false;
     this.w = 0; this.h = 0; this.dpr = 1;
     this._stats = { frames: 0, ms: 0, errors: 0 };
+    this._scale = 1; this._gaps = []; this._skip = 60; this._goodSince = 0;
     this._onResize = () => this.resize();
     try { window.addEventListener('resize', this._onResize); } catch (_) {}
     try { if (typeof ResizeObserver === 'function') { this._ro = new ResizeObserver(this._onResize); this._ro.observe(canvas); } } catch (_) { this._ro = null; }
@@ -78,6 +88,7 @@ export class SceneRunner {
   /** Puts a scene on the canvas, the one there stopped first, and starts it drawing. False if it would not start. */
   run (def, opts = {}) {
     this.stop();
+    this._scale = 1; this._gaps = []; this._skip = 60; this._goodSince = 0;
     if (!def || typeof def.start !== 'function') return false;
     this.def = def;
     this._stats = { frames: 0, ms: 0, errors: 0 };
@@ -118,6 +129,7 @@ export class SceneRunner {
     const { w, h, dpr } = this;
     this._size();
     const changed = w !== this.w || h !== this.h || dpr !== this.dpr;
+    if (changed) { this._gaps = []; this._skip = 60; }
     if (this.scene?.resize && changed) this._call('resize', this.w, this.h, this.dpr);
     // a still: drawn again at the new size, and once more when a scene has redrawn its layers
     if (changed && this.still && !this.running && !this.resting) { this._stillFrame(); clearTimeout(this._stillT); this._stillT = setTimeout(() => this._stillFrame(), 400); }
@@ -133,7 +145,7 @@ export class SceneRunner {
     this.resting = on;
     if (on) { this.running = false; this._caf(this._id); }
     if (this.scene?.rest) this._call('rest', on);
-    if (!on && this.scene) { this._last = 0; this._show(); }
+    if (!on && this.scene) { this._last = 0; this._gaps = []; this._skip = 30; this._show(); }
   }
 
   /** A pointer event from the page, in window coordinates: the scene gets it in its own. */
@@ -153,7 +165,34 @@ export class SceneRunner {
   /** Frames drawn since the scene started, and the milliseconds a frame took on average. */
   cost () {
     const s = this._stats;
-    return { frames: s.frames, msPerFrame: s.frames ? s.ms / s.frames : 0, errors: s.errors };
+    return { frames: s.frames, msPerFrame: s.frames ? s.ms / s.frames : 0, errors: s.errors, scale: this._scale };
+  }
+
+  /** The share of its pixel ratio a 3D scene is drawn at: 1, or less on a card that cannot keep up. */
+  scale () { return this._scale; }
+
+  // How late the frames come, and a step down or up when it is time (v3.65.0).
+  _govern (gap, want, now) {
+    if (this.still || !this.scene?.drawnIn3D) return;
+    if (this._skip > 0) { this._skip--; return; }
+    // a window behind others, or the battery saver, asks for fewer frames: those are not late
+    if (this._gap() > 20) { this._gaps = []; return; }
+    this._gaps.push(gap);
+    if (this._gaps.length < 45) return;
+    const mid = this._gaps.slice().sort((a, b) => a - b)[22];
+    this._gaps = [];
+    const STEPS = [1, 0.8, 0.64, 0.5], i = STEPS.indexOf(this._scale);
+    if (mid > want * 1.5 + 4 && i < STEPS.length - 1) { this._step(STEPS[i + 1]); this._goodSince = 0; return; }
+    if (mid < want * 1.15 + 2) { if (!this._goodSince) this._goodSince = now; else if (now - this._goodSince > 12000 && i > 0) { this._step(STEPS[i - 1]); this._goodSince = 0; } }
+    else this._goodSince = 0;
+  }
+
+  _step (k) {
+    this._scale = k;
+    const { w, h, dpr } = this;
+    this._size();
+    this._gaps = []; this._skip = 60;
+    if (this.scene?.resize && (w !== this.w || h !== this.h || dpr !== this.dpr)) this._call('resize', this.w, this.h, this.dpr);
   }
 
   /** The scene put away, and the canvas cleared. */
@@ -174,7 +213,7 @@ export class SceneRunner {
   _size () {
     const r = this.canvas.getBoundingClientRect?.() || {};
     const max = this.def?.maxDpr ?? 2;
-    this.dpr = Math.max(0.5, Math.min(max, globalThis.devicePixelRatio || 1));
+    this.dpr = Math.max(0.5, Math.min(max, globalThis.devicePixelRatio || 1)) * (this._scale || 1);
     this.w = Math.max(1, Math.round(r.width || this.canvas.offsetWidth || 1));
     this.h = Math.max(1, Math.round(r.height || this.canvas.offsetHeight || 1));
     const cw = Math.round(this.w * this.dpr), ch = Math.round(this.h * this.dpr);
@@ -216,6 +255,7 @@ export class SceneRunner {
     const gap = Math.max(this._gap(), this.def?.fps ? 1000 / this.def.fps - 2 : 0);
     if (this._last && now - this._last < gap) return;
     const dt = this._last ? Math.min(0.05, (now - this._last) / 1000) : 1 / 60;
+    if (this._last) this._govern(now - this._last, Math.max(1000 / 60, gap + 2), now);
     this._last = now;
     this._draw(now, dt);
   }

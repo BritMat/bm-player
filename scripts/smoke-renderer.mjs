@@ -3510,6 +3510,32 @@ async function main() {
     r.destroy();
   });
 
+  // v3.65.0: balance for a weaker graphics card. A 3D scene whose frames keep coming late is drawn
+  // at 0.8 of its pixel ratio, then lower, and steps back up after 12 s on time. A hand-drawn scene,
+  // and frames asked to be few (the battery saver), are left alone.
+  await step('the scene runner draws a 3D scene smaller when its frames keep coming late, and larger again', async () => {
+    const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
+    let clock = 0, gap = 12; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => gap };
+    const cv = window.document.createElement('canvas'); cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 250 });
+    const sizes = [];
+    const scene = (in3D) => ({ id: 'g', name: 'g', fps: 40, maxDpr: 2, start (host) { sizes.push(host.dpr); return { drawnIn3D: in3D, frame () {}, resize: (w, h, d) => sizes.push(d) }; } });
+    const turn = (ms, n) => { for (let i = 0; i < n; i++) { clock += ms; queue.splice(0).forEach(f => f()); } };
+    const r = new SceneRunner(cv, opts);
+    try {
+      r.run(scene(true));
+      turn(80, 60 + 46);   // 80 ms a frame where it asks for 25: late
+      if (r.scale() !== 0.8 || sizes.at(-1) !== sizes[0] * 0.8) throw new Error(`after late frames the scale is ${r.scale()}, sizes ${sizes}`);
+      turn(80, 60 + 46);
+      if (r.scale() !== 0.64) throw new Error('a second step down did not come: ' + r.scale());
+      turn(26, 60 + 45 * 12);   // on time, for over 12 s
+      if (!(r.scale() > 0.64)) throw new Error('on time it did not step back up: ' + r.scale());
+      r.run(scene(false)); turn(80, 200);
+      if (r.scale() !== 1) throw new Error('a hand-drawn scene was made smaller: ' + r.scale());
+      r.run(scene(true)); gap = 31; turn(80, 200);
+      if (r.scale() !== 1) throw new Error('with the battery saver asking for few frames it was made smaller: ' + r.scale());
+    } finally { r.destroy(); }
+  });
+
   await step('Aurora Lake (hand-drawn, without WebGL2) runs on the runner: its layers, a tap on the sky and the lake, colours and the beat', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const aurora = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/aurora.js')).href)).default;
