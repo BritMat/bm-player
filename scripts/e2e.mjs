@@ -1414,9 +1414,11 @@ if (PART === 'b') {
       await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden'), null, { timeout: 5000 });
       const pastTitle = await page.evaluate(() => document.getElementById('tv-pop-title').textContent);
       await page.click('#tv-pop-play');
-      await page.waitForTimeout(500);
+      // the address goes nowhere (port 9), so on a quick machine the open fails at once and the title is put back:
+      // read it as soon as it is there (v3.66.0, seen on GitHub's runner)
+      let forced = null;
+      for (let k = 0; k < 40 && forced !== 'Two: ' + pastTitle; k++) { forced = await mpvProp('force-media-title'); if (forced !== 'Two: ' + pastTitle) await page.waitForTimeout(50); }
       const cu = await page.evaluate(() => bmApp._lastOpened);
-      const forced = await mpvProp('force-media-title');
       if (!/^http:\/\/127\.0\.0\.1:9\/two\.m3u8\?utc=\d+&lutc=\d+$/.test(cu || '') || forced !== 'Two: ' + pastTitle) throw new Error(`catch-up: opened ${cu}, titled "${forced}" for "${pastTitle}"`);
       if (await page.evaluate(() => bmApp.tvModule.isLive)) throw new Error('a past programme was taken for a live channel (it would be tried again when it ends)');
       await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(600);
