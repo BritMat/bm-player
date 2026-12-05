@@ -33,7 +33,16 @@
  * picture is there.
  * ready() says when it is. An engine that throws while drawing (a program
  * that would not build) is put away and the hand-drawn scene takes over.
+ *
+ * v3.65.0: the engines draw on the one canvas the Home scenes share
+ * (gl-shared.js), whose context keeps the programs they built. A new size
+ * makes the engine again there, which is only new textures now, not a new
+ * context and every program built again (that held the whole window still
+ * for seconds on maximise and restore on the laptop). The last picture stays,
+ * stretched, until the new one is ready, and the new one comes in over it.
  */
+import { sharedCanvas, scope, inScope, free } from './gl-shared.js';
+
 export function glScene (hand, makeEngine, cfg) {
   return {
     id: hand.id, name: hand.name, maxDpr: cfg.maxDpr || 1.25, fps: cfg.fps || 40,
@@ -45,16 +54,22 @@ export function glScene (hand, makeEngine, cfg) {
       const fits = (k, v) => !cfg.choices?.[k] || cfg.choices[k].includes(v);
       for (const [k, v] of Object.entries(cfg.keys)) o[k] = host.opts && k in host.opts && fits(k, host.opts[k]) ? host.opts[k] : v;
       let w = host.w, h = host.h, rdpr = host.dpr, dpr = host.dpr * (low ? 0.7 : 1);
-      let gl = null, eng = null, inner = null, level = 0, resizeT = 0, shown = 0, cleared = true, now = 0, pictured = false;
+      let gl = null, eng = null, inner = null, level = 0, resizeT = 0, shown = 0, cleared = true, now = 0, pictured = false, sc = null, hold = null;
+      const putAway = () => { if (!eng) return; try { inScope(sc, () => eng.stop()); } catch (_) {} free(sc); eng = null; };
       const build = (first) => {
-        try { eng?.stop(); } catch (_) {}
-        eng = null;
-        gl = doc.createElement('canvas');
+        putAway();
+        gl = sharedCanvas() || doc.createElement('canvas');
+        sc = scope(); pictured = false;
         try {
-          eng = makeEngine(gl, { width: w, height: h, dpr, ...o, seed: cfg.seed || 3, speed: host.reduced ? 0.5 : 1, level: () => level, bandsPerStep: 2 });
+          eng = inScope(sc, () => makeEngine(gl, { width: w, height: h, dpr, ...o, seed: cfg.seed || 3, speed: host.reduced ? 0.5 : 1, level: () => level, bandsPerStep: 2 }));
         } catch (e) { console.warn('[BM Player] the 3D ' + hand.name + ' could not start:', e); eng = null; }
         // no WebGL2 here: the hand-drawn scene, on the same canvas (later, at a new size, the plain picture)
-        if (!eng) { gl = null; if (first) inner = hand.start(host); }
+        if (!eng) { free(sc); gl = null; if (first) inner = hand.start(host); }
+      };
+      // what is on the runner's canvas now, kept to stand in while the engine is made again
+      const keep = () => {
+        const c = host.canvas; if (!c.width || !c.height || cleared) return;
+        try { hold = hold || doc.createElement('canvas'); hold.width = c.width; hold.height = c.height; hold.getContext('2d').drawImage(c, 0, 0); shown = 0; } catch (_) { hold = null; }
       };
       const plain = () => {
         const c = host.canvas, g = host.ctx, p = cfg.plain;
@@ -75,28 +90,31 @@ export function glScene (hand, makeEngine, cfg) {
           const g = host.ctx, c = host.canvas;
           if (!eng) { plain(); return; }
           let ok = false;
-          try { ok = eng.render(t, dt); } catch (e) {
+          try { ok = inScope(sc, () => eng.render(t, dt)); } catch (e) {
             // it will not draw here after all: the hand-drawn scene, from now on
             console.warn('[BM Player] the 3D ' + hand.name + ' could not draw, so it is drawn by hand:', e);
-            try { eng.stop(); } catch (_) {}
-            eng = null; gl = null; me.drawnIn3D = false;
+            putAway();
+            gl = null; hold = null; me.drawnIn3D = false;
             inner = hand.start({ ...host, w, h, dpr: rdpr, opts: { ...host.opts, ...o } });
             inner.frame(dt, t);
             return;
           }
           g.setTransform(1, 0, 0, 1, 0, 0);
           // until a picture is ready the plain one stands in (the canvas is empty after a resize)
-          if (!ok) { if (cleared) { plain(); shown = 0; } if (still) host.later?.(60); return; }
+          // until a picture is ready the last one (or the plain one) stands in
+          const under = () => { if (hold) g.drawImage(hold, 0, 0, c.width, c.height); else plain(); };
+          if (!ok) { if (cleared || hold) { under(); shown = 0; } if (still) host.later?.(60); return; }
           cleared = false; pictured = true;
-          if (shown < 1) { shown = still ? 1 : Math.min(1, shown + dt / 1.2); plain(); g.globalAlpha = shown; }
+          if (shown < 1) { shown = still ? 1 : Math.min(1, shown + dt / (hold ? 0.6 : 1.2)); under(); g.globalAlpha = shown; }
           g.drawImage(gl, 0, 0, c.width, c.height);
           g.globalAlpha = 1;
+          if (shown >= 1) hold = null;
         },
         resize (nw, nh, nd) {
           if (inner) { inner.resize?.(nw, nh, nd); return; }
           if (nw === w && nh === h && nd * (low ? 0.7 : 1) === dpr) return;
-          w = nw; h = nh; rdpr = nd; dpr = nd * (low ? 0.7 : 1); cleared = true;
-          clearTimeout(resizeT); resizeT = setTimeout(() => build(false), 350);
+          w = nw; h = nh; rdpr = nd; dpr = nd * (low ? 0.7 : 1);
+          clearTimeout(resizeT); resizeT = setTimeout(() => { keep(); build(false); }, 350);
         },
         beat (l) { level = l; inner?.beat?.(l); },
         pointer (kind, x, y) { if (inner) inner.pointer?.(kind, x, y); else if (eng && cfg.pointer) cfg.pointer(eng, kind, x, y, now, w, h); },
@@ -106,7 +124,7 @@ export function glScene (hand, makeEngine, cfg) {
           o[key] = value;
           if (inner) inner.set?.(key, value); else eng?.set({ [key]: value });
         },
-        stop () { clearTimeout(resizeT); try { eng?.stop(); } catch (_) {} eng = null; if (gl) { gl.width = 0; gl.height = 0; } inner?.stop?.(); }
+        stop () { clearTimeout(resizeT); putAway(); hold = null; inner?.stop?.(); }
       };
       return me;
     }

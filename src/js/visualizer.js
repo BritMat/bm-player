@@ -241,9 +241,10 @@ export class Visualizer {
       try { this._neonR.destroy(); } catch (_) {}
       this._neonCanvas?.remove(); this._neonCanvas = null; this._neonR = null;
     }
-    if (this._3d && !(shown && STYLE_3D[this.mode])) {
-      try { this._3d.destroy(); } catch (_) {}
-      this._3dCanvas?.remove(); this._3dCanvas = null; this._3d = null;
+    // v3.65.0: the 3D styles keep their context and programs, at one pixel. Made again after each rest,
+    // their programs were built again, and on Windows that held the window still for a moment.
+    if (this._3d && this._3dCanvas && !(shown && STYLE_3D[this.mode])) {
+      const c3 = this._3dCanvas; c3.style.display = 'none'; c3.width = 1; c3.height = 1;
     }
     if (!shown && this.canvas && this.canvas.width > 1) {
       this.canvas.width = 1; this.canvas.height = 1;          // a 2D canvas is memory too: 6 MB at 1600x977

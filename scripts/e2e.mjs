@@ -2053,6 +2053,46 @@ if (PART === 'c') {
     console.log(`      (one at a time: Aurora Lake drew ${back.frames} frames, none away from Home)`);
   });
 
+  // v3.65.0: after 3.64.0 the window stood still for seconds on a change of Home scene and on maximise
+  // and restore: each 3D scene made a context of its own and built its programs again, each change and
+  // each new size. Now they share one context and keep what they built. Frame times here are the
+  // processor's (no graphics card), so this counts instead: one context, every scene drawn in 3D, and
+  // nothing built for a scene shown again or drawn at a new size.
+  await step('the 3D Home scenes share one context: a scene shown again, or at a new size, builds nothing', async () => {
+    await page.evaluate(() => window.bmApp.switchDest?.('video'));
+    const r = await page.evaluate(async () => {
+      const ready = async () => {
+        const t0 = performance.now();
+        while (!window.__bmScene?.scene?.ready?.() && performance.now() - t0 < 30000) await new Promise(z => setTimeout(z, 100));
+        return { ok: !!window.__bmScene?.scene?.ready?.(), in3d: !!window.__bmScene?.scene?.drawnIn3D, ms: Math.round(performance.now() - t0) };
+      };
+      const ids = ['sky', 'aurora', 'koi', 'jellyfish'], first = {}, again = {}, sizes = {};
+      for (const id of ids) { await bmApp.setScene(id); first[id] = await ready(); }
+      const a = window.__bmSceneGL?.();
+      for (const id of ids) { await bmApp.setScene(id); again[id] = await ready(); }
+      const b = window.__bmSceneGL?.();
+      // a new size, for two of them: the canvas narrower, then as it was
+      const cv = document.getElementById('scene-canvas');
+      for (const id of ['sky', 'koi']) {
+        await bmApp.setScene(id); await ready();
+        cv.style.width = '70%'; await new Promise(z => setTimeout(z, 1000)); sizes[id] = await ready();
+        sizes[id].w = window.__bmScene.w;
+        cv.style.width = ''; await new Promise(z => setTimeout(z, 1000)); await ready();
+      }
+      const c = window.__bmSceneGL?.();
+      await bmApp.setScene('theme');
+      return { first, again, sizes, a, b, c };
+    });
+    const bad = [...Object.entries(r.first), ...Object.entries(r.again).map(([k, v]) => [k + ' again', v]), ...Object.entries(r.sizes).map(([k, v]) => [k + ' at a new size', v])].filter(([, v]) => !v.ok || !v.in3d);
+    if (!r.a) throw new Error('window.__bmSceneGL is missing');
+    if (bad.length) throw new Error('not drawn in 3D, or no picture in 30 s: ' + JSON.stringify(bad));
+    if (r.c.contexts !== 1) throw new Error(`the scenes made ${r.c.contexts} contexts, where they share one`);
+    if (r.b.built !== r.a.built) throw new Error(`shown again, the scenes built ${r.b.built - r.a.built} programs (${r.a.built} the first time)`);
+    if (r.c.built !== r.a.built) throw new Error(`at a new size, the scenes built ${r.c.built - r.b.built} programs`);
+    if (r.a.built < 10) throw new Error(`only ${r.a.built} programs counted for four scenes`);
+    console.log(`      (one context, ${r.a.built} programs built once; pictures again after ${Object.values(r.again).map(v => v.ms).join(', ')} ms, at a new size ${Object.values(r.sizes).map(v => v.ms).join(', ')} ms)`);
+  });
+
   await step('the scene runner draws each theme background exactly as ThemeFX does', async () => {
     const r = await page.evaluate(async () => {
       const { SceneRunner } = await import('./js/scenes/runner.js');

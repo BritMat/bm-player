@@ -18,8 +18,16 @@
  * frame costs only the clouds. A new size is drawn again after the window
  * has stopped changing, with the last picture shown stretched meanwhile.
  * Without WebGL2 a plain sky in the same colours is drawn instead.
+ *
+ * v3.65.0: the sky is drawn on the canvas the Home scenes share
+ * (gl-shared.js), and made again there for a new size or song, with its
+ * programs as they were built, so nothing waits on the compiler. A new look
+ * is a new look on the same sky, unless it needs the clock's words or the
+ * song's range. Through a change the last picture stays, stretched, and the
+ * new one comes in over it.
  */
 import { makeSky } from './sky-gl.js';
+import { sharedCanvas, scope, inScope, free } from './gl-shared.js';
 import { shapeOf } from '../modules/song-shape.js';
 
 export const LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print'], ['range', 'The song\'s range']];
@@ -40,17 +48,25 @@ export default {
     const o = { look: host.opts.look || 'photo', sky: host.opts.sky || 'auto', accent: host.opts.accent || '#e8907a', clock: host.opts.clock || null };
     const low = host.tier === 'low', still = !!host.opts.still;   // Lite: one still picture, drawn whole in its first frame
     let w = host.w, h = host.h, dpr = host.dpr * (low ? 0.75 : 1);
-    let gl = document.createElement('canvas'), eng = null, failed = false;
+    let gl = null, eng = null, failed = false, sc = null, hold = null, made = { range: false, text: false }, pictured = false;
     let level = 0, swell = 0.5, phase = '', shown = 0, cleared = true, resizeT = 0, lastPhaseCheck = -1;
     const now = () => o.sky === 'auto' ? skyAt() : o.sky;
     const font = "200 330px 'Spectral', Georgia, serif";
     // The Song's Range: the song now playing in the engine, and what is known of its shape
     let song = null, songPath = null, songParts = 0, songAt = 0, lastLook = -1;
     const engine = () => { const m = window.bmMusic; return m?.engineOwns?.() && m.currentPath && m.engine?.duration > 8 ? m.engine : null; };
+    const wantsText = () => o.look === 'planes' && !!o.clock;
+    // what is on the runner's canvas now, kept to stand in while the next picture is made
+    const keep = () => {
+      const c = host.canvas; if (!c.width || !c.height || cleared) return;
+      try { hold = hold || document.createElement('canvas'); hold.width = c.width; hold.height = c.height; hold.getContext('2d').drawImage(c, 0, 0); shown = 0; } catch (_) { hold = null; }
+    };
+    const putAway = () => { if (!eng) return; try { inScope(sc, () => eng.stop()); } catch (_) {} free(sc); eng = null; };
     const build = () => {
-      eng?.stop(); eng = null;
+      putAway();
       if (failed) return;
-      gl = document.createElement('canvas');
+      gl = sharedCanvas() || document.createElement('canvas');
+      sc = scope();
       phase = now();
       song = null;
       if (o.look === 'range') {
@@ -58,12 +74,14 @@ export default {
         songPath = e ? window.bmMusic.currentPath : null; songParts = sh ? sh.parts : 0;
         song = { env: sh ? sh.at : () => 0.05, progress: () => { const x = engine(); return x ? x.currentTime / x.duration : 0; } };
       }
+      made = { range: o.look === 'range', text: wantsText() };
+      pictured = false;
       try {
-        eng = makeSky(gl, { width: w, height: h, dpr, mode: o.look === 'range' ? 'photo' : o.look, phase, accent: o.accent, seed: 7, peakX: 0.68, song: song && songPath ? song : null,
-          speed: host.reduced ? 0.5 : 1, breathe: () => swell, bandsPerStep: still ? 10 : 2,
-          text: o.look === 'planes' && o.clock ? { get: o.clock, font, y: h * 0.56 } : null });
+        eng = inScope(sc, () => makeSky(gl, { width: w, height: h, dpr, mode: o.look === 'range' ? 'photo' : o.look, phase, accent: o.accent, seed: 7, peakX: 0.68, song: song && songPath ? song : null,
+          speed: host.reduced ? 0.5 : 1, breathe: () => swell, bandsPerStep: 2,   // a still too, drawn again until it is there (v3.65.0)
+          text: wantsText() ? { get: o.clock, font, y: h * 0.56 } : null }));
       } catch (e) { console.warn('[BM Player] the 3D sky could not start:', e); eng = null; }
-      if (!eng) failed = true;
+      if (!eng) { free(sc); failed = true; }
     };
     const plain = () => {
       const c = host.canvas, g = host.ctx, p = PLAIN[phase || now()] || PLAIN.dawn;
@@ -72,8 +90,13 @@ export default {
       gr.addColorStop(0, p[0]); gr.addColorStop(0.55, p[1]); gr.addColorStop(1, p[2]);
       g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
     };
+    // under the new picture: the last one if there is one, else the plain sky
+    const under = () => { if (hold) { const c = host.canvas; host.ctx.drawImage(hold, 0, 0, c.width, c.height); } else plain(); };
     build();
     return {
+      /** For the checks (v3.65.0): drawn on the graphics card, and its picture there. */
+      get drawnIn3D () { return !failed; },
+      ready: () => pictured && !!eng,
       frame (dt, t) {
         // the time of day is looked at once a minute
         if (o.sky === 'auto' && Math.floor(t / 60) !== lastPhaseCheck) { lastPhaseCheck = Math.floor(t / 60); if (now() !== phase && eng) { phase = now(); eng.set({ phase }); } }
@@ -82,23 +105,28 @@ export default {
         if (o.look === 'range' && Math.floor(t) !== lastLook) {
           lastLook = Math.floor(t);
           const e = engine(), p = e ? window.bmMusic.currentPath : null, sh = p ? shapeOf(p) : null;
-          if (p !== songPath || (sh && sh.parts - songParts >= 6 && t - songAt > 15)) { songAt = t; build(); }
+          if (p !== songPath || (sh && sh.parts - songParts >= 6 && t - songAt > 15)) { songAt = t; keep(); build(); }
         }
         const g = host.ctx, c = host.canvas;
         if (!eng) { plain(); return; }
-        const ok = eng.render(t, dt);
+        let ok = false;
+        try { ok = inScope(sc, () => eng.render(t, dt)); } catch (e) {
+          // a program that would not build here: the plain sky from now on
+          console.warn('[BM Player] the 3D sky could not draw:', e); putAway(); failed = true; plain(); return;
+        }
         g.setTransform(1, 0, 0, 1, 0, 0);
-        // until a picture is ready the plain sky stands in (the canvas is empty after a resize)
-        if (!ok) { if (cleared) { plain(); shown = 0; } return; }
-        cleared = false;
-        // a new picture comes in over a second, over the plain sky
-        if (shown < 1) { shown = Math.min(1, shown + dt / 1.2); plain(); g.globalAlpha = shown; }
+        // until a picture is ready the last one (or the plain sky) stands in
+        if (!ok) { if (cleared || hold) { under(); shown = 0; } if (still) host.later?.(60); return; }   // a still (Lite) is drawn again until it is there
+        cleared = false; pictured = true;
+        // a new picture comes in over a second, over the last one
+        if (shown < 1) { shown = Math.min(1, shown + dt / (hold ? 0.6 : 1.2)); under(); g.globalAlpha = shown; }
         g.drawImage(gl, 0, 0, c.width, c.height);
         g.globalAlpha = 1;
+        if (shown >= 1) hold = null;
       },
       resize (nw, nh, nd) {
-        w = nw; h = nh; dpr = nd * (low ? 0.75 : 1); cleared = true;
-        clearTimeout(resizeT); resizeT = setTimeout(build, 350);
+        w = nw; h = nh; dpr = nd * (low ? 0.75 : 1);
+        clearTimeout(resizeT); resizeT = setTimeout(() => { keep(); build(); }, 350);
       },
       beat (l) { level = l; },
       pointer (kind, x) {
@@ -107,11 +135,17 @@ export default {
         const e = engine(); if (e && w > 0) e.seek(Math.max(0, Math.min(1, x / w)) * e.duration);
       },
       set (key, value) {
-        if (key === 'look' || key === 'clock') { o[key] = value; songPath = null; build(); }
+        if (key === 'look' || key === 'clock') {
+          if (o[key] === value) return;
+          o[key] = value;
+          // a new look is the same sky drawn another way, unless the range or the clock's words come or go
+          if (eng && made.range === (o.look === 'range') && made.text === wantsText()) { eng.set({ mode: o.look === 'range' ? 'photo' : o.look }); return; }
+          songPath = null; keep(); build();
+        }
         else if (key === 'sky') { o.sky = value; if (eng) { phase = now(); eng.set({ phase }); } }
         else if (key === 'accent') { o.accent = value; eng?.set({ accent: value }); }
       },
-      stop () { clearTimeout(resizeT); eng?.stop(); eng = null; gl.width = 0; gl.height = 0; }
+      stop () { clearTimeout(resizeT); putAway(); hold = null; }
     };
   }
 };
