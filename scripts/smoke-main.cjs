@@ -1464,6 +1464,35 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     if (got.asset !== null || got.rel.tag_name !== 'v2.0.0') throw new Error('none found: the latest is said');
   });
 
+  /* ── 7e. hi-res (v3.66.0): mpv's answers kept from ao only, the SoX probe, OPRA read the same on the phone ── */
+  await step('hi-res: only mpv\'s audio output lines are kept for the signal path, the SoX probe answers, and the phone reads OPRA as the desktop does', async () => {
+    const M = require(path.join(ROOT, 'main/mpv.js'));
+    M._test.aoLogPush({ prefix: 'cplayer', level: 'v', text: 'Starting playback...' });
+    M._test.aoLogPush({ prefix: 'ao/wasapi', level: 'v', text: 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ok\n' });
+    const lines = await call('mpv:aoLog');
+    if (!Array.isArray(lines) || lines.some(l => !/^ao/.test(l.prefix)) || !lines.some(l => /Trying stereo s16/.test(l.text) && !/\n$/.test(l.text))) throw new Error('kept: ' + JSON.stringify(lines));
+    for (let i = 0; i < 100; i++) M._test.aoLogPush({ prefix: 'ao', level: 'v', text: 'line ' + i });
+    if ((await call('mpv:aoLog')).length !== 80) throw new Error('more than the last 80 kept');
+    const w = M._test.tinyWav(44100, 0.1);
+    if (w.length !== 44 + 8820 || w.toString('ascii', 0, 4) !== 'RIFF' || w.readUInt32LE(24) !== 44100) throw new Error('the probe\'s file');
+    const caps = await call('mpv:caps');
+    if (!caps || typeof caps.soxr !== 'boolean') throw new Error('caps: ' + JSON.stringify(caps));
+    if (caps.exe && !fs.existsSync(path.join(TMP, 'userData', 'mpv-caps.json'))) throw new Error('the answer was not kept for the next start');
+    // OPRA: main/opra.js and the phone's modules/opra-db.js on the same lines
+    const desk = require(path.join(ROOT, 'main/opra.js'));
+    const phone = await import(require('url').pathToFileURL(path.join(ROOT, 'src/js/modules/opra-db.js')).href);
+    const text = [
+      { type: 'vendor', id: 'v', data: { name: 'Beyerdynamic' } },
+      { type: 'product', id: 'p1', data: { name: 'DT 770 PRO 80 Ω', vendor_id: 'v' } },
+      { type: 'product', id: 'p2', data: { name: 'DT 990', vendor_id: 'v' } },
+      { type: 'eq', id: 'e1', data: { type: 'parametric_eq', product_id: 'p1', author: 'AutoEQ', parameters: { gain_db: -5, bands: [{ type: 'high_shelf', frequency: 10000, gain_db: -3, q: 0.7 }, { type: 'peak_dip', frequency: 6000, gain_db: -4, q: 3 }] } } },
+      { type: 'eq', id: 'e2', data: { type: 'parametric_eq', product_id: 'p2', author: 'x', parameters: { bands: [] } } },
+    ].map(x => JSON.stringify(x)).join('\n');
+    const a = desk.parse(text), b = phone.parse(text);
+    for (const q of ['dt', 'beyer 770', 'dt 990', 'nothing']) if (JSON.stringify(desk.search(a, q)) !== JSON.stringify(phone.search(b, q))) throw new Error('search "' + q + '" differs');
+    for (const id of ['e1', 'e2', 'none']) if (JSON.stringify(desk.curve(a, id)) !== JSON.stringify(phone.curve(b, id))) throw new Error('curve ' + id + ' differs');
+  });
+
   await step('every invoked preload channel has a handler', () => {
     const preload = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
     const invoked = [...preload.matchAll(/inv\(\s*'([^']+)'/g)].map(m => m[1]);

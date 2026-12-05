@@ -766,6 +766,84 @@ async function main() {
     if (LOOKS.map(x => x[0]).join() !== 'photo,print,planes,range' || SKIES[0][0] !== 'auto') throw new Error('looks or times changed');
   });
 
+  // v3.66.0: hi-res from end to end
+  await step('hi-res: a song in a few letters (FLAC 24/96, MP3 320k, DSD64), and what counts as hi-res', async () => {
+    const h = await load('src/js/modules/hires.js');
+    const cases = [
+      [{ codec: 'FLAC', bits: 24, sampleRate: 96000, lossless: true }, 'a.flac', 'FLAC 24/96', true],
+      [{ codec: 'FLAC', bits: 16, sampleRate: 44100, lossless: true }, 'a.flac', 'FLAC 16/44.1', false],
+      [{ codec: 'MPEG 1 Layer 3', bitrate: 320, sampleRate: 44100, lossless: false }, 'a.mp3', 'MP3 320k', false],
+      [{ codec: 'DSD', bits: 1, sampleRate: 5644800 }, 'a.dsf', 'DSD128', true],
+      [{ codec: 'ALAC', bits: 24, sampleRate: 48000, lossless: true }, 'a.m4a', 'ALAC 24/48', true],
+      [{ codec: 'PCM', bits: 16, sampleRate: 88200 }, 'a.aiff', 'AIFF 16/88.2', true],
+      [{ codec: 'Opus', sampleRate: 48000, bitrate: 160, lossless: false }, 'a.opus', 'Opus 160k', false],
+    ];
+    for (const [t, p, q, hi] of cases) {
+      if (h.qualityOf(t, p) !== q) throw new Error(p + ': ' + h.qualityOf(t, p) + ', not ' + q);
+      if (h.isHiRes(t, p) !== hi) throw new Error(q + ' hi-res should be ' + hi);
+    }
+    if (h.qualityOf(null, 'a.flac') !== '' || h.qualityOf({}, 'a.flac') !== '') throw new Error('a song not read says nothing');
+    if (!/DSD64 \(2\.8 MHz, 1-bit\), played as PCM/.test(h.qualityWords({ codec: 'DSD', bits: 1, sampleRate: 2822400 }, 'x.dff'))) throw new Error('DSD in words: ' + h.qualityWords({ codec: 'DSD', bits: 1, sampleRate: 2822400 }, 'x.dff'));
+    if (!h.NEVER_HIRES.has('mp3') || h.NEVER_HIRES.has('m4a') || h.NEVER_HIRES.has('flac')) throw new Error('the formats never hi-res');
+  });
+
+  await step('hi-fi: the formats mpv put to the device and its answers read from its log, the resampler and dither said to mpv', async () => {
+    const f = await load('src/js/modules/hifi.js');
+    const log = [
+      { prefix: 'ao/wasapi', text: 'requested format: 44100 Hz, stereo channels, s32' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/32 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo float (32/32 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ok' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/24 bits) @ 48000hz (exclusive) -> close' },
+      'Trying stereo s32 (32/32 bits) @ 44100hz (exclusive) -> unsupported',
+    ];
+    const t = f.triedFormats(log);
+    if (t.length !== 5) throw new Error('each format once: ' + JSON.stringify(t));
+    if (t.find(x => x.bits === 16).ok !== true || t.find(x => x.bits === 24 && x.rate === 44100).ok !== false || t.find(x => x.rate === 48000).ok !== true) throw new Error('the answers: ' + JSON.stringify(t));
+    const words = t.map(f.formatWords);
+    if (!words.includes('24-bit in a 32-bit frame at 44.1 kHz') || !words.includes('32-bit float at 44.1 kHz') || !words.includes('16-bit at 44.1 kHz')) throw new Error('in words: ' + words.join(' / '));
+    if (f.resamplerOpts({ soxr: true }) !== 'resampler=soxr,precision=28,cheby=1,dither_method=triangular_hp') throw new Error('SoX: ' + f.resamplerOpts({ soxr: true }));
+    if (f.resamplerOpts(null) !== f.SWR + ',dither_method=triangular_hp') throw new Error('no SoX: ' + f.resamplerOpts(null));
+    if (!/SoX/.test(f.resamplerName({ soxr: true })) || /SoX/.test(f.resamplerName({}))) throw new Error('the resampler named');
+  });
+
+  await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {
+    const L = await load('src/js/loudness.js');
+    const a = L.albumLoudness([{ lufs: -10, peak: 0.9, dur: 100 }, { lufs: -20, peak: 0.5, dur: 100 }]);
+    if (!a || a.lufs !== -12.6 || a.peak !== 0.9) throw new Error('two songs: ' + JSON.stringify(a));
+    const b = L.albumLoudness([{ lufs: -10, dur: 300 }, { lufs: -20, dur: 10 }]);
+    if (!(b.lufs > -10.5 && b.lufs < -10)) throw new Error('a long song weighs more: ' + JSON.stringify(b));
+    if (L.albumLoudness([{ lufs: -10, dur: 100 }, { lufs: NaN, dur: 100 }]) !== null || L.albumLoudness([{ lufs: -10, dur: 100 }]) !== null) throw new Error('a song not measured, or one song alone, gives no album');
+    let r = L.levelFor('album', {}, { lufs: -12, peak: 0.5 }, { lufs: -14, peak: 0.9 });
+    if (r.db !== -4 || r.from !== 'measured album') throw new Error('album mode with a measured album: ' + JSON.stringify(r));
+    r = L.levelFor('album', { rgAlbum: -6, rgAlbumPeak: 0.8 }, { lufs: -12 }, { lufs: -14 });
+    if (r.db !== -6 || r.from !== 'album tags') throw new Error('album tags first: ' + JSON.stringify(r));
+    r = L.levelFor('track', {}, { lufs: -12, peak: 0.5 }, { lufs: -14 });
+    if (r.db !== -6 || r.from !== 'measured') throw new Error('song mode keeps the song\'s own: ' + JSON.stringify(r));
+    // the leveller takes what was measured ahead, and an album from its peers
+    const lv = new L.Leveller(null, { tags: p => ({ a: { album: 'X' }, b: { album: 'X' } }[p] || null), peers: () => [{ path: 'a', dur: 100 }, { path: 'b', dur: 100 }] });
+    lv.addAhead({ a: { lufs: -10, peak: 0.9 }, b: { lufs: -20, peak: 0.5 }, c: { lufs: NaN } });
+    lv.mode = 'track'; if (lv.level('b').db !== 2 || lv.level('b').from !== 'measured') throw new Error('a song measured ahead: ' + JSON.stringify(lv.level('b')));
+    lv.mode = 'album'; if (lv.level('b').db !== -5.4 || lv.level('b').from !== 'measured album') throw new Error('its album: ' + JSON.stringify(lv.level('b')));
+    if (lv.ahead.c) throw new Error('a measurement that is not a number was kept');
+  });
+
+  await step('the phone\'s OPRA reader finds headphones and reads a curve as the desktop\'s does', async () => {
+    const o = await load('src/js/modules/opra-db.js');
+    const text = [
+      { type: 'vendor', id: 'sennheiser', data: { name: 'Sennheiser' } },
+      { type: 'product', id: 'hd600', data: { name: 'HD 600', vendor_id: 'sennheiser', type: 'headphones', subtype: 'over_the_ear' } },
+      { type: 'product', id: 'hd650', data: { name: 'HD 650', vendor_id: 'sennheiser' } },
+      { type: 'eq', id: 'hd600-x', data: { type: 'parametric_eq', product_id: 'hd600', author: 'oratory1990', details: 'Harman', parameters: { gain_db: -6.1, bands: [{ type: 'low_shelf', frequency: 105, gain_db: 5.5, q: 0.71 }, { type: 'peak_dip', frequency: 2500, gain_db: -2, q: 1.2 }, { type: 'band_pass', frequency: 300, gain_db: 1 }] } } },
+    ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n';
+    const db = o.parse(text), found = o.search(db, 'senn 600');
+    if (found.length !== 1 || found[0].vendor !== 'Sennheiser' || found[0].eqs[0].author !== 'oratory1990') throw new Error('search: ' + JSON.stringify(found));
+    if (o.search(db, 'hd 650').length !== 0) throw new Error('headphones with no curve are not offered');
+    const c = o.curve(db, 'hd600-x');
+    if (c.name !== 'Sennheiser HD 600' || c.gain !== -6.1 || c.bands.length !== 2 || c.bands[0][0] !== 'lowshelf' || c.skipped !== 1) throw new Error('the curve: ' + JSON.stringify(c));
+  });
+
   const bad = results.filter(r => !r).length;
   console.log(`\n${results.length - bad}/${results.length} checks passed.\n`);
   process.exit(bad ? 1 : 0);

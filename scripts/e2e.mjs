@@ -2793,6 +2793,131 @@ if (PART === 'd') {
     console.log(`      (${path.File}; out ${path.Out}; bit-perfect: ${path['Bit-perfect']})`);
   });
 
+  // v3.66.0, hi-res from end to end, with the real mpv: the device's own
+  // volume or the app's for a bit-perfect song, Hi-res with effects, the
+  // format of each song in the list and the Hi-res list, DSD, and the
+  // library's loudness measured ahead.
+  await step('bit-perfect songs: the slider moves the device\'s own volume where it has one, or the app\'s, said once', async () => {
+    const r = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      window.__osd.length = 0;
+      bmApp.hifi.setPure(true); bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && !!(await get('audio-params')));
+      await new Promise(z => setTimeout(z, 4500));   // the device volume is looked for for up to 3.6 s
+      const aoVol = bmMusic._aoVolOk;
+      bmApp.setVolume(55); await new Promise(z => setTimeout(z, 400));
+      const out = { aoVol, vol: await get('volume'), ao: await get('ao-volume'), osd: window.__osd.slice(), path: await bmApp.hifi.signal() };
+      bmApp.hifi.setPure(false); await wait(async () => bmMusic.engineOwns()); bmApp.stop(); bmMusic.engine.stop();
+      out.after = await get('volume');
+      return out;
+    }, GOOD[1]);
+    const path = Object.fromEntries(r.path);
+    if (r.aoVol) { if (r.vol !== 100 || Math.round(r.ao) !== 55) throw new Error('the device\'s volume: ' + JSON.stringify(r)); }
+    else {
+      if (r.vol !== 55 || !r.osd.some(m => /no volume of its own/.test(m))) throw new Error('a device with no volume of its own: ' + JSON.stringify(r));
+      if (!/volume is not 100%/.test(path['Bit-perfect'] || '')) throw new Error('the signal path did not say why: ' + path['Bit-perfect']);
+    }
+    console.log(`      (${r.aoVol ? 'the device\'s own volume moved' : 'this device (mpv\'s null output) has no volume of its own: the app\'s, and said'})`);
+  });
+
+  await step('Hi-res with effects: a bit-perfect song keeps the equaliser, with the device to itself and the volume as set', async () => {
+    const r = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const eq = bmApp.eqValues.slice(); bmApp.eqValues = eq.map((_, i) => i === 7 ? 6 : 0); bmApp._applyEQ();
+      const sl = document.getElementById('volume-slider'); if (sl) sl.value = 80; bmApp.setVolume(80);
+      bmApp.hifi.setPure(true); bmApp.hifi.setPureFx(true); bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && !!(await get('audio-params')));
+      await new Promise(z => setTimeout(z, 900));
+      const af = await get('af');
+      const out = { owns: bmMusic.engineOwns(), excl: await get('audio-exclusive'), af: JSON.stringify(af), vol: await get('volume'), fxOn: bmMusic._pureFxOn, path: await bmApp.hifi.signal() };
+      bmApp.hifi.setPureFx(false); await new Promise(z => setTimeout(z, 600));
+      out.bare = { af: await get('af'), vol: await get('volume') };
+      bmApp.hifi.setPure(false); await wait(async () => bmMusic.engineOwns());
+      bmApp.eqValues = eq; bmApp._applyEQ(); bmApp.stop(); bmMusic.engine.stop();
+      return out;
+    }, GOOD[2]);
+    if (r.owns || r.excl !== true || !r.fxOn || !/equalizer/.test(r.af) || r.vol !== 80) throw new Error('with effects: ' + JSON.stringify(r).slice(0, 300));
+    const bareAf = Array.isArray(r.bare.af) ? r.bare.af.length : !!r.bare.af;
+    if (bareAf || r.bare.vol !== 100) throw new Error('back to bare bit-perfect: ' + JSON.stringify(r.bare));
+    if (!/filters are on/.test(Object.fromEntries(r.path)['Bit-perfect'] || '')) throw new Error('the signal path: ' + JSON.stringify(r.path));
+  });
+
+  const HR = path.join(FIX, 'Hi-res');
+  fs.mkdirSync(HR);
+  const pcmWav = (file, rate, bits, secs, hz, amp) => {
+    const n = Math.round(rate * secs), w = bits / 8, raw = Buffer.alloc(n * 2 * w), full = 2 ** (bits - 1) - 1;
+    for (let i = 0; i < n; i++) { const v = Math.round(amp * full * Math.sin(2 * Math.PI * hz * i / rate)); raw.writeIntLE(v, i * 2 * w, w); raw.writeIntLE(v, (i * 2 + 1) * w, w); }
+    const h = Buffer.alloc(44);
+    h.write('RIFF', 0); h.writeUInt32LE(36 + raw.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22);
+    h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2 * w, 28); h.writeUInt16LE(2 * w, 32); h.writeUInt16LE(bits, 34); h.write('data', 36); h.writeUInt32LE(raw.length, 40);
+    fs.writeFileSync(file, Buffer.concat([h, raw]));
+  };
+  const dsf = (file, secs) => {
+    const fs2 = 2822400, n = Math.round(fs2 * secs), blk = 4096, nb = Math.ceil(Math.ceil(n / 8) / blk);
+    const L = Buffer.alloc(nb * blk); let i1 = 0, i2 = 0, y = 0;
+    for (let k = 0; k < n; k++) { const x = 0.3 * Math.sin(2 * Math.PI * 440 * k / fs2); i1 += x - y; i2 += i1 - y; const bit = i2 >= 0; y = bit ? 1 : -1; if (bit) L[k >> 3] |= 1 << (k & 7); }
+    const data = Buffer.alloc(nb * blk * 2);
+    for (let b = 0; b < nb; b++) { L.copy(data, b * 2 * blk, b * blk, (b + 1) * blk); L.copy(data, (b * 2 + 1) * blk, b * blk, (b + 1) * blk); }
+    const fmt = Buffer.alloc(52); fmt.write('fmt ', 0); fmt.writeBigUInt64LE(52n, 4); fmt.writeUInt32LE(1, 12); fmt.writeUInt32LE(0, 16); fmt.writeUInt32LE(2, 20); fmt.writeUInt32LE(2, 24); fmt.writeUInt32LE(fs2, 28); fmt.writeUInt32LE(1, 32); fmt.writeBigUInt64LE(BigInt(n), 36); fmt.writeUInt32LE(blk, 44);
+    const dat = Buffer.alloc(12); dat.write('data', 0); dat.writeBigUInt64LE(BigInt(12 + data.length), 4);
+    const head = Buffer.alloc(28); head.write('DSD ', 0); head.writeBigUInt64LE(28n, 4); head.writeBigUInt64LE(BigInt(28 + 52 + 12 + data.length), 12);
+    fs.writeFileSync(file, Buffer.concat([head, fmt, dat, data]));
+  };
+  const HI = path.join(HR, 'studio master 24 96.wav'), CD = path.join(HR, 'cd quality.wav'), DSD = path.join(HR, 'one bit.dsf');
+  pcmWav(HI, 96000, 24, 4, 523, 0.25); pcmWav(CD, 44100, 16, 4, 659, 0.25); dsf(DSD, 3);
+
+  await step('hi-res in the library: each song\'s format after the artist, hi-res picked out, the Hi-res list, and a DSD song', async () => {
+    const r = await page.evaluate(async d => {
+      bmApp.switchDest('music'); await bmMusic._load(d);
+      for (let i = 0; i < 40 && Object.keys(bmMusic.tags).filter(p => p.startsWith(d)).length < 3; i++) await new Promise(z => setTimeout(z, 200));
+      await new Promise(z => setTimeout(z, 300));
+      const rows = [...document.querySelectorAll('#music-tracks .track-row')].map(r => ({ path: r.dataset.path, q: r.querySelector('.tr-q')?.textContent || '', hi: !!r.querySelector('.tr-q.hires') }));
+      if (!bmMusic.folders.includes(d)) { bmMusic.folders.push(d); }
+      await bmMusic._loadSmart('hires');
+      for (let i = 0; i < 40 && bmMusic.tracks.length < 2; i++) await new Promise(z => setTimeout(z, 200));
+      const list = bmMusic.tracks.map(t => t.path);
+      return { rows, list };
+    }, HR);
+    const row = f => r.rows.find(x => x.path === f) || {};
+    if (row(HI).q !== 'WAV 24/96' || !row(HI).hi) throw new Error('the 24/96 song: ' + JSON.stringify(row(HI)));
+    if (row(CD).q !== 'WAV 16/44.1' || row(CD).hi) throw new Error('the CD song: ' + JSON.stringify(row(CD)));
+    if (row(DSD).q !== 'DSD64' || !row(DSD).hi) throw new Error('the DSD song: ' + JSON.stringify(row(DSD)));
+    if (!r.list.includes(HI) || !r.list.includes(DSD) || r.list.includes(CD)) throw new Error('the Hi-res list: ' + r.list.map(base).join(', '));
+    const p = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && (await get('time-pos')) > 0.3);
+      const out = { owns: bmMusic.engineOwns(), t: await get('time-pos'), path: await bmApp.hifi.signal(), np: document.getElementById('np-quality')?.textContent || '' };
+      bmApp.stop(); bmMusic.engine.stop();
+      return out;
+    }, DSD);
+    const sp = Object.fromEntries(p.path);
+    if (p.owns || !(p.t > 0.3)) throw new Error('the DSD song did not play in mpv: ' + JSON.stringify({ owns: p.owns, t: p.t }));
+    if (!/^DSD64 \(2\.8 MHz, 1-bit\), turned into PCM at 352\.8 kHz/.test(sp.File || '') || !/DSD is turned into PCM/.test(sp['Bit-perfect'] || '')) throw new Error('the signal path for DSD: ' + JSON.stringify(p.path));
+    if (!/DSD64/.test(p.np)) throw new Error('Now Playing said: ' + p.np);
+    console.log(`      (${r.rows.map(x => x.q).join(', ')}; ${sp.File})`);
+  });
+
+  await step('loudness measured ahead: with levelling on, the songs of the folders are measured in the background and a song not yet played has its level', async () => {
+    const r = await page.evaluate(async ([hi, cd]) => {
+      window.bmApp.musicFlow.setLevel('track');
+      await bmMusic.scanLoudness();
+      for (let i = 0; i < 100 && !(bmMusic.level.ahead[hi] && bmMusic.level.ahead[cd]); i++) await new Promise(z => setTimeout(z, 200));
+      const out = { hi: bmMusic.level.ahead[hi], cd: bmMusic.level.ahead[cd], lv: bmMusic.level.level(cd), state: bmMusic._loudState, note: document.querySelector('[data-level-note]')?.textContent || '' };
+      window.bmApp.musicFlow.setLevel('off');
+      return out;
+    }, [HI, CD]);
+    await page.evaluate(async d => { await bmMusic._load(d); await new Promise(z => setTimeout(z, 800)); }, DIR);   // the strain folder again, for the steps after
+    if (!r.hi || !r.cd) throw new Error('not measured: ' + JSON.stringify(r));
+    // both tones are 0.25 of full scale, so about -12 LUFS, and levelled down to -18
+    if (!(Math.abs(r.cd.lufs + 12) < 1) || r.lv.from !== 'measured' || !(r.lv.db < -4)) throw new Error('the CD song: ' + JSON.stringify({ cd: r.cd, lv: r.lv }));
+    if (!(r.state && r.state.total > 0)) throw new Error('the page was not told how far it got: ' + JSON.stringify(r.state));
+    console.log(`      (${r.cd.lufs} and ${r.hi.lufs} LUFS; the CD song levelled ${r.lv.db} dB; ${r.state.done} of ${r.state.total})`);
+  });
+
   if (VID) {
     await step('a film with a hard name plays', async () => {
       await page.evaluate(v => bmApp.playMedia([v]), VID);

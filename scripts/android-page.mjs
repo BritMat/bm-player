@@ -488,6 +488,26 @@ try {
   await page.tap('#sheet .snd [data-pure="off"]');
   ok(await until(() => { const e = window.bmLyrics.music.engine; return !e.pure && !e.plain && !!e.ctx; }), 'Pure off: the engine again');
   ok(await ev(() => JSON.parse(localStorage.getItem('bm_m_hifi') || '{}').pure === false), 'Pure off is kept');
+  // v3.66.0: headphone correction on the phone, from OPRA (through Java), kept for the way out it was chosen on
+  ok(await ev(() => /None for/.test(document.querySelector('#sheet .snd [data-hp-cur]')?.textContent || '')), 'headphone correction: none to begin with');
+  await page.fill('#sheet .snd [data-hp-q]', 'sony xm4');
+  ok(await until(() => document.querySelectorAll('#sheet .snd [data-hp-eq]').length === 1, null, 8000), 'headphones found in OPRA by name, with their curve');
+  await page.tap('#sheet .snd [data-hp-eq]');
+  ok(await until(() => /WH-1000XM4, EQ by Test maker/.test(document.querySelector('#sheet .snd [data-hp-cur]')?.textContent || '')), 'the curve is on, with who made it');
+  ok(await until(() => (window.bmLyrics.music.engine.chain?.live || []).some(x => /hp|correction/.test(x))), `the music goes through it (${await ev(() => (window.bmLyrics.music.engine.chain?.live || []).join(','))})`);
+  ok(await ev(() => Object.values(JSON.parse(localStorage.getItem('bm_m_hp') || '{}')).some(c => c?.name === 'Sony WH-1000XM4')), 'kept for the way out');
+  await page.tap('#sheet .snd [data-hp-off]');
+  ok(await until(() => /None for/.test(document.querySelector('#sheet .snd [data-hp-cur]')?.textContent || '') && !(window.bmLyrics.music.engine.chain?.live || []).some(x => /hp|correction/.test(x))), 'and off again');
+  // v3.66.0: the signal path with mpv in Android, as Java says how a song goes out (HiResOut.java)
+  const sig = await ev(async () => {
+    const { player: pl } = await import(new URL('js/m-player.js', location.href).href), was = pl.engine;
+    const fake = { native: true, pure: true, _af: '', hires: { rate: 96000, bits: 24, hiRes: true, ao: 'aaudio', usb: 'the USB DAC "Test DAC" at 32-bit at 96 kHz, bit-perfect: nothing mixed in, and the DAC\'s own volume' } };
+    pl.engine = fake; const a = pl.signal();
+    fake.hires = { rate: 44100, bits: 16, hiRes: false, ao: 'audiotrack' }; const b = pl.signal();
+    pl.engine = was; return [a, b];
+  });
+  ok(/^A 24-bit song at 96 kHz\. mpv plays it in Android, with nothing in the way, sent on by AAudio at its own rate in 32-bit\. Then the USB DAC "Test DAC" at 32-bit at 96 kHz, bit-perfect/.test(sig[0]) && !/Not bit-perfect/.test(sig[0]), 'the signal path for a hi-res song to a USB DAC, bit-perfect');
+  ok(/^A 16-bit song at 44\.1 kHz\. mpv plays it in Android, with nothing in the way, then Android to .*Not bit-perfect/.test(sig[1]), 'and for a CD song to the phone');
   await ev(() => window.BMNative.back());
 
   step = 'lyrics';

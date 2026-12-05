@@ -150,6 +150,15 @@ export function startMock ({ www = path.join(ROOT, 'dist', 'android-build', 'ass
         if ((m = /^\/api\/get\/(\d+)$/.exec(api))) { const r = LRCLIB.find(x => x.id === +m[1]); return r ? send(200, 'application/json', JSON.stringify(r)) : send(404, 'application/json', '{}'); }
         return send(404, 'application/json', '{}');
       }
+      // v3.66.0: OPRA's database, as LocalServer.java hands it on (a small one here)
+      if (p === '/net/opra/database_v1.jsonl') {
+        hits.opra = (hits.opra || 0) + 1;
+        return send(200, 'application/x-ndjson', [
+          { type: 'vendor', id: 'sony', data: { name: 'Sony' } },
+          { type: 'product', id: 'wh1000xm4', data: { name: 'WH-1000XM4', vendor_id: 'sony' } },
+          { type: 'eq', id: 'xm4-a', data: { type: 'parametric_eq', product_id: 'wh1000xm4', author: 'Test maker', details: 'test target', parameters: { gain_db: -4, bands: [{ type: 'low_shelf', frequency: 105, gain_db: -3, q: 0.7 }, { type: 'peak_dip', frequency: 3000, gain_db: 2.5, q: 1.4 }] } } },
+        ].map(x => JSON.stringify(x)).join('\n'));
+      }
       if (p.startsWith('/api/')) return send(404, 'text/plain', 'Not found.');
       // the page
       const f = path.join(www, p === '/' ? 'index.html' : p);
