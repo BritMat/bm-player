@@ -44,6 +44,7 @@ const { logFatal } = require('./main/log');
 const { IS_MAC } = require('./main/env');
 // bmfile:// is registered as privileged as this loads, also before ready.
 const library = require('./main/library');
+const loudnessScan = require('./main/loudness-scan');   // v3.66.0: the library's loudness, measured ahead
 const windows = require('./main/windows');
 const mpv = require('./main/mpv');
 const dialogs = require('./main/dialogs');
@@ -141,7 +142,7 @@ let _ipcRegistered = false;
 function registerIpc(){
   if (_ipcRegistered) return;
   _ipcRegistered = true;
-  const parts = { windows, dialogs, plugins, mpv, appinfo, library, lyrics: lyricsService, tv: tvService, games: gamesService, opra: opraService, transcribe: transcribeService };
+  const parts = { windows, dialogs, plugins, mpv, appinfo, library, lyrics: lyricsService, tv: tvService, games: gamesService, opra: opraService, transcribe: transcribeService, loudness: loudnessScan };
   for (const [name, part] of Object.entries(parts)) {
     try { part.register(ipcMain); } catch (e) { logFatal('ipc, ' + name, e); }
   }

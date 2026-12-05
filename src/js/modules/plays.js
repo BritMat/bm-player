@@ -9,7 +9,7 @@
  * (the ones played longest ago go first).
  */
 const KEY = 'bm_music_plays', MAX = 6000;
-export const SMART = [['most', 'Most played'], ['recent', 'Recently added'], ['never', 'Never played']];
+export const SMART = [['most', 'Most played'], ['recent', 'Recently added'], ['never', 'Never played'], ['hires', 'Hi-res']];   // v3.66.0: Hi-res (the music view fills it from the tags, modules/hires.js)
 const LIST_MAX = 100;
 
 export class Plays {

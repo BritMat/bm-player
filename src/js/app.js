@@ -259,6 +259,9 @@ class BMPlayer {
     this.api?.mpv.cmd('cycle','pause');
   }
   setVolume(v){
+    // a bit-perfect song (v3.66.0): the device's own volume, where it has one
+    const m=window.bmMusic;
+    if(m?._pureOn&&!m._pureFxOn&&m._mpvSong&&!this._hasVideo&&!m.engineOwns?.()) return m.pureVolume(v);
     window.bmMusic?.engine?.setVolume?.(v);
     this.api?.mpv.cmd('set_property','volume',v);
   }
@@ -435,6 +438,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   window.bmApp._applyEQ?.();   // the sound's kept effects for the engine as well (v3.46.0)
   window.bmApp.hifi?.applyEngine();   // v3.59.0: the engine's peak limiter, as set
   if (window.bmApp.hifi?.pure) window.bmMusic.pure = true;   // v3.59.0: bit-perfect songs, as set
+  if (window.bmApp.hifi?.pureFx) window.bmMusic.pureFx = true;   // v3.66.0: Hi-res with effects, as set
   // v3.59.0: between songs, and songs made equally loud
   try { window.bmApp.musicFlow=new MusicFlowPanel({ music: window.bmMusic, osd: (m, ms) => window.bmApp.showOSD(m, ms) }); window.bmApp.musicFlow.wire(document.getElementById('snd-flow')); } catch (e) { console.warn('[BM Player] the music flow settings:', e); }
   // Lyrics (v3.38.0), for the music: the Now Playing tab and the visual mode.

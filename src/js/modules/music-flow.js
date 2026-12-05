@@ -33,6 +33,7 @@ export class MusicFlowPanel {
     // the playing song now, and the next when it is ready
     if (m.engineOwns?.() && m.currentPath) m.engine.setLevel(m.level.level(m.currentPath).db);
     m._prepNext?.();
+    if (mode !== 'off') m.scanLoudness?.();   // v3.66.0: measured ahead
     this.sync();
   }
   wire (root) {
@@ -51,6 +52,13 @@ export class MusicFlowPanel {
     mark('[data-level]', b => b.dataset.level === (this.music?.level?.mode || 'off'));
     const r = root.querySelector('[data-flow-secs]'); if (r) { r.value = e.flow.seconds; r.disabled = e.flow.mode !== 'crossfade'; }
     const v = root.querySelector('[data-flow-secs-val]'); if (v) v.textContent = e.flow.seconds + ' s';
+    // v3.66.0: how far the background measuring has got
+    const n = root.querySelector('[data-level-note]'), st = this.music?._loudState;
+    if (n) {
+      const on = (this.music?.level?.mode || 'off') !== 'off' && st && st.total > 0;
+      n.hidden = !on;
+      if (on) n.textContent = st.done >= st.total || st.finished ? 'Every song in your folders has its loudness, measured or from its tags.' : 'Measuring loudness ahead, in the background: ' + st.done + ' of ' + st.total + ' songs. Songs not measured yet are measured as they play.';
+    }
   }
 }
 export { LEVEL_MODES };

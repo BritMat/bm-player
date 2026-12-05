@@ -22,7 +22,7 @@ const cbs=new Map();
 const PIPE = IS_WIN
   ? `\\\\.\\pipe\\bm-mpv-${process.pid}`
   : path.join(os.tmpdir(), `bm-mpv-${process.pid}.sock`);
-const MEDIA=new Set(['mp4','mkv','avi','mov','wmv','flv','webm','ts','m2ts','m4v','3gp','rmvb','ogv','mp3','flac','aac','ogg','wav','m4a','wma','opus','ape','mka','vob','mpg','mpeg','m2v','divx','hevc','av1','m3u','m3u8','pls']);
+const MEDIA=new Set(['mp4','mkv','avi','mov','wmv','flv','webm','ts','m2ts','m4v','3gp','rmvb','ogv','mp3','flac','aac','ogg','wav','m4a','wma','opus','ape','mka','dsf','dff','wv','aif','aiff','vob','mpg','mpeg','m2v','divx','hevc','av1','m3u','m3u8','pls']);
 let trackList=[],currentSubDelay=0,currentAudioDelay=0,mediaProps={};
 
 // mpv binary discovery — checks the app-bundled copy first (vendor/mpv,
@@ -228,6 +228,7 @@ let voLocked=false;
 function handleMsg(msg){
   if(msg.request_id!==undefined){const cb=cbs.get(msg.request_id);if(cb){cbs.delete(msg.request_id);msg.error&&msg.error!=='success'?cb.rej(new Error(msg.error)):cb.res(msg.data);}return;}
   if(!msg.event)return;
+  if(msg.event==='log-message'){aoLogPush(msg);return;}   // v3.66.0: kept here, not sent on to the page
   if(msg.event==='property-change'){
     if(msg.name==='current-vo'&&msg.data&&!voLocked){voLocked=true;mpvCmd('set_property','vo',msg.data).catch(()=>{});}
     if(msg.name==='track-list')trackList=Array.isArray(msg.data)?msg.data:[];
@@ -237,6 +238,36 @@ function handleMsg(msg){
   }
   send('mpv:event',msg);
   if(msg.event==='property-change')send('mpv:prop',{name:msg.name,data:msg.data});
+}
+// What mpv's audio output said while a song opened (v3.66.0): asked for at
+// mpv's verbose level for a few seconds (aoWatch), so each format it put to
+// the device and the device's answer can be shown (modules/hifi.js) and
+// checked. Only lines from ao are kept, the last 80.
+let aoLog=[],aoWatchT=null;
+function aoLogPush(m){if(!/^ao/.test(m.prefix||''))return;aoLog.push({t:Date.now(),level:m.level,prefix:m.prefix,text:String(m.text||'').trim()});if(aoLog.length>80)aoLog.splice(0,aoLog.length-80);}
+function aoWatch(ms){aoLog=[];clearTimeout(aoWatchT);mpvCmd('request_log_messages','v').catch(()=>{});aoWatchT=setTimeout(()=>{aoWatchT=null;mpvCmd('request_log_messages','no').catch(()=>{});},Math.max(1000,Math.min(20000,+ms||8000)));}
+// Whether this mpv's FFmpeg has the SoX resampler (v3.66.0). A resampler it
+// lacks makes the sound fail outright, so it is asked once for each mpv, by
+// playing a tenth of a second of silence through it to no device, and kept.
+let capsP=null;
+function tinyWav(rate,secs){const n=Math.round(rate*secs),h=Buffer.alloc(44);h.write('RIFF',0);h.writeUInt32LE(36+n*2,4);h.write('WAVE',8);h.write('fmt ',12);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(rate,24);h.writeUInt32LE(rate*2,28);h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(n*2,40);return Buffer.concat([h,Buffer.alloc(n*2)]);}
+const SOXR_PROBE='resampler=soxr,precision=28,cheby=1';
+function mpvCaps(){
+  if(capsP)return capsP;
+  capsP=new Promise(res=>{
+    const exe=getMpv();if(!exe)return res({soxr:false});
+    const version=getMpvVersion(exe)||'';
+    let cacheF=null;try{cacheF=path.join(app.getPath('userData'),'mpv-caps.json');const c=JSON.parse(fs.readFileSync(cacheF,'utf8'));if(c&&c.exe===exe&&c.version===version&&typeof c.soxr==='boolean')return res(c);}catch(_){}
+    const wav=path.join(os.tmpdir(),`bm-caps-${process.pid}.wav`);
+    try{fs.writeFileSync(wav,tinyWav(44100,0.1));}catch(_){return res({soxr:false});}
+    require('child_process').execFile(exe,['--no-config','--really-quiet','--vo=null','--ao=null','--audio-samplerate=48000',`--audio-swresample-o=${SOXR_PROBE}`,wav],{timeout:8000,windowsHide:true},err=>{
+      try{fs.unlinkSync(wav);}catch(_){}
+      const c={exe,version,soxr:!err,at:Date.now()};
+      if(cacheF){try{fs.writeFileSync(cacheF,JSON.stringify(c));}catch(_){}}
+      res(c);
+    });
+  });
+  return capsP;
 }
 function mpvCmd(cmd,...args){return new Promise((res,rej)=>{if(!S.ipcOk||!S.mpvSock)return rej(new Error('mpv not ready'));const id=++reqId;cbs.set(id,{res,rej});try{S.mpvSock.write(JSON.stringify({command:[cmd,...args],request_id:id})+'\n');}catch(e){cbs.delete(id);return rej(e);}setTimeout(()=>{if(cbs.has(id)){cbs.delete(id);rej(new Error('timeout'));}},10000);});}
 
@@ -261,6 +292,9 @@ function register(ipcMain) {
   ipcMain.handle('mpv:open',async(_,files)=>openFiles(files));
   ipcMain.handle('mpv:append',async(_,f)=>mpvCmd('loadfile',f,'append').catch(()=>{}));
   ipcMain.handle('mpv:status',()=>({ready:S.ipcOk}));
+  ipcMain.handle('mpv:caps',()=>mpvCaps());                       // v3.66.0
+  ipcMain.handle('mpv:aoWatch',(_,ms)=>{aoWatch(ms);return true;}); // v3.66.0
+  ipcMain.handle('mpv:aoLog',()=>aoLog.slice());                  // v3.66.0
   ipcMain.handle('mpv:getPlaylist',async()=>{try{return await mpvCmd('get_property','playlist');}catch(_){return[];}});
   // A picture of the film where the pointer is on the seek bar (v3.46.0).
   ipcMain.handle('media:thumbAt',(_,f,t)=>thumbs.thumbAt(f,t));
@@ -274,4 +308,7 @@ function register(ipcMain) {
   ipcMain.handle('reset:audioDelay',()=>{currentAudioDelay=0;mpvCmd('set_property','audio-delay',0).catch(()=>{});});
 }
 
-module.exports = { MEDIA, PIPE, getMpv, getMpvVersion, initMpv, startMpv, mpvCmd, openFiles, killMpv, isMedia, register };
+/** A film is playing in the player now (v3.66.0: the loudness scan waits for it). */
+function playingVideo(){const v=mediaProps['video-params'];return !!(S.ipcOk&&v&&v.w);}
+
+module.exports = { MEDIA, PIPE, getMpv, getMpvVersion, initMpv, startMpv, mpvCmd, openFiles, killMpv, isMedia, register, mpvCaps, playingVideo, _test: { aoLogPush, aoLog: () => aoLog, tinyWav } };

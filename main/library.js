@@ -180,7 +180,7 @@ function register(ipcMain) {
   // capped so pointing this at C:\\ can't hang the renderer.
   ipcMain.handle('gallery:scan',async(_,folderPath)=>{
     if(!folderPath||!fs.existsSync(folderPath))return[];
-    const ALL=new Set(['jpg','jpeg','png','webp','gif','bmp','tiff','avif','mp3','flac','aac','ogg','wav','m4a','wma','opus','ape','mka','m4b']);
+    const ALL=new Set(['jpg','jpeg','png','webp','gif','bmp','tiff','avif','mp3','flac','aac','ogg','wav','m4a','wma','opus','ape','mka','m4b','dsf','dff','wv','aif','aiff']);   // v3.66.0: DSD, WavPack, AIFF
     const MAX_FILES=8000, MAX_DEPTH=6;
     const out=[];
     const walk=(dir,depth)=>{

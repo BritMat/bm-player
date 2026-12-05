@@ -68,6 +68,9 @@ contextBridge.exposeInMainWorld('api',{
     append:      f=>inv('mpv:append',f),
     status:      ()=>inv('mpv:status'),
     getPlaylist: ()=>inv('mpv:getPlaylist'),
+    caps:        ()=>inv('mpv:caps'),          // v3.66.0: { soxr }
+    aoWatch:     ms=>inv('mpv:aoWatch',ms),    // v3.66.0
+    aoLog:       ()=>inv('mpv:aoLog'),         // v3.66.0
     thumbAt:     (f,t)=>inv('media:thumbAt',f,t),   // a picture for the seek bar (v3.46.0)
     onStatus:    cb=>on('mpv:status',cb),
     onEvent:     cb=>on('mpv:event',cb),
@@ -121,6 +124,11 @@ contextBridge.exposeInMainWorld('api',{
     opraEq: id=>inv('opra:eq',String(id||'')),
     opraStatus: ()=>inv('opra:status'),
     ytdlp: ()=>inv('lyrics:ytdlp'),
+    // v3.66.0: loudness measured ahead (main/loudness-scan.js)
+    loudnessScan: paths=>inv('music:loudnessScan',Array.isArray(paths)?paths.filter(p=>typeof p==='string').slice(0,100000):[]),
+    loudnessAll: ()=>inv('music:loudnessAll'),
+    loudnessStatus: ()=>inv('music:loudnessStatus'),
+    onLoudness: cb=>on('music:loudness',cb),
   },
   // A dropped file's place on disk (v3.39.0). File.path is gone from Electron
   // (since 32), and dropping files on the player did nothing without this.

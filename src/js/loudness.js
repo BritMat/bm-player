@@ -9,6 +9,10 @@
  *      gain in album mode, when the file has one, else the song's own
  *   2. what this app measured the last time the song played (Meter below),
  *      kept in localStorage, so a library without tags is levelled too
+ *   2b. v3.66.0: what was measured ahead, in the background, before the
+ *      song ever played (main/loudness-scan.js, EBU R128 with true peak),
+ *      and in album mode an album's loudness from its songs' measurements
+ *      when every one of them is measured and the album has no tags
  *   3. nothing: the song plays as it is, and is measured while it plays
  *
  * A song is not made louder past its peak, with half a decibel to spare,
@@ -37,11 +41,12 @@ const db = x => 20 * Math.log10(x);
  *   tags   { rgTrack, rgTrackPeak, rgAlbum, rgAlbumPeak } (dB, and peaks as ratios)
  *   seen   what was measured: { lufs, peak }
  */
-export function levelFor (mode, tags = {}, seen = null) {
+export function levelFor (mode, tags = {}, seen = null, album = null) {
   if (mode !== 'track' && mode !== 'album') return { db: 0, from: null };
   let gain = null, peak = null, from = null;
   const t = tags || {};
   if (mode === 'album' && Number.isFinite(t.rgAlbum)) { gain = t.rgAlbum; peak = t.rgAlbumPeak; from = 'album tags'; }
+  else if (mode === 'album' && album && Number.isFinite(album.lufs)) { gain = TARGET - album.lufs; peak = album.peak; from = 'measured album'; }   // v3.66.0
   else if (Number.isFinite(t.rgTrack)) { gain = t.rgTrack; peak = t.rgTrackPeak; from = 'tags'; }
   else if (seen && Number.isFinite(seen.lufs)) { gain = TARGET - seen.lufs; peak = seen.peak; from = 'measured'; }
   if (gain == null) return { db: 0, from: null };
@@ -49,6 +54,23 @@ export function levelFor (mode, tags = {}, seen = null) {
   if (gain > 0 && Number.isFinite(peak) && peak > 0) gain = Math.min(gain, -db(peak) - 0.5);
   gain = Math.max(-18, Math.min(12, gain));
   return { db: Math.round(gain * 10) / 10, from };
+}
+
+/**
+ * An album's loudness from its songs' (v3.66.0): their energy averaged by
+ * length, so a long quiet song weighs more than a short loud one, and the
+ * highest peak. Null unless every song is measured and has a length.
+ *   songs  [{ lufs, peak, dur }]
+ */
+export function albumLoudness (songs) {
+  if (!Array.isArray(songs) || songs.length < 2) return null;
+  let e = 0, d = 0, pk = 0;
+  for (const x of songs) {
+    if (!x || !Number.isFinite(x.lufs) || !(x.dur > 0)) return null;
+    e += x.dur * Math.pow(10, x.lufs / 10); d += x.dur;
+    if (x.peak > pk) pk = x.peak;
+  }
+  return { lufs: Math.round(10 * Math.log10(e / d) * 10) / 10, peak: pk || null };
 }
 
 /** Integrated loudness from block powers (each the sum of the ears' mean squares), gated as BS.1770 does. */
@@ -98,8 +120,9 @@ export class Meter {
  * engine. The music view asks it for each song's level (level(path)).
  */
 export class Leveller {
-  constructor (engine, { tags = () => null, osd = () => {} } = {}) {
-    this.engine = engine; this.tags = tags; this.osd = osd;
+  constructor (engine, { tags = () => null, osd = () => {}, peers = () => null } = {}) {
+    this.engine = engine; this.tags = tags; this.osd = osd; this.peers = peers;
+    this.ahead = {};   // v3.66.0: measured in the background (main/loudness-scan.js), path to { lufs, peak }
     const m = store(KEY);
     this.mode = LEVEL_MODES.some(([k]) => k === m) ? m : 'off';
     try { this.seen = JSON.parse(store(SEEN) || '{}') || {}; } catch (_) { this.seen = {}; }
@@ -117,7 +140,19 @@ export class Leveller {
     if (say) this.osd(m === 'off' ? 'Songs play at their own loudness' : m === 'album' ? 'Songs made equally loud, album by album' : 'Songs made equally loud');
   }
   /** A song's level in dB, for the mode: 0 when off or nothing is known. */
-  level (path) { return levelFor(this.mode, this.tags(path) || {}, this.seen[path] || null); }
+  level (path) {
+    const t = this.tags(path) || {};
+    const album = this.mode === 'album' && !Number.isFinite(t.rgAlbum) ? this._album(path) : null;
+    return levelFor(this.mode, t, this.seen[path] || this.ahead[path] || null, album);
+  }
+  /** Songs measured in the background (v3.66.0). */
+  addAhead (map) { if (map && typeof map === 'object') for (const [p, v] of Object.entries(map)) if (v && Number.isFinite(v.lufs)) this.ahead[p] = { lufs: v.lufs, peak: v.peak ?? null }; }
+  /** The album's loudness from its songs, when all are measured (peers: [{ path, dur }]). */
+  _album (path) {
+    const peers = this.peers(path);
+    if (!Array.isArray(peers) || peers.length < 2) return null;
+    return albumLoudness(peers.map(p => { const m = this.seen[p.path] || this.ahead[p.path]; return m ? { lufs: m.lufs, peak: m.peak, dur: p.dur } : null; }));
+  }
 
   _build () {
     this.meter?.destroy(); this.meter = null;
@@ -127,7 +162,7 @@ export class Leveller {
   /** Measuring the song that started, if nothing is known of it yet. */
   _begin (path) {
     this._finish();
-    if (!path || this.seen[path]) return;
+    if (!path || this.seen[path] || this.ahead[path]) return;
     const t = this.tags(path) || {};
     if (Number.isFinite(t.rgTrack)) return;
     if (!this.meter) this._build();

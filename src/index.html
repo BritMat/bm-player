@@ -125,6 +125,7 @@
   <link rel="modulepreload" href="js/modules/film-memory.js">
   <link rel="modulepreload" href="js/modules/music-flow.js">
   <link rel="modulepreload" href="js/modules/plays.js">
+  <link rel="modulepreload" href="js/modules/hires.js">
   <link rel="modulepreload" href="js/loudness.js">
   <link rel="modulepreload" href="js/eq-presets.js">
   <link rel="modulepreload" href="js/eq-curve.js">
@@ -957,6 +958,7 @@
         <div class="np-title"  id="np-title">Nothing playing</div>
         <div class="np-artist" id="np-artist">Pick a song from the list</div>
         <div class="np-format" id="np-format"></div>
+        <div class="np-quality" id="np-quality"></div>
       </div>
       <div class="np-seek-wrap" id="np-seek-wrap">
         <span class="np-time" id="np-time-cur">0:00</span>
@@ -1129,7 +1131,8 @@
         <label class="ctx-checkbox"><input type="checkbox" data-hifi-headroom> No clipping <span class="set-val">(the whole sound lowered by as much as the equalizer and the correction lift it)</span></label>
         <label class="ctx-checkbox"><input type="checkbox" data-hifi-guard> Peak limiter on songs <span class="set-val">(nothing past -1 dB, the peaks between samples included)</span></label>
         <label class="ctx-checkbox"><input type="checkbox" data-hifi-crossfeed> Crossfeed <span class="set-val">(for headphones: the lows in both ears, as from speakers)</span></label>
-        <label class="ctx-checkbox"><input type="checkbox" data-hifi-pure> Bit-perfect songs <span class="set-val">(the library's songs by mpv with the device to itself, at their own rate and bits. The equalizer, effects, levelling and volume are off for them. Films keep everything.)</span></label>
+        <label class="ctx-checkbox"><input type="checkbox" data-hifi-pure> Bit-perfect songs <span class="set-val">(the library's songs by mpv with the device to itself, at their own rate and bits. The equalizer, effects and levelling are off for them, and the volume moves the device's own where it has one. Films keep everything.)</span></label>
+        <label class="ctx-checkbox hifi-sub"><input type="checkbox" data-hifi-purefx> Hi-res with effects <span class="set-val">(bit-perfect songs keep the equalizer, correction and crossfeed, worked out in floating point at the song's own rate, so 96 kHz stays 96 kHz. The visualisers cannot read the music on this path.)</span></label>
         <div class="ctx-section-label">Headphone correction</div>
         <div class="hp-cur" data-hp-cur></div>
         <div class="eq-save-row"><input type="search" data-hp-q placeholder="Your headphones, by name" aria-label="Your headphones, by name"><button class="eq-preset-btn" data-hp-off hidden>Off</button></div>
@@ -1148,12 +1151,13 @@
         </div>
         <label class="eq-preamp"><span>Crossfade</span><input type="range" min="1" max="12" step="1" value="6" data-flow-secs aria-label="Crossfade, in seconds"><span class="eq-band-val" data-flow-secs-val>6 s</span></label>
         <div class="ctx-section-label">Even loudness</div>
-        <p class="snd-note">Songs from the library at the same loudness, from their ReplayGain tags, or as this app measured them the last time they played.</p>
+        <p class="snd-note">Songs from the library at the same loudness, from their ReplayGain tags, or as this app measured them, ahead in the background or as they played.</p>
         <div class="eq-presets snd-chips" role="group" aria-label="Even loudness">
           <button class="eq-preset-btn" data-level="off">Off</button>
           <button class="eq-preset-btn" data-level="track">Song by song</button>
           <button class="eq-preset-btn" data-level="album">Album by album</button>
         </div>
+        <p class="snd-note" data-level-note hidden></p>
       </div>
       <!-- v3.49.0, Sound lab: one tap for a whole sound -->
       <div class="ctx-section-label">Sound mode</div>
