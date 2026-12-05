@@ -127,6 +127,18 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- The TV guide, and no more freezes (3.65.0). With a playlist that names
+  its XMLTV guide (or a guide address you give), each channel's row shows
+  what is on now, how far through it is and what comes next, and Guide
+  shows the day as a grid you can scroll through, with the days the guide
+  covers. A programme's card says what it is. The one on now plays live,
+  and where the playlist offers catch-up a past programme plays from its
+  start. More than one playlist is kept and chosen from the TV tab, and
+  channel logos are kept on the computer, so they show at once and
+  offline. Changing the Home scene and maximising or restoring the window
+  no longer stops the picture for seconds: the 3D scenes share one graphics
+  context and build their shaders once. On a weaker graphics card a 3D
+  scene draws at a smaller size while its frames come late.
 - The visualisers in 3D (3.64.0). Range, Bubbles and Tunnel (Wave, Bubbles
   and Neon before) are drawn in 3D by the graphics card, and Orb is new.
   The Song's Range flies along a valley over a sea of cloud between
