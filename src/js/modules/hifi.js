@@ -152,7 +152,8 @@ export class HiFi {
       return lines;
     }
     const mpv = this.mpv(); if (!mpv) return [['Nothing', 'is playing']];
-    const get = async k => { try { const r = await mpv.cmd('get_property', k); return r && typeof r === 'object' && 'data' in r ? r.data : r; } catch (_) { return null; } };
+    // a property mpv has not got answers { error } through the app's IPC (main/mpv.js): nothing (v3.66.0)
+    const get = async k => { try { const r = await mpv.cmd('get_property', k); if (r && typeof r === 'object' && !Array.isArray(r) && 'error' in r) return null; return r && typeof r === 'object' && 'data' in r ? r.data : r; } catch (_) { return null; } };
     const [codec, inP, outP, ao, af, vol, excl, speed, dev] = await Promise.all(['audio-codec-name', 'audio-params', 'audio-out-params', 'current-ao', 'af', 'volume', 'audio-exclusive', 'speed', 'audio-device'].map(get));
     if (!inP) return [['Nothing', 'is playing']];
     // v3.66.0: DSD is decoded to PCM at an eighth of its bit rate (DSD64's 2.8 MHz to 352.8 kHz)
