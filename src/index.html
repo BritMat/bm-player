@@ -58,6 +58,7 @@
   <link rel="modulepreload" href="js/theme-fx.js">
   <link rel="modulepreload" href="js/modules/lyrics.js">
   <link rel="modulepreload" href="js/translit.js">
+  <link rel="modulepreload" href="js/modules/tv-guide.js">
   <link rel="modulepreload" href="js/app.js">
   <link rel="modulepreload" href="js/app/effects.js">
   <link rel="modulepreload" href="js/app/chrome.js">
@@ -1566,6 +1567,9 @@
   <div class="dash-header">
     <h2 class="dash-title">TV</h2>
     <div class="tv-toolbar">
+      <!-- v3.65.0: more than one playlist kept -->
+      <select class="dash-select" id="tv-playlist" aria-label="Playlist" hidden></select>
+      <button class="dash-action-btn st-quiet" id="btn-tv-remove" title="Remove this playlist from the ones kept" hidden>Remove</button>
       <button class="dash-action-btn" id="btn-tv-open-m3u">Load M3U</button>
       <button class="dash-action-btn st-quiet" id="btn-tv-open-url">From URL</button>
       <button class="dash-action-btn st-quiet" id="btn-tv-reload" title="Read the playlist again from where it came" hidden>Reload</button>
@@ -1582,12 +1586,19 @@
         <option value="name">Name A–Z</option>
         <option value="group">Group</option>
       </select>
-      <button class="dash-action-btn st-quiet" id="btn-tv-logos" aria-pressed="false" title="Show each channel's logo. Each one is fetched from the address the playlist gives for it.">Logos</button>
+      <button class="dash-action-btn st-quiet" id="btn-tv-logos" aria-pressed="false" title="Show each channel's logo. Each one is fetched once from the address the playlist gives for it, and kept.">Logos</button>
+      <!-- v3.65.0: the TV guide -->
+      <div class="tv-views" role="group" aria-label="View" id="tv-views" hidden>
+        <button class="tv-view-btn" id="btn-tv-view-list" type="button" aria-pressed="true">List</button>
+        <button class="tv-view-btn" id="btn-tv-view-guide" type="button" aria-pressed="false">Guide</button>
+      </div>
       <span class="dash-count" id="tv-count"></span>
     </div>
   </div>
   <div class="tv-status-bar" id="tv-status-bar">
     <span class="tv-status-text" id="tv-status-text" role="status">No playlist loaded</span>
+    <span class="tv-guide-text" id="tv-guide-text" role="status"></span>
+    <button class="tv-guide-btn" id="btn-tv-guide-src" type="button" title="Where the TV guide comes from: the playlist's own, or an address you give">Guide address</button>
     <div class="tv-status-spinner hidden" id="tv-status-spinner"></div>
   </div>
   <div class="tv-body">
@@ -1605,6 +1616,28 @@
       </div>
       <!-- Only the rows in view are in here (v3.52.0): tv-list is as tall as the whole list, tv-rows is moved to the place in it. -->
       <div class="tv-list" id="tv-list" role="list" aria-label="Channels" hidden><div class="tv-rows" id="tv-rows"></div></div>
+    </div>
+    <!-- v3.65.0: the guide as a grid of the day. Only the channels in view are drawn, as in the list. -->
+    <div class="tv-grid" id="tv-grid" hidden>
+      <div class="tv-grid-days" id="tv-grid-days" role="group" aria-label="Day"></div>
+      <div class="tv-grid-scroll" id="tv-grid-scroll" tabindex="-1">
+        <div class="tv-grid-sizer" id="tv-grid-sizer">
+          <div class="tv-grid-ruler" id="tv-grid-ruler" aria-hidden="true"></div>
+          <div class="tv-grid-rows" id="tv-grid-rows" role="list" aria-label="Programmes"></div>
+          <div class="tv-grid-now" id="tv-grid-now" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="tv-pop hidden" id="tv-pop" role="dialog" aria-labelledby="tv-pop-title">
+    <p class="tv-pop-when" id="tv-pop-when"></p>
+    <h3 class="tv-pop-title" id="tv-pop-title"></h3>
+    <p class="tv-pop-sub" id="tv-pop-sub"></p>
+    <p class="tv-pop-desc" id="tv-pop-desc"></p>
+    <div class="tv-pop-acts">
+      <button class="btn-accent" id="tv-pop-play" type="button">Watch</button>
+      <button class="btn-ghost" id="tv-pop-start" type="button">From the start</button>
+      <button class="btn-ghost" id="tv-pop-close" type="button">Close</button>
     </div>
   </div>
 </div>
@@ -1673,6 +1706,19 @@
     <div class="dlg-btns">
       <button class="btn-ghost" id="tv-url-cancel">Cancel</button>
       <button class="btn-accent" id="tv-url-go">Load</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TV GUIDE ADDRESS (v3.65.0) ═══════════════════════════════════ -->
+<div class="dialog-overlay hidden" id="dlg-tv-guide">
+  <div class="dlg-box">
+    <div class="dlg-title">TV guide address</div>
+    <input type="text" class="dlg-input" id="tv-guide-input" placeholder="https://example.com/guide.xml.gz">
+    <p class="tv-guide-own" id="tv-guide-own"></p>
+    <div class="dlg-btns">
+      <button class="btn-ghost" id="tv-guide-cancel">Cancel</button>
+      <button class="btn-accent" id="tv-guide-go">Use</button>
     </div>
   </div>
 </div>

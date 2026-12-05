@@ -1364,6 +1364,72 @@ if (PART === 'b') {
       if (await mpvProp('path')) throw new Error('the channel was opened again after stop');
       await page.evaluate(() => window.api.tv.forget());
     });
+
+    // v3.65.0: the TV guide, through the real app and mpv: a playlist naming its XMLTV guide (gzipped),
+    // now and next on the rows, the grid of the day, a programme on now played live and a past one
+    // played through catch-up, each with its own title in mpv, and a second playlist kept beside it.
+    await step('TV guide: now and next on the rows, the day\'s grid, a live programme and a past one through catch-up, two playlists', async () => {
+      const zlib = await import('node:zlib');
+      const t0 = Math.floor(Date.now() / 1000 / 1800) * 1800 - 4 * 3600;
+      const ts = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
+      const xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv>', '<channel id="clip.tv"><display-name>The Clip</display-name></channel>', '<channel id="two.tv"><display-name>Two</display-name></channel>'];
+      for (let k = 0; k < 24; k++) for (const id of ['clip.tv', 'two.tv']) xml.push(`<programme start="${ts(t0 + k * 1800)}" stop="${ts(t0 + (k + 1) * 1800)}" channel="${id}"><title>${id === 'clip.tv' ? 'Clip' : 'Two'} show ${k}</title><desc>Programme ${k}</desc></programme>`);
+      xml.push('</tv>');
+      const guideFile = path.join(FIX, 'guide test.xml.gz'); fs.writeFileSync(guideFile, zlib.gzipSync(Buffer.from(xml.join('\n'))));
+      const list = path.join(FIX, 'guide channels.m3u'), list2 = path.join(FIX, 'second list.m3u');
+      fs.writeFileSync(list, ['#EXTM3U url-tvg="' + guideFile + '"', '#EXTINF:-1 tvg-id="clip.tv" group-title="Here",The Clip', VIDEO,
+        '#EXTINF:-1 tvg-id="TWO.TV" catchup="shift" catchup-days="1" group-title="Gone",Two', 'http://127.0.0.1:9/two.m3u8', '#EXTINF:-1 group-title="Gone",Not In The Guide', 'http://127.0.0.1:9/three.m3u8', ''].join('\n'));
+      fs.writeFileSync(list2, ['#EXTM3U', '#EXTINF:-1,Second', 'http://127.0.0.1:9/second.m3u8', ''].join('\n'));
+      const mpvProp = n => page.evaluate(async k => { const v = await bmApp.api.mpv.cmd('get_property', k); return v && typeof v === 'object' ? null : v; }, n);
+      await page.evaluate(() => document.querySelector('.sidebar-btn[data-dest="tv"]').click());
+      await page.waitForFunction(() => bmApp.tvModule, null, { timeout: 20000 });
+      const g = await page.evaluate(async f => {
+        const a = bmApp; await a._tvReady; await a.tvModule.loadPlaylist(f); a._tvAfterLoad();
+        const t0 = performance.now(); while ((!a._tvGuideInfo || !document.querySelector('#tv-rows .tv-ch-now')) && performance.now() - t0 < 20000) await new Promise(z => setTimeout(z, 100));
+        return { info: a._tvGuideInfo, matched: a.tvModule.guideMatched, line: document.getElementById('tv-guide-text').textContent, nows: [...document.querySelectorAll('#tv-rows .tv-ch-prog')].map(e => e.textContent), nexts: document.querySelectorAll('#tv-rows .tv-ch-next b').length, views: !document.getElementById('tv-views').hidden };
+      }, list);
+      if (!g.info || g.matched !== 2 || g.nows.length !== 2 || !/^Clip show \d+$/.test(g.nows[0]) || g.nexts !== 2 || !g.views) throw new Error('the guide on the rows: ' + JSON.stringify(g));
+      if (!/Guide: 2 of 3 channels/.test(g.line)) throw new Error('the guide line: ' + g.line);
+      // the grid, and the programme on now played live
+      await page.click('#btn-tv-view-guide');
+      await page.waitForFunction(() => document.querySelectorAll('.tv-grid-prog').length > 4, null, { timeout: 10000 });
+      const grid = await page.evaluate(() => ({ rows: document.querySelectorAll('.tv-grid-row').length, on: document.querySelectorAll('.tv-grid-prog.on').length, none: document.querySelector('.tv-grid-row[data-i="2"] .tv-grid-empty')?.textContent, days: document.querySelectorAll('.tv-grid-day').length, now: !document.getElementById('tv-grid-now').hidden }));
+      if (grid.rows !== 3 || grid.on !== 2 || grid.none !== 'Not in the guide' || !grid.days || !grid.now) throw new Error('the grid: ' + JSON.stringify(grid));
+      await page.click('.tv-grid-row[data-i="0"] .tv-grid-prog.on');
+      await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden') && document.getElementById('tv-pop-desc').textContent, null, { timeout: 5000 });
+      const card = await page.evaluate(() => ({ title: document.getElementById('tv-pop-title').textContent, play: document.getElementById('tv-pop-play').textContent, start: !document.getElementById('tv-pop-start').hidden }));
+      if (!/^Clip show/.test(card.title) || card.play !== 'Watch live' || card.start) throw new Error('the card of the programme on now: ' + JSON.stringify(card));
+      await page.click('#tv-pop-play');
+      let p = null, t = 0;
+      for (let k = 0; k < 40 && !(p === VIDEO && t > 0.3); k++) { await page.waitForTimeout(200); p = await mpvProp('path'); t = (await mpvProp('time-pos')) || 0; }
+      if (p !== VIDEO || !(t > 0.3)) throw new Error(`the live programme did not play: ${p} at ${t}`);
+      if (await mpvProp('force-media-title') !== 'The Clip') throw new Error('mpv\'s title for the channel: ' + await mpvProp('force-media-title'));
+      await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(600);
+      // a past programme on the channel with catch-up
+      await page.evaluate(() => { bmApp.switchDest('tv'); });
+      await page.waitForFunction(() => !document.getElementById('tv-grid').hidden, null, { timeout: 5000 });
+      await page.evaluate(() => { const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = Math.max(0, sc.scrollLeft - 900); });
+      await page.waitForFunction(() => document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can'), null, { timeout: 5000 });
+      await page.click('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can');
+      await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden'), null, { timeout: 5000 });
+      const pastTitle = await page.evaluate(() => document.getElementById('tv-pop-title').textContent);
+      await page.click('#tv-pop-play');
+      await page.waitForTimeout(500);
+      const cu = await page.evaluate(() => bmApp._lastOpened);
+      const forced = await mpvProp('force-media-title');
+      if (!/^http:\/\/127\.0\.0\.1:9\/two\.m3u8\?utc=\d+&lutc=\d+$/.test(cu || '') || forced !== 'Two: ' + pastTitle) throw new Error(`catch-up: opened ${cu}, titled "${forced}" for "${pastTitle}"`);
+      if (await page.evaluate(() => bmApp.tvModule.isLive)) throw new Error('a past programme was taken for a live channel (it would be tried again when it ends)');
+      await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(600);
+      if ((await mpvProp('force-media-title')) !== '') throw new Error('mpv\'s title was not put back: ' + await mpvProp('force-media-title'));
+      // a second playlist, kept beside the first, and back
+      await page.evaluate(() => bmApp._tvSetView('list'));
+      const two = await page.evaluate(async f => { const a = bmApp; await a.tvModule.loadPlaylist(f); a._tvAfterLoad(); await new Promise(z => setTimeout(z, 600)); const sel = document.getElementById('tv-playlist'); return { shown: !sel.hidden, options: [...sel.options].map(o => o.textContent), n: a.tvModule.totalChannels, views: !document.getElementById('tv-views').hidden }; }, list2);
+      if (!two.shown || two.options.length !== 2 || two.n !== 1 || two.views) throw new Error('a second playlist: ' + JSON.stringify(two));
+      const back = await page.evaluate(async () => { const sel = document.getElementById('tv-playlist'); sel.value = sel.options[0].value; sel.dispatchEvent(new Event('change')); const t0 = performance.now(); while ((bmApp.tvModule.totalChannels !== 3 || !bmApp._tvGuideInfo) && performance.now() - t0 < 10000) await new Promise(z => setTimeout(z, 100)); return { n: bmApp.tvModule.totalChannels, guide: !!bmApp._tvGuideInfo }; });
+      if (back.n !== 3 || !back.guide) throw new Error('back to the first playlist: ' + JSON.stringify(back));
+      await page.evaluate(() => window.api.tv.forget());
+      console.log(`      (${g.info.programmes} programmes kept for ${g.info.channels} channels; catch-up opened ${cu.replace(/\d{6,}/g, 'N')})`);
+    });
   } else {
     console.log('  (ffmpeg unavailable: mpv video steps skipped)');
   }

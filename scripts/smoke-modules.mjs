@@ -296,6 +296,63 @@ async function main() {
     tv.stop(); if (tv.isLive || tv.currentChannel) throw new Error('still live after stop');
   });
 
+  // v3.65.0: the TV guide. A playlist's own guide address and catch-up, said once on #EXTM3U or on a
+  // channel, and the address of a past programme in each of the ways playlists ask for it.
+  await step('TV guide: the playlist\'s guide address and catch-up are read, and a past programme\'s address made each way', async () => {
+    const G = await load('src/js/modules/tv-guide.js');
+    const text = [
+      '#EXTM3U url-tvg="https://epg.example/a.xml.gz" x-tvg-url="https://epg.example/b.xml" catchup="shift" catchup-days="2"',
+      '#EXTINF:-1 tvg-id="One.uk" group-title="News",One',
+      'http://tv.example/one.m3u8?token=t',
+      '#EXTINF:-1 tvg-id="two" catchup="append" catchup-source="?start={utc}&end={utcend}&dur={duration:60}" catchup-days="7",Two',
+      'http://tv.example/two.m3u8',
+      '#EXTINF:-1 catchup="default" catchup-source="http://arch.example/{Y}/{m}/{d}/{H}{M}.ts?o=${offset}&d=${duration}" timeshift="1",Three',
+      'http://tv.example/three.ts',
+      '#EXTINF:-1 catchup="flussonic",Four',
+      'http://fs.example/four/index.m3u8?token=x',
+      '#EXTINF:-1 catchup="fs",Five',
+      'http://fs.example/five/mpegts',
+      '#EXTINF:-1 catchup="xc" tvg-shift="-1",Six',
+      'http://xc.example:8080/live/user/pass/123.ts',
+      '',
+    ].join('\n');
+    const ch = await tvMod.parseM3u(text);
+    if (ch.header.guide !== 'https://epg.example/a.xml.gz,https://epg.example/b.xml') throw new Error('the guide addresses: ' + JSON.stringify(ch.header));
+    const [one, two, three, four, five, six] = ch;
+    if (one.cu?.type !== 'shift' || one.cu.days !== 2) throw new Error('catch-up said once for all was not given to a channel: ' + JSON.stringify(one.cu));
+    if (two.cu.type !== 'append' || two.cu.days !== 7) throw new Error('a channel\'s own catch-up: ' + JSON.stringify(two.cu));
+    if (six.shift !== -1) throw new Error('tvg-shift: ' + six.shift);
+    const s = Date.UTC(2026, 11, 5, 9, 30) / 1000, e = s + 3600, now = s + 5400;
+    const want = [
+      [one, 'http://tv.example/one.m3u8?token=t&utc=' + s + '&lutc=' + now],
+      [two, 'http://tv.example/two.m3u8?start=' + s + '&end=' + e + '&dur=60'],
+      [three, 'http://arch.example/2026/12/05/0930.ts?o=5400&d=3600'],
+      [four, 'http://fs.example/four/index-' + s + '-3600.m3u8?token=x'],
+      [five, 'http://fs.example/five/timeshift_abs-' + s + '.ts'],
+      [six, 'http://xc.example:8080/timeshift/user/pass/60/2026-12-05:09-30/123.ts'],
+    ];
+    for (const [c, u] of want) { const got = G.catchupUrl(c, s, e, now); if (got !== u) throw new Error(`${c.title}: ${got} where ${u}`); }
+    // too far back, not started, or no catch-up
+    if (G.catchupUrl(one, now - 3 * 86400, now - 3 * 86400 + 600, now) !== null) throw new Error('older than its days');
+    if (G.catchupUrl(two, now + 60, now + 600, now) !== null) throw new Error('a programme not started yet');
+    if (G.catchupUrl({ url: 'http://x/y', title: 'n' }, s, e, now) !== null) throw new Error('a channel with no catch-up');
+    // the playlist kept by the app: its id and name, and the guide's channel for each
+    const tv = new TVModule({ api: { load: async src => ({ id: 'p2', name: 'Mine', text, source: src, at: 5 }) } });
+    await tv.loadPlaylist('/x/mine.m3u');
+    if (tv.playlistId !== 'p2' || tv.playlistName !== 'Mine' || tv.guideUrls.length !== 2) throw new Error('kept playlist: ' + JSON.stringify({ id: tv.playlistId, name: tv.playlistName, urls: tv.guideUrls }));
+    const want2 = tv.guideWant();
+    if (want2.length !== 6 || want2[0][0] !== 'One.uk' || want2[2][1] !== 'Three') throw new Error('asked of the guide: ' + JSON.stringify(want2.slice(0, 3)));
+    if (tv.applyGuide(['one.uk', '', 'three.x', '', '', '']) !== 2 || tv.channels[0].gid !== 'one.uk' || tv.channels[1].gid) throw new Error('guide channels: ' + JSON.stringify(tv.channels.map(c => c.gid)));
+    tv.guideOwn = 'https://mine.example/g.xml';
+    if (tv.guideUrls.join() !== 'https://mine.example/g.xml') throw new Error('a guide chosen for the playlist is not the one used');
+    // a file's path with spaces in it is one address; web addresses between spaces are several
+    tv.guideOwn = 'C:\\Users\\Bristo Mathew\\TV guide.xml.gz';
+    if (tv.guideUrls.length !== 1 || !/Bristo Mathew/.test(tv.guideUrls[0])) throw new Error('a path with spaces: ' + JSON.stringify(tv.guideUrls));
+    tv.guideOwn = 'http://a.example/x.xml http://b.example/y.xml.gz';
+    if (tv.guideUrls.length !== 2) throw new Error('two web addresses between spaces: ' + JSON.stringify(tv.guideUrls));
+    if (G.clock(Date.UTC(2026, 0, 1, 12, 5) / 1000).length !== 5 || G.dayName(Date.now() / 1000) !== 'Today') throw new Error('clock or day name');
+  });
+
   await step('TV: a playlist that cannot be read leaves the channels there, and the kept copy comes back at the next start', async () => {
     store.clear();
     let answer = { text: LIST, source: 'https://lists.example/a.m3u', at: Date.now() - 7 * 3600 * 1000 };

@@ -36,7 +36,12 @@ contextBridge.exposeInMainWorld('api',{
     onPipState:cb=>on('win:pipState',cb),
   },
   // v3.52.0: playlists for the TV tab, fetched by the app and kept for the next start
-  tv:{ load: source=>inv('tv:load',source), restore: ()=>inv('tv:restore'), forget: ()=>inv('tv:forget') },
+  tv:{ load: source=>inv('tv:load',source), restore: ()=>inv('tv:restore'), forget: ()=>inv('tv:forget'),
+    // v3.65.0: more than one playlist, logos kept on disk, and the TV guide
+    playlists: ()=>inv('tv:playlists'), select: id=>inv('tv:select',id), remove: id=>inv('tv:remove',id), rename: (id,name)=>inv('tv:rename',id,name),
+    setGuide: (id,address)=>inv('tv:setGuide',id,address), logos: urls=>inv('tv:logos',urls),
+    guideLoad: o=>inv('tv:guideLoad',o), guideNow: (gids,t)=>inv('tv:guideNow',gids,t), guideRange: (gids,from,to)=>inv('tv:guideRange',gids,from,to),
+    guideDetail: (gid,s)=>inv('tv:guideDetail',gid,s), guideInfo: ()=>inv('tv:guideInfo'), guideDrop: id=>inv('tv:guideDrop',id), onGuide: cb=>on('tv:guide',cb) },
   // v3.53.0: the Games tab
   games:{ list: ()=>inv('games:list'), get: id=>inv('games:get',id), remove: id=>inv('games:remove',id), core: ()=>inv('games:core'), removeCore: ()=>inv('games:removeCore'),
           addRoms: ()=>inv('games:addRoms'), removeRom: id=>inv('games:removeRom',id), pickFolder: ()=>inv('games:pickFolder'), clearFolder: ()=>inv('games:clearFolder') },
