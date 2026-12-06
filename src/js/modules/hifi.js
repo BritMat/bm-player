@@ -51,12 +51,29 @@ export const resamplerName = caps => caps?.soxr ? 'SoX\'s resampler at its highe
  * (exclusive) -> ok" (v3.66.0). Each format once, in the order asked, the
  * last answer kept: { fmt, container, bits, rate, ok }.
  */
+/**
+ * Whether Windows took a format, from mpv's words after "->". mpv used to
+ * write the code's name (S_OK, AUDCLNT_E_UNSUPPORTED_FORMAT). Newer mpv
+ * writes Windows' own message, in the language of Windows ("The operation
+ * completed successfully. (0x0)"), so the code in brackets decides: below
+ * 0x80000000 is a success (v3.67.0, found by the 3.66.0 laptop check).
+ */
+export function answerOk (s) {
+  const t = String(s || '').trim(), h = /\(0x([0-9a-f]{1,8})\)\s*$/i.exec(t);
+  if (h) return parseInt(h[1], 16) < 0x80000000;
+  return /^(ok|close|s_ok|s_false)\b/i.test(t);
+}
+/** mpv stops at the first format a device takes, so when it opened the device and no answer read as taken, the last one tried was it. */
+export function takenLast (tried) {
+  if (!tried.length || tried.some(t => t.ok)) return tried;
+  return tried.map((t, i) => i === tried.length - 1 ? { ...t, ok: true, guessed: true } : t);
+}
 export function triedFormats (lines) {
   const out = new Map();
   for (const l of lines || []) {
-    const m = /Trying\s+(\S+)\s+(\S+)\s+\((\d+)\/(\d+) bits\)\s+@\s+(\d+)\s*hz\s+\(exclusive\)\s+->\s+(\S+)/i.exec(typeof l === 'string' ? l : l?.text || '');
+    const m = /Trying\s+(\S+)\s+(\S+)\s+\((\d+)\/(\d+) bits\)\s+@\s+(\d+)\s*hz\s+\(exclusive\)\s+->\s+(.*)$/i.exec(typeof l === 'string' ? l : l?.text || '');
     if (!m) continue;
-    const r = { fmt: m[2], container: +m[3], bits: +m[4], rate: +m[5], ok: /^(ok|close|s_ok)\b/i.test(m[6]) };   // mpv says ok, or close (taken all the same), or unsupported
+    const r = { fmt: m[2], container: +m[3], bits: +m[4], rate: +m[5], ok: answerOk(m[6]) };
     const k = r.fmt + '/' + r.container + '/' + r.bits + '@' + r.rate;
     out.delete(k); out.set(k, r);
   }
@@ -163,7 +180,7 @@ export class HiFi {
     const afs = Array.isArray(af) ? af.filter(x => x && x.enabled !== false) : [];
     lines.push(['Played by', 'mpv' + (afs.length ? ', through ' + afs.length + ' filter' + (afs.length > 1 ? 's' : '') + ' (the equalizer and effects)' : ', with no filters') + (vol !== 100 ? ', volume ' + Math.round(vol) + '%' : '') + (speed && speed !== 1 ? ', at ' + speed + '×' : '')]);
     // v3.66.0: what the device was asked for and took, the bits it really uses, and dither where bits are lost
-    const tried = excl ? triedFormats(await this._aoLog()) : [];
+    const tried = excl ? takenLast(triedFormats(await this._aoLog())) : [];
     const took = [...tried].reverse().find(t => t.ok && outP && t.rate === outP.samplerate) || null;
     const fileBits = this._fileBits(codec, inP);
     const outBits = took ? took.bits : depthOf(outP?.format);

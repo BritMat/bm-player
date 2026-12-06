@@ -67,15 +67,60 @@ export function programs (gl) {
 }
 
 /**
+ * v3.67.0: a fence after each step of a scene's first picture, so the next
+ * step waits until the graphics card has really done the last one. Drawing
+ * calls only queue the work: the page goes on at once and the card does it
+ * later. So a pacer that counted the page's frames sent the whole land of
+ * Aurora Lake in a few quick frames, and the window then stood still for
+ * half a second (the 3.66.0 laptop check) while the card caught up, at the
+ * first moment the page needed the picture.
+ *
+ *   gate.busy()   true while the card is still on the last step (asked once a frame)
+ *   gate.mark()   after a step: a fence, sent at once
+ */
+export function gpuGate (gl) {
+  let sync = null, polls = 0, last = 0;
+  return {
+    busy () {
+      if (!sync) return false;
+      let st;
+      try { st = gl.clientWaitSync(sync, 0, 0); } catch (_) { st = gl.WAIT_FAILED; }
+      if (st === gl.TIMEOUT_EXPIRED) { polls++; return true; }
+      try { gl.deleteSync(sync); } catch (_) {}
+      sync = null; last = polls; polls = 0;
+      return false;
+    },
+    mark () {
+      if (sync) { try { gl.deleteSync(sync); } catch (_) {} }
+      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); polls = 0;
+    },
+    /** How many frames the card made the last step wait beyond the next one (0: it kept up). */
+    late: () => last,
+    stop () { if (sync) { try { gl.deleteSync(sync); } catch (_) {} sync = null; } }
+  };
+}
+
+/**
  * v3.65.0: how many bands of a scene's first picture to draw this frame
  * (lake-gl.js, sky-gl.js). One at first, one more each frame while frames
  * come quickly, up to max, and back to one after a frame that came late: a
  * weak graphics card draws a sixteenth of the picture a frame instead of a
  * fifth, so the window never stands still for long while a picture is made.
+ *
+ * v3.67.0: with a gate (gpuGate), paced by the card itself: none while the
+ * card is still on the last bands, one more when it kept up, and back to one
+ * when it made the page wait more than a frame. The caller marks the gate
+ * after drawing.
  */
-export function bandPacer (max = 4) {
-  let n = 1, last = 0;
+export function bandPacer (max = 4, gate = null) {
+  let n = 1, last = 0, started = false;
   return () => {
+    if (gate) {
+      if (gate.busy()) return 0;
+      if (started) { const late = gate.late(); if (late === 0 && n < max) n++; else if (late > 1) n = 1; }
+      started = true;
+      return n;
+    }
     const t = performance.now(), gap = last ? t - last : 0;
     last = t;
     if (gap > 70) n = 1; else if (gap && gap < 34 && n < max) n++;

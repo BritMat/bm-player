@@ -29,7 +29,7 @@
  * without waiting for it (a pixel pack buffer and a fence), not by reading
  * the whole picture back.
  */
-import { programs, bandPacer } from './gl-build.js';
+import { programs, bandPacer, gpuGate } from './gl-build.js';
 import { isShared } from './gl-shared.js';
 
 export function makeSky (canvas, opt) {
@@ -247,7 +247,7 @@ void main(){
 
   // ---------- scene state ----------
   let P, band = 0, bands = 16, ready = false, wind = [0, 0];
-  const perFrame = bandPacer(Math.max(1, (opt.bandsPerStep || 2) * 2));   // v3.65.0: paced by how quickly frames come
+  const gate = gpuGate(gl), perFrame = bandPacer(Math.max(1, (opt.bandsPerStep || 2) * 2), gate);   // v3.67.0: paced by the graphics card
   const cam = opt.song ? [0, 2.9, 0] : [0, 2.75, 0], look = opt.song ? [0, 3.25, 10] : [0, 3.1, 10];
   const peakWorld = () => { const z = 18; return [(opt.peakX - 0.5) * (W / H) / 1.55 * z, z, 5.6, 6.8]; };
   const setU = (pr, extra) => {
@@ -267,13 +267,19 @@ void main(){
 
   const buildStep = () => {
     // render the terrain cache in horizontal bands, a few per frame, so no single draw runs long
-    for (let k = 0, n = perFrame(); k < n && band < bands; k++, band++) {
-      const y0 = Math.floor(CH * band / bands), y1 = Math.floor(CH * (band + 1) / bands);
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, CW, y1 - y0); gl.viewport(0, 0, CW, CH);
-      for (const [C, lit] of [[A, opt.song ? 0.12 : 1], [B, 1.25]]) { if (!C) continue; gl.bindFramebuffer(gl.FRAMEBUFFER, C.f); setU(PT, (u) => gl.uniform1f(u.uLit, lit)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-      gl.disable(gl.SCISSOR_TEST);
+    const n = perFrame();   // 0 while the card is still on the last bands (v3.67.0)
+    if (!n) return;
+    if (band < bands) {
+      for (let k = 0; k < n && band < bands; k++, band++) {
+        const y0 = Math.floor(CH * band / bands), y1 = Math.floor(CH * (band + 1) / bands);
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, CW, y1 - y0); gl.viewport(0, 0, CW, CH);
+        for (const [C, lit] of [[A, opt.song ? 0.12 : 1], [B, 1.25]]) { if (!C) continue; gl.bindFramebuffer(gl.FRAMEBUFFER, C.f); setU(PT, (u) => gl.uniform1f(u.uLit, lit)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gate.mark();
+      return;
     }
-    if (band >= bands && !ready) { ready = true; startCrest(); }
+    if (!ready) { ready = true; startCrest(); }
   };
   let crestY = null, crestSync = null;
   const this_crest = (x) => { const i = Math.max(0, Math.min(CW - 1, Math.round(x * S))); return crestY[i]; };
@@ -347,6 +353,6 @@ void main(){
     set (o) { const rebuild = ['phase', 'accent', 'seed', 'peakX', 'cloud'].some(k => k in o && o[k] !== opt[k]); Object.assign(opt, o); if (rebuild) { phase(); } },
     render,
     // on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
-    stop () { if (crestSync) { try { gl.deleteSync(crestSync); } catch (_) {} crestSync = null; } if (isShared(canvas)) return; const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); canvas.width = 0; canvas.height = 0; }
+    stop () { gate.stop(); if (crestSync) { try { gl.deleteSync(crestSync); } catch (_) {} crestSync = null; } if (isShared(canvas)) return; const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); canvas.width = 0; canvas.height = 0; }
   };
 }

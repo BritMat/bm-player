@@ -806,6 +806,29 @@ async function main() {
     if (f.resamplerOpts({ soxr: true }) !== 'resampler=soxr,precision=28,cheby=1,dither_method=triangular_hp') throw new Error('SoX: ' + f.resamplerOpts({ soxr: true }));
     if (f.resamplerOpts(null) !== f.SWR + ',dither_method=triangular_hp') throw new Error('no SoX: ' + f.resamplerOpts(null));
     if (!/SoX/.test(f.resamplerName({ soxr: true })) || /SoX/.test(f.resamplerName({}))) throw new Error('the resampler named');
+    // v3.67.0: newer mpv writes Windows' own message and the code in brackets (the 3.66.0 laptop check read every answer as refused)
+    const win = f.triedFormats([
+      'Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> AUDCLNT_E_UNSUPPORTED_FORMAT (0x88890008)',
+      'Trying stereo s16 (16/16 bits) @ 48000hz (exclusive) -> Le format n\u2019est pas pris en charge. (0x88890008)',
+      'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> The operation completed successfully. (0x0)',
+    ]);
+    if (win.map(x => x.ok).join() !== 'false,false,true') throw new Error('Windows\' words: ' + JSON.stringify(win));
+    if (f.answerOk('S_OK (0x0)') !== true || f.answerOk('S_FALSE (0x1)') !== true || f.answerOk('E_FAIL (0x80004005)') !== false) throw new Error('the codes');
+    const guess = f.takenLast(f.triedFormats(['Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> ???', 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ???']));
+    if (!guess[1].ok || guess[0].ok || !guess[1].guessed) throw new Error('the last tried taken when nothing read as taken: ' + JSON.stringify(guess));
+  });
+
+  await step('3D scenes: the first picture paced by the graphics card, nothing more sent while it is busy, more when it kept up, one when it was late (v3.67.0)', async () => {
+    const g = await load('src/js/scenes/gl-build.js');
+    // a pretend card: each fence is done after "need" polls
+    let need = 0, polled = 0;
+    const gl = { TIMEOUT_EXPIRED: 1, ALREADY_SIGNALED: 2, WAIT_FAILED: 3, SYNC_GPU_COMMANDS_COMPLETE: 9,
+      fenceSync () { polled = 0; return {}; }, flush () {}, deleteSync () {}, clientWaitSync () { return polled++ < need ? 1 : 2; } };
+    const gate = g.gpuGate(gl), pace = g.bandPacer(4, gate), seq = [];
+    const step = () => { const n = pace(); seq.push(n); if (n) gate.mark(); };
+    for (let i = 0; i < 5; i++) step();
+    need = 3; for (let i = 0; i < 4; i++) step();
+    if (seq.join() !== '1,2,3,4,4,0,0,0,1') throw new Error('the bands each frame: ' + seq.join());
   });
 
   await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {
