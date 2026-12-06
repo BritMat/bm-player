@@ -296,6 +296,63 @@ async function main() {
     tv.stop(); if (tv.isLive || tv.currentChannel) throw new Error('still live after stop');
   });
 
+  // v3.65.0: the TV guide. A playlist's own guide address and catch-up, said once on #EXTM3U or on a
+  // channel, and the address of a past programme in each of the ways playlists ask for it.
+  await step('TV guide: the playlist\'s guide address and catch-up are read, and a past programme\'s address made each way', async () => {
+    const G = await load('src/js/modules/tv-guide.js');
+    const text = [
+      '#EXTM3U url-tvg="https://epg.example/a.xml.gz" x-tvg-url="https://epg.example/b.xml" catchup="shift" catchup-days="2"',
+      '#EXTINF:-1 tvg-id="One.uk" group-title="News",One',
+      'http://tv.example/one.m3u8?token=t',
+      '#EXTINF:-1 tvg-id="two" catchup="append" catchup-source="?start={utc}&end={utcend}&dur={duration:60}" catchup-days="7",Two',
+      'http://tv.example/two.m3u8',
+      '#EXTINF:-1 catchup="default" catchup-source="http://arch.example/{Y}/{m}/{d}/{H}{M}.ts?o=${offset}&d=${duration}" timeshift="1",Three',
+      'http://tv.example/three.ts',
+      '#EXTINF:-1 catchup="flussonic",Four',
+      'http://fs.example/four/index.m3u8?token=x',
+      '#EXTINF:-1 catchup="fs",Five',
+      'http://fs.example/five/mpegts',
+      '#EXTINF:-1 catchup="xc" tvg-shift="-1",Six',
+      'http://xc.example:8080/live/user/pass/123.ts',
+      '',
+    ].join('\n');
+    const ch = await tvMod.parseM3u(text);
+    if (ch.header.guide !== 'https://epg.example/a.xml.gz,https://epg.example/b.xml') throw new Error('the guide addresses: ' + JSON.stringify(ch.header));
+    const [one, two, three, four, five, six] = ch;
+    if (one.cu?.type !== 'shift' || one.cu.days !== 2) throw new Error('catch-up said once for all was not given to a channel: ' + JSON.stringify(one.cu));
+    if (two.cu.type !== 'append' || two.cu.days !== 7) throw new Error('a channel\'s own catch-up: ' + JSON.stringify(two.cu));
+    if (six.shift !== -1) throw new Error('tvg-shift: ' + six.shift);
+    const s = Date.UTC(2026, 11, 5, 9, 30) / 1000, e = s + 3600, now = s + 5400;
+    const want = [
+      [one, 'http://tv.example/one.m3u8?token=t&utc=' + s + '&lutc=' + now],
+      [two, 'http://tv.example/two.m3u8?start=' + s + '&end=' + e + '&dur=60'],
+      [three, 'http://arch.example/2026/12/05/0930.ts?o=5400&d=3600'],
+      [four, 'http://fs.example/four/index-' + s + '-3600.m3u8?token=x'],
+      [five, 'http://fs.example/five/timeshift_abs-' + s + '.ts'],
+      [six, 'http://xc.example:8080/timeshift/user/pass/60/2026-12-05:09-30/123.ts'],
+    ];
+    for (const [c, u] of want) { const got = G.catchupUrl(c, s, e, now); if (got !== u) throw new Error(`${c.title}: ${got} where ${u}`); }
+    // too far back, not started, or no catch-up
+    if (G.catchupUrl(one, now - 3 * 86400, now - 3 * 86400 + 600, now) !== null) throw new Error('older than its days');
+    if (G.catchupUrl(two, now + 60, now + 600, now) !== null) throw new Error('a programme not started yet');
+    if (G.catchupUrl({ url: 'http://x/y', title: 'n' }, s, e, now) !== null) throw new Error('a channel with no catch-up');
+    // the playlist kept by the app: its id and name, and the guide's channel for each
+    const tv = new TVModule({ api: { load: async src => ({ id: 'p2', name: 'Mine', text, source: src, at: 5 }) } });
+    await tv.loadPlaylist('/x/mine.m3u');
+    if (tv.playlistId !== 'p2' || tv.playlistName !== 'Mine' || tv.guideUrls.length !== 2) throw new Error('kept playlist: ' + JSON.stringify({ id: tv.playlistId, name: tv.playlistName, urls: tv.guideUrls }));
+    const want2 = tv.guideWant();
+    if (want2.length !== 6 || want2[0][0] !== 'One.uk' || want2[2][1] !== 'Three') throw new Error('asked of the guide: ' + JSON.stringify(want2.slice(0, 3)));
+    if (tv.applyGuide(['one.uk', '', 'three.x', '', '', '']) !== 2 || tv.channels[0].gid !== 'one.uk' || tv.channels[1].gid) throw new Error('guide channels: ' + JSON.stringify(tv.channels.map(c => c.gid)));
+    tv.guideOwn = 'https://mine.example/g.xml';
+    if (tv.guideUrls.join() !== 'https://mine.example/g.xml') throw new Error('a guide chosen for the playlist is not the one used');
+    // a file's path with spaces in it is one address; web addresses between spaces are several
+    tv.guideOwn = 'C:\\Users\\Bristo Mathew\\TV guide.xml.gz';
+    if (tv.guideUrls.length !== 1 || !/Bristo Mathew/.test(tv.guideUrls[0])) throw new Error('a path with spaces: ' + JSON.stringify(tv.guideUrls));
+    tv.guideOwn = 'http://a.example/x.xml http://b.example/y.xml.gz';
+    if (tv.guideUrls.length !== 2) throw new Error('two web addresses between spaces: ' + JSON.stringify(tv.guideUrls));
+    if (G.clock(Date.UTC(2026, 0, 1, 12, 5) / 1000).length !== 5 || G.dayName(Date.now() / 1000) !== 'Today') throw new Error('clock or day name');
+  });
+
   await step('TV: a playlist that cannot be read leaves the channels there, and the kept copy comes back at the next start', async () => {
     store.clear();
     let answer = { text: LIST, source: 'https://lists.example/a.m3u', at: Date.now() - 7 * 3600 * 1000 };
@@ -707,6 +764,84 @@ async function main() {
     const got = [at(4, 0), at(6, 0), at(12, 0), at(17, 0), at(19, 0)].join(' ');
     if (got !== 'night dawn day dusk night') throw new Error('got ' + got);
     if (LOOKS.map(x => x[0]).join() !== 'photo,print,planes,range' || SKIES[0][0] !== 'auto') throw new Error('looks or times changed');
+  });
+
+  // v3.66.0: hi-res from end to end
+  await step('hi-res: a song in a few letters (FLAC 24/96, MP3 320k, DSD64), and what counts as hi-res', async () => {
+    const h = await load('src/js/modules/hires.js');
+    const cases = [
+      [{ codec: 'FLAC', bits: 24, sampleRate: 96000, lossless: true }, 'a.flac', 'FLAC 24/96', true],
+      [{ codec: 'FLAC', bits: 16, sampleRate: 44100, lossless: true }, 'a.flac', 'FLAC 16/44.1', false],
+      [{ codec: 'MPEG 1 Layer 3', bitrate: 320, sampleRate: 44100, lossless: false }, 'a.mp3', 'MP3 320k', false],
+      [{ codec: 'DSD', bits: 1, sampleRate: 5644800 }, 'a.dsf', 'DSD128', true],
+      [{ codec: 'ALAC', bits: 24, sampleRate: 48000, lossless: true }, 'a.m4a', 'ALAC 24/48', true],
+      [{ codec: 'PCM', bits: 16, sampleRate: 88200 }, 'a.aiff', 'AIFF 16/88.2', true],
+      [{ codec: 'Opus', sampleRate: 48000, bitrate: 160, lossless: false }, 'a.opus', 'Opus 160k', false],
+    ];
+    for (const [t, p, q, hi] of cases) {
+      if (h.qualityOf(t, p) !== q) throw new Error(p + ': ' + h.qualityOf(t, p) + ', not ' + q);
+      if (h.isHiRes(t, p) !== hi) throw new Error(q + ' hi-res should be ' + hi);
+    }
+    if (h.qualityOf(null, 'a.flac') !== '' || h.qualityOf({}, 'a.flac') !== '') throw new Error('a song not read says nothing');
+    if (!/DSD64 \(2\.8 MHz, 1-bit\), played as PCM/.test(h.qualityWords({ codec: 'DSD', bits: 1, sampleRate: 2822400 }, 'x.dff'))) throw new Error('DSD in words: ' + h.qualityWords({ codec: 'DSD', bits: 1, sampleRate: 2822400 }, 'x.dff'));
+    if (!h.NEVER_HIRES.has('mp3') || h.NEVER_HIRES.has('m4a') || h.NEVER_HIRES.has('flac')) throw new Error('the formats never hi-res');
+  });
+
+  await step('hi-fi: the formats mpv put to the device and its answers read from its log, the resampler and dither said to mpv', async () => {
+    const f = await load('src/js/modules/hifi.js');
+    const log = [
+      { prefix: 'ao/wasapi', text: 'requested format: 44100 Hz, stereo channels, s32' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/32 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo float (32/32 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> unsupported' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ok' },
+      { prefix: 'ao/wasapi', text: 'Trying stereo s32 (32/24 bits) @ 48000hz (exclusive) -> close' },
+      'Trying stereo s32 (32/32 bits) @ 44100hz (exclusive) -> unsupported',
+    ];
+    const t = f.triedFormats(log);
+    if (t.length !== 5) throw new Error('each format once: ' + JSON.stringify(t));
+    if (t.find(x => x.bits === 16).ok !== true || t.find(x => x.bits === 24 && x.rate === 44100).ok !== false || t.find(x => x.rate === 48000).ok !== true) throw new Error('the answers: ' + JSON.stringify(t));
+    const words = t.map(f.formatWords);
+    if (!words.includes('24-bit in a 32-bit frame at 44.1 kHz') || !words.includes('32-bit float at 44.1 kHz') || !words.includes('16-bit at 44.1 kHz')) throw new Error('in words: ' + words.join(' / '));
+    if (f.resamplerOpts({ soxr: true }) !== 'resampler=soxr,precision=28,cheby=1,dither_method=triangular_hp') throw new Error('SoX: ' + f.resamplerOpts({ soxr: true }));
+    if (f.resamplerOpts(null) !== f.SWR + ',dither_method=triangular_hp') throw new Error('no SoX: ' + f.resamplerOpts(null));
+    if (!/SoX/.test(f.resamplerName({ soxr: true })) || /SoX/.test(f.resamplerName({}))) throw new Error('the resampler named');
+  });
+
+  await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {
+    const L = await load('src/js/loudness.js');
+    const a = L.albumLoudness([{ lufs: -10, peak: 0.9, dur: 100 }, { lufs: -20, peak: 0.5, dur: 100 }]);
+    if (!a || a.lufs !== -12.6 || a.peak !== 0.9) throw new Error('two songs: ' + JSON.stringify(a));
+    const b = L.albumLoudness([{ lufs: -10, dur: 300 }, { lufs: -20, dur: 10 }]);
+    if (!(b.lufs > -10.5 && b.lufs < -10)) throw new Error('a long song weighs more: ' + JSON.stringify(b));
+    if (L.albumLoudness([{ lufs: -10, dur: 100 }, { lufs: NaN, dur: 100 }]) !== null || L.albumLoudness([{ lufs: -10, dur: 100 }]) !== null) throw new Error('a song not measured, or one song alone, gives no album');
+    let r = L.levelFor('album', {}, { lufs: -12, peak: 0.5 }, { lufs: -14, peak: 0.9 });
+    if (r.db !== -4 || r.from !== 'measured album') throw new Error('album mode with a measured album: ' + JSON.stringify(r));
+    r = L.levelFor('album', { rgAlbum: -6, rgAlbumPeak: 0.8 }, { lufs: -12 }, { lufs: -14 });
+    if (r.db !== -6 || r.from !== 'album tags') throw new Error('album tags first: ' + JSON.stringify(r));
+    r = L.levelFor('track', {}, { lufs: -12, peak: 0.5 }, { lufs: -14 });
+    if (r.db !== -6 || r.from !== 'measured') throw new Error('song mode keeps the song\'s own: ' + JSON.stringify(r));
+    // the leveller takes what was measured ahead, and an album from its peers
+    const lv = new L.Leveller(null, { tags: p => ({ a: { album: 'X' }, b: { album: 'X' } }[p] || null), peers: () => [{ path: 'a', dur: 100 }, { path: 'b', dur: 100 }] });
+    lv.addAhead({ a: { lufs: -10, peak: 0.9 }, b: { lufs: -20, peak: 0.5 }, c: { lufs: NaN } });
+    lv.mode = 'track'; if (lv.level('b').db !== 2 || lv.level('b').from !== 'measured') throw new Error('a song measured ahead: ' + JSON.stringify(lv.level('b')));
+    lv.mode = 'album'; if (lv.level('b').db !== -5.4 || lv.level('b').from !== 'measured album') throw new Error('its album: ' + JSON.stringify(lv.level('b')));
+    if (lv.ahead.c) throw new Error('a measurement that is not a number was kept');
+  });
+
+  await step('the phone\'s OPRA reader finds headphones and reads a curve as the desktop\'s does', async () => {
+    const o = await load('src/js/modules/opra-db.js');
+    const text = [
+      { type: 'vendor', id: 'sennheiser', data: { name: 'Sennheiser' } },
+      { type: 'product', id: 'hd600', data: { name: 'HD 600', vendor_id: 'sennheiser', type: 'headphones', subtype: 'over_the_ear' } },
+      { type: 'product', id: 'hd650', data: { name: 'HD 650', vendor_id: 'sennheiser' } },
+      { type: 'eq', id: 'hd600-x', data: { type: 'parametric_eq', product_id: 'hd600', author: 'oratory1990', details: 'Harman', parameters: { gain_db: -6.1, bands: [{ type: 'low_shelf', frequency: 105, gain_db: 5.5, q: 0.71 }, { type: 'peak_dip', frequency: 2500, gain_db: -2, q: 1.2 }, { type: 'band_pass', frequency: 300, gain_db: 1 }] } } },
+    ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n';
+    const db = o.parse(text), found = o.search(db, 'senn 600');
+    if (found.length !== 1 || found[0].vendor !== 'Sennheiser' || found[0].eqs[0].author !== 'oratory1990') throw new Error('search: ' + JSON.stringify(found));
+    if (o.search(db, 'hd 650').length !== 0) throw new Error('headphones with no curve are not offered');
+    const c = o.curve(db, 'hd600-x');
+    if (c.name !== 'Sennheiser HD 600' || c.gain !== -6.1 || c.bands.length !== 2 || c.bands[0][0] !== 'lowshelf' || c.skipped !== 1) throw new Error('the curve: ' + JSON.stringify(c));
   });
 
   const bad = results.filter(r => !r).length;

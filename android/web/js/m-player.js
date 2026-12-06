@@ -29,7 +29,7 @@ import { call, on } from './m-android.js';
 import { lib } from './m-library.js';
 import { toast, fmtTime } from './m-ui.js';
 
-const KEEP = 'bm_m_queue', SPEED = 'bm_m_speed', EQ = 'bm_m_eq', KEEPQ = 'bm_m_keepq', SOUND = 'bm_m_sound', FLOW = 'bm_m_flow', HIFI = 'bm_m_hifi';
+const KEEP = 'bm_m_queue', SPEED = 'bm_m_speed', EQ = 'bm_m_eq', KEEPQ = 'bm_m_keepq', SOUND = 'bm_m_sound', FLOW = 'bm_m_flow', HIFI = 'bm_m_hifi', HP = 'bm_m_hp';   // v3.66.0: headphone correction, by way out
 const listeners = new Map();
 
 /** Whether the queue is kept for the next time the app opens (Settings, v3.43.0). */
@@ -380,7 +380,13 @@ export const player = {
     const e = this.engine, w = this.way || {}, out = this.outName(w) || 'the phone';
     if (e?.native) {
       const fx = e.pure ? ', with nothing in the way' : e._af ? ', through the equaliser and the effects chosen' + (e.guarded ? ' and the peak limiter' : '') : ', with no effects';
-      return 'mpv plays the song in Android' + fx + ', then Android to ' + out.toLowerCase() + (w.musicRate ? ' at ' + (w.musicRate / 1000) + ' kHz' : '') + '. Not bit-perfect: Android mixes all sound together.';
+      // v3.66.0: what the song is and how mpv sends it on (HiResOut.java): AAudio for a hi-res song, and a USB DAC at its rate
+      const h = e.hires || {}, k = r => (r / 1000) + ' kHz';
+      const song = h.rate ? 'A ' + (h.bits ? h.bits + '-bit ' : '') + 'song at ' + k(h.rate) + '. ' : '';
+      const by = h.ao === 'aaudio' ? ', sent on by AAudio at its own rate' + (h.bits > 16 ? ' in 32-bit' : '')
+        : h.hiRes && !e._af ? ', sent on by AudioTrack, which takes it down to 16-bit and at most ' + k(48000) + ' on this Android' : '';
+      if (h.usb) return song + 'mpv plays it in Android' + fx + by + '. Then ' + h.usb + '.' + (/bit-perfect:/.test(h.usb) ? '' : ' Not bit-perfect: Android mixes all sound together.');
+      return song + 'mpv plays it in Android' + fx + by + ', then Android to ' + out.toLowerCase() + (w.musicRate ? ' at ' + (w.musicRate / 1000) + ' kHz' : '') + '. Not bit-perfect: Android mixes all sound together.';
     }
     if (!e?.available) return 'From the song to ' + out.toLowerCase() + ' by Android, as it is.';
     if (e.plain) return (e.pure ? 'Pure: ' : 'For now: ') + 'the song goes to Android at its own rate, with nothing in the way, then to ' + out.toLowerCase() + (w.musicRate ? ', which Android runs at ' + (w.musicRate / 1000) + ' kHz' : '') + '.';
@@ -388,10 +394,23 @@ export const player = {
     return 'The app\'s engine at ' + (r ? r / 1000 + ' kHz' : 'its own rate') + (e.chain?.live?.length ? ', through ' + e.chain.live.join(', ') : ', with no effects') + (e.guarded ? ' and the peak limiter' : '') + ', then Android to ' + out.toLowerCase() + (w.musicRate ? ' at ' + (w.musicRate / 1000) + ' kHz' : '') + '. Not bit-perfect: Android mixes all sound together.';
   },
 
+  /**
+   * Headphone correction (v3.66.0, m-sound.js): a curve from OPRA for each
+   * way out, as on the desktop, kept: put on the headphones it was chosen
+   * for and it comes on, take them off and it goes.
+   */
+  hpAll () { try { const o = JSON.parse(localStorage.getItem(HP) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } },
+  hpNow () { return this.hpAll()[this.outName() || 'The phone'] || null; },
+  setHp (curve) {
+    const all = this.hpAll(), k = this.outName() || 'The phone';
+    if (curve) all[k] = curve; else delete all[k];
+    try { localStorage.setItem(HP, JSON.stringify(all)); } catch (_) {}
+    this.setSound({});
+  },
   // v3.59.0: the key (semitones, the speed kept) and the voice changer, not kept between runs
   sound () {
     const hf = this.hifi || this.hifiGet();
-    const now = { key: this._key || 0, voicefx: this._vfx || 'off', headroom: hf.headroom, crossfeed: hf.crossfeed };
+    const now = { key: this._key || 0, voicefx: this._vfx || 'off', headroom: hf.headroom, crossfeed: hf.crossfeed, hp: this.hpNow() };
     try { const o = JSON.parse(localStorage.getItem(SOUND) || '{}'); return { mode: typeof o.mode === 'string' ? o.mode : 'off', voice: o.voice === true, night: o.night === true, ...now }; }
     catch (_) { return { mode: 'off', voice: false, night: false, ...now }; }
   },
@@ -480,6 +499,8 @@ export const player = {
       const used = this.presets.outputChanged(now);
       if (used) { this.setEQ(this.presets.eq.slice(), used, this.presets.preamp); toast(now + ': the ' + used + ' equaliser', 2500); this.emit('eq'); }
     }
+    // v3.66.0: this way out's headphone correction, or none
+    if (now !== was) { const hp = this.hpNow(); this.setSound({}); if (hp) toast((now || 'The phone') + ': correction for ' + hp.name, 2500); }
     // Taken by a call or another app, the headset's call channel carries all
     // the sound: nothing here can change that, and it is said once.
     if (d.callChannel && !this.micOn && !this._toldCall) {

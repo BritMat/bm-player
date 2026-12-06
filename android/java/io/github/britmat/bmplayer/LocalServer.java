@@ -44,6 +44,10 @@ import java.util.Map;
  *                             the app read it
  *   /net/lrclib/api/...       LRCLIB (lrclib.net), asked by Java with the
  *                             app's name as LRCLIB asks, for lyrics
+ *   /net/opra/database_v1.jsonl  OPRA's database of headphone EQ curves
+ *                             (v3.66.0), fetched by Java from the mirror OPRA
+ *                             asks open-source players to use, with the
+ *                             app's name, kept two weeks
  *
  * Nothing else is loaded from anywhere: a request for any other address
  * gets an empty answer, so nothing leaves the phone but the lyrics lookups
@@ -93,6 +97,7 @@ final class LocalServer {
             if (path.startsWith("/thumb/")) return thumb(path, u);
             if (path.startsWith("/api/")) return api(path, u);
             if (path.startsWith("/net/lrclib/")) return lrclib(u);
+            if (path.equals("/net/opra/database_v1.jsonl")) return opra();   // v3.66.0
             return asset(path);
         } catch (SecurityException e) {
             BMLog.w(path + ": not allowed (" + e.getMessage() + ")");
@@ -278,6 +283,74 @@ final class LocalServer {
             return text(599, "LRCLIB could not be reached: " + e.getMessage());
         } finally {
             if (c != null) c.disconnect();
+        }
+    }
+
+    // ── OPRA (v3.66.0) ───────────────────────────────────────────────
+    private static final String[] OPRA_URLS = { "https://opra.roonlabs.net/database_v1.jsonl", "http://opra.roonlabs.net/database_v1.jsonl" };
+    private static final long OPRA_STALE = 14L * 24 * 3600 * 1000;
+    private static final Object OPRA_LOCK = new Object();
+
+    /**
+     * OPRA's database for headphone correction (m-sound.js): the copy kept,
+     * fetched first when there is none or it is two weeks old. The copy kept
+     * is used when the mirror cannot be reached. 599: none at all.
+     */
+    private WebResourceResponse opra() {
+        java.io.File f = new java.io.File(new java.io.File(app.getFilesDir(), "opra"), "database_v1.jsonl");
+        if (!f.isFile() || System.currentTimeMillis() - f.lastModified() > OPRA_STALE) {
+            try { fetchOpra(f); }
+            catch (IOException e) {
+                BMLog.w("OPRA not reached: " + e.getMessage());
+                if (!f.isFile()) return text(599, "OPRA could not be reached: " + e.getMessage());
+            }
+        }
+        try {
+            Map<String, String> h = new HashMap<String, String>();
+            h.put("Cache-Control", "no-store");
+            return new WebResourceResponse("application/x-ndjson", "utf-8", 200, "OK", h, new java.io.FileInputStream(f));
+        } catch (IOException e) { return text(500, "OPRA's database could not be read."); }
+    }
+
+    private static void fetchOpra(java.io.File f) throws IOException {
+        synchronized (OPRA_LOCK) {
+            if (f.isFile() && System.currentTimeMillis() - f.lastModified() <= OPRA_STALE) return;   // fetched while this waited
+            java.io.File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder for it");
+            java.io.File part = new java.io.File(f.getPath() + ".part");
+            IOException last = null;
+            for (String url : OPRA_URLS) {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(60000);
+                    c.setRequestProperty("User-Agent", "BM Player " + BuildInfo.VERSION_NAME + " for Android (https://github.com/BritMat/bm-player)");
+                    int code = c.getResponseCode();
+                    if (code != 200) { last = new IOException("the OPRA mirror answered " + code); continue; }
+                    long n = 0;
+                    byte[] head = new byte[200000];
+                    int headLen = 0;
+                    InputStream in = c.getInputStream();
+                    java.io.FileOutputStream out = new java.io.FileOutputStream(part);
+                    try {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) {
+                            if (headLen < head.length) { int k = Math.min(r, head.length - headLen); System.arraycopy(buf, 0, head, headLen, k); headLen += k; }
+                            out.write(buf, 0, r);
+                            n += r;
+                            if (n > 96L * 1024 * 1024) throw new IOException("too large");
+                        }
+                    } finally { out.close(); in.close(); }
+                    if (!new String(head, 0, headLen, "UTF-8").contains("\"type\":\"product\"")) { last = new IOException("what came back was not the OPRA database"); part.delete(); continue; }
+                    if (!part.renameTo(f)) { f.delete(); if (!part.renameTo(f)) throw new IOException("it could not be kept"); }
+                    BMLog.i("OPRA: the database fetched, " + (n / 1024) + " KB");
+                    return;
+                } catch (IOException e) { last = e; part.delete(); }
+                finally { if (c != null) c.disconnect(); }
+            }
+            throw last != null ? last : new IOException("the OPRA mirror could not be reached");
         }
     }
 

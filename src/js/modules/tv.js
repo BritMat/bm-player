@@ -64,6 +64,11 @@ function extinf(line) {
       else if (k === 'tvg-logo') out.logo = m[2].trim();
       else if (k === 'tvg-id') out.id = m[2].trim();
       else if (k === 'tvg-name') out.name = m[2].trim();
+      // v3.65.0: catch-up (past programmes from the guide), in the ways players write it
+      else if (k === 'catchup' || k === 'catchup-type') out.cuType = m[2].trim().toLowerCase();
+      else if (k === 'catchup-source') out.cuSource = m[2].trim();
+      else if (k === 'catchup-days' || k === 'timeshift' || k === 'tvg-rec') out.cuDays = parseFloat(m[2]) || 0;
+      else if (k === 'tvg-shift') out.shift = parseFloat(m[2]) || 0;
     }
   }
   return out;
@@ -90,9 +95,26 @@ function channel(url, p) {
   const group = p.group || 'Uncategorized';
   const ch = { url, title, group, logo: p.logo || '', key: (title + '\n' + group).toLowerCase() };
   if (p.id) ch.id = p.id;
+  if (p.name && p.name !== title) ch.name = p.name;
   if (ua) ch.ua = ua;
   if (ref) ch.ref = ref;
+  if (p.cuType || p.cuSource || p.cuDays) ch.cu = { type: p.cuType || '', source: p.cuSource || '', days: p.cuDays || 0 };
+  if (p.shift) ch.shift = p.shift;
   return ch;
+}
+
+/** The playlist's own line, #EXTM3U, read for its guide address and catch-up for every channel (v3.65.0). */
+function header(line) {
+  const out = {}; const re = /([a-zA-Z0-9_-]+)="([^"]*)"/g; let m;
+  while ((m = re.exec(line))) {
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === 'url-tvg' || k === 'x-tvg-url' || k === 'tvg-url') out.guide = (out.guide ? out.guide + ',' : '') + v;
+    else if (k === 'catchup' || k === 'catchup-type') out.cuType = v.toLowerCase();
+    else if (k === 'catchup-source') out.cuSource = v;
+    else if (k === 'catchup-days' || k === 'timeshift' || k === 'tvg-rec') out.cuDays = parseFloat(v) || 0;
+    else if (k === 'tvg-shift') out.shift = parseFloat(v) || 0;
+  }
+  return out;
 }
 
 /**
@@ -102,6 +124,7 @@ function channel(url, p) {
  */
 export async function parseM3u(text, { slice = TUNE.slice, onProgress } = {}) {
   const out = [];
+  out.header = {};
   let p = {}, at = 0, t0 = now();
   const n = text.length;
   while (at < n) {
@@ -112,6 +135,7 @@ export async function parseM3u(text, { slice = TUNE.slice, onProgress } = {}) {
     if (!line) continue;
     if (line.charCodeAt(0) === 35) {            // #
       if (line.startsWith('#EXTINF:')) p = Object.assign(extinf(line), { ua: p.ua, ref: p.ref, grp: p.grp });
+      else if (line.startsWith('#EXTM3U')) out.header = Object.assign(out.header, header(line));
       else if (line.startsWith('#EXTGRP:')) p.grp = line.slice(8).trim();
       else if (line.startsWith('#EXTVLCOPT:')) {
         const o = line.slice(11), eq = o.indexOf('=');
@@ -123,6 +147,12 @@ export async function parseM3u(text, { slice = TUNE.slice, onProgress } = {}) {
       continue;
     }
     if (!p.group && p.grp) p.group = p.grp;
+    // catch-up and the guide's time shift said once for the whole playlist
+    const H = out.header;
+    if (H.cuType && !p.cuType) p.cuType = H.cuType;
+    if (H.cuSource && !p.cuSource) p.cuSource = H.cuSource;
+    if (H.cuDays && !p.cuDays) p.cuDays = H.cuDays;
+    if (H.shift && !p.shift) p.shift = H.shift;
     out.push(channel(line, p));
     p = {};
     if (slice > 0 && (out.length & 255) === 0 && now() - t0 > slice) {
@@ -159,6 +189,29 @@ export class TVModule {
     this._loading = 0;
     this.source = '';       // where the playlist is from: an address or a file
     this.loadedAt = 0;      // when it was last fetched
+    this.header = {};       // v3.65.0: the playlist's own line (its guide address)
+    this.playlistId = '';   // v3.65.0: which of the playlists kept
+    this.playlistName = '';
+    this.guideOwn = '';     // a guide address chosen for this playlist ('' for the playlist's own)
+  }
+
+  /** The guide addresses: the one chosen for the playlist, else the playlist's own. */
+  get guideUrls() {
+    // more than one, between commas (or spaces between web addresses); a file's path may have spaces in it
+    const parts = String(this.guideOwn || this.header.guide || '').split(',').flatMap(x => /\s/.test(x.trim()) && (x.match(/https?:\/\//gi) || []).length > 1 ? x.trim().split(/\s+/) : [x.trim()]);
+    return parts.filter(u => /^https?:\/\//i.test(u) || /^(\/|[a-zA-Z]:[\\/])/.test(u));
+  }
+
+  /** What the guide is asked for: each channel's tvg-id, its name and its tvg-name, in the playlist's order. */
+  guideWant() { return this._channels.map(ch => [ch.id || '', ch.title || '', ch.name || '']); }
+
+  /** The guide's channel for each channel (gids in the playlist's order), from tv:guideLoad. */
+  applyGuide(gids) {
+    const list = this._channels, n = Math.min(list.length, gids?.length || 0);
+    let found = 0;
+    for (let i = 0; i < list.length; i++) { const g = i < n ? gids[i] : ''; if (g) { list[i].gid = g; found++; } else delete list[i].gid; }
+    this.guideMatched = found;
+    return found;
   }
 
   get channels() { return this._filtered; }
@@ -174,8 +227,11 @@ export class TVModule {
   /** A playlist from the web, fetched long enough ago to fetch again. */
   get needsRefresh() { return /^https?:/i.test(this.source) && Date.now() - this.loadedAt > TUNE.refreshAfter; }
 
-  _take(channels, source, at) {
+  _take(channels, source, at, meta = {}) {
     this._channels = channels;
+    this.header = channels.header || {};
+    this.playlistId = meta.id || ''; this.playlistName = meta.name || ''; this.guideOwn = meta.guide || '';
+    this.guideMatched = 0;
     this._sorted = {};
     const gset = new Set();
     for (const ch of channels) gset.add(ch.group);
@@ -194,12 +250,12 @@ export class TVModule {
     const had = this._channels.length > 0;
     this._loadError = null;
     this._onStatus('loading', had && source === this.source ? 'Updating the playlist…' : 'Loading the playlist…');
-    let text = '', at = Date.now();
+    let text = '', at = Date.now(), meta = {};
     try {
       if (this._api?.load) {
         const r = await this._api.load(source);
         if (!r || r.error) throw new Error(r?.error || 'no answer');
-        text = r.text; at = r.at || at;
+        text = r.text; at = r.at || at; meta = { id: r.id, name: r.name, guide: r.guide };
       } else {
         // no app behind the page (a browser, a test): the page's own fetch
         const web = /^https?:/i.test(source);
@@ -224,7 +280,7 @@ export class TVModule {
       this._onStatus(had ? 'kept' : 'error', had ? 'That playlist has no channels in it. These are the channels from before.' : 'That playlist has no channels in it.');
       return { channels: this._channels, error: this._loadError, kept: had };
     }
-    this._take(channels, source, at);
+    this._take(channels, source, at, meta);
     if (this._api?.load) { try { localStorage.removeItem(STORAGE_PLAYLIST); } catch (_) {} }
     else if (channels.length <= 5000) this._saveJson(STORAGE_PLAYLIST, { source, channels: channels.map(({ key, ...c }) => c), ts: at });
     this._onStatus('done', `${channels.length.toLocaleString()} channels loaded`);
@@ -235,12 +291,27 @@ export class TVModule {
   async restore() {
     try {
       const r = this._api?.restore ? await this._api.restore() : null;
-      if (r?.text) {
-        const channels = await parseM3u(r.text);
-        if (channels.length) { this._take(channels, r.source, r.at); return true; }
-      }
+      if (r?.text && await this._takeKept(r)) return true;
     } catch (_) {}
     return this.restoreFromCache();
+  }
+
+  /** A playlist the app kept (tv:restore, tv:select) put in place. */
+  async _takeKept(r) {
+    const channels = await parseM3u(r.text);
+    if (!channels.length) return false;
+    this._take(channels, r.source, r.at, { id: r.id, name: r.name, guide: r.guide });
+    return true;
+  }
+
+  /** Another of the playlists kept, shown instead (v3.65.0). */
+  async selectPlaylist(id) {
+    if (!this._api?.select) return false;
+    this._onStatus('loading', 'Opening the playlist…');
+    const r = await this._api.select(id);
+    const ok = !!(r?.text && await this._takeKept(r));
+    this._onStatus(ok ? 'done' : 'error', ok ? `${this.totalChannels.toLocaleString()} channels` : 'That playlist could not be opened');
+    return ok;
   }
 
   /** What the page's storage held (before v3.52.0, and where there is no app behind the page). */

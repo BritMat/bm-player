@@ -49,6 +49,13 @@ try {
   // the lyrics kept on the phone (v3.50.0), with a stand-in for Android's Context
   execFileSync('javac', ['-encoding', 'UTF-8', '-d', out, path.join(pkg, 'LyricsStore.java'), path.join(ROOT, 'android', 'test', 'stub', 'android', 'content', 'Context.java'), path.join(ROOT, 'android', 'test', 'TestLyricsStore.java')], { stdio: 'inherit' });
   execFileSync('java', ['-cp', out, 'io.github.britmat.bmplayer.TestLyricsStore'], { stdio: 'inherit' });
+  // v3.66.0: HiResOut's choice for a USB DAC, compiled against Android's own classes where the APK build has fetched them
+  const jar = path.join(ROOT, 'dist', 'android-cache', 'android-34.jar');
+  if (fs.existsSync(jar)) {
+    const sep = process.platform === 'win32' ? ';' : ':';
+    execFileSync('javac', ['-encoding', 'UTF-8', '-cp', jar, '-d', out, path.join(pkg, 'HiResOut.java'), path.join(pkg, 'BMLog.java'), path.join(ROOT, 'android', 'java', 'is', 'xyz', 'mpv', 'MPVLib.java'), path.join(ROOT, 'android', 'test', 'TestHiResOut.java')], { stdio: 'inherit' });
+    execFileSync('java', ['-cp', out + sep + jar, 'io.github.britmat.bmplayer.TestHiResOut'], { stdio: 'inherit' });
+  } else console.log('HiResOut: skipped (Android\'s classes are fetched by the APK build)');
 } catch (e) {
   console.log('stream-check: FAILED');
   process.exitCode = 1;

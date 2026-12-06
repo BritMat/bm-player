@@ -796,6 +796,7 @@ function blankStrings (src) {
   const ROUTERS = new Set([
     'togglePlay', 'seekTo', 'seekBy', 'setVolume', 'toggleMute', 'trackStep',
     'stop', '_stopAllAudio', 'toggle', 'play',
+    'pureVolume',   // v3.66.0: setVolume's own step for a bit-perfect song, which only mpv plays
   ]);
   const TRANSPORT = /\bcmd\(\s*(?:'seek'|'stop'|'playlist-(?:prev|next)'|'cycle'\s*,\s*'(?:pause|mute)'|'set_property'\s*,\s*'(?:time-pos|volume|mute|pause)')/;
   const ALSO = /\bcmd\(\s*dir\s*>\s*0\s*\?\s*'playlist-next'/;          // trackStep's ternary

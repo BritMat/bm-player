@@ -28,6 +28,8 @@
   padding: 6px 12px; margin: 0 4px; border-radius: 6px;
   font-size: 12.5px; color: var(--text); cursor: pointer; user-select: none;
 }
+/* v3.66.0: an option that belongs to the one above it (Hi-res with effects, under Bit-perfect songs) */
+.ctx-checkbox.hifi-sub { margin-left: 22px; }
 .ctx-checkbox:hover { background: var(--hover); }
 .ctx-checkbox input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; cursor: pointer; }
 
@@ -208,6 +210,74 @@
 .tv-ch-fav.active { color: var(--accent); opacity: 1; }
 #btn-tv-logos[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #btn-tv-reload[hidden] { display: none; }
+
+/* v3.65.0: more than one playlist, and the TV guide. The grid's sizes are
+   tv-tab.js's (ROW 56, the channel column 220 px, 4 px a minute). */
+#tv-playlist[hidden], #btn-tv-remove[hidden], .tv-views[hidden], .tv-grid[hidden] { display: none; }
+#tv-playlist { max-width: 200px; }
+.tv-views { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.tv-view-btn { height: 28px; padding: 0 12px; border: 0; background: none; color: var(--text-muted); font: 500 12px var(--font-ui, inherit); cursor: pointer; }
+.tv-view-btn + .tv-view-btn { border-left: 1px solid var(--border); }
+.tv-view-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.tv-view-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tv-guide-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-guide-text:empty { display: none; }
+.tv-guide-btn { flex-shrink: 0; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text-muted); font: 500 11px var(--font-ui, inherit); cursor: pointer; }
+.tv-guide-btn:hover { color: var(--text); border-color: var(--accent); }
+.tv-guide-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tv-guide-own { font-size: 11.5px; color: var(--text-muted); margin: 8px 0 4px; overflow-wrap: anywhere; }
+/* now and next on a channel's row */
+.tv-ch-play.has-guide { grid-template-columns: 44px 36px minmax(0, 1fr) minmax(0, 34%); }
+.tv-ch-now { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--text-muted); margin-top: 2px; min-width: 0; }
+.tv-ch-prog { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); opacity: .86; }
+.tv-ch-end { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.tv-ch-bar { display: block; height: 2px; margin-top: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-muted) 25%, transparent); overflow: hidden; }
+.tv-ch-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.tv-ch-next { min-width: 0; font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-ch-next b { font-weight: 550; font-variant-numeric: tabular-nums; color: var(--text); opacity: .7; margin-right: 5px; }
+/* the grid of the day */
+.tv-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tv-grid-days { display: flex; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.tv-grid-day { height: 26px; padding: 0 11px; border-radius: 13px; border: 1px solid var(--border); background: none; color: var(--text-muted); font: 500 12px var(--font-ui, inherit); cursor: pointer; }
+.tv-grid-day[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tv-grid-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tv-grid-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; overflow-anchor: none; }
+.tv-grid-sizer { position: relative; }
+.tv-grid-ruler { position: sticky; top: 0; z-index: 3; height: 30px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.tv-grid-hour { position: absolute; top: 0; height: 30px; line-height: 30px; padding-left: 6px; border-left: 1px solid var(--border); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; box-sizing: border-box; }
+.tv-grid-hour.half { border-left-style: dotted; color: transparent; }
+.tv-grid-corner { position: sticky; left: 0; z-index: 4; display: block; width: 220px; height: 30px; background: var(--surface); border-right: 1px solid var(--border); }
+.tv-grid-rows { position: absolute; left: 0; right: 0; top: 30px; }
+.tv-grid-row { position: absolute; left: 0; height: 56px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); contain: layout; }
+.tv-grid-ch { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 10px; width: 220px; height: 55px; padding: 0 10px; box-sizing: border-box;
+  background: var(--surface); border-right: 1px solid var(--border); border: 0; border-right: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tv-grid-ch:hover { background: var(--hover); }
+.tv-grid-ch .tv-ch-title { font-size: 12.5px; }
+.tv-grid-ch .tv-ch-logo { width: 30px; height: 30px; font-size: 11px; border-radius: 8px; }
+.tv-grid-prog { position: absolute; top: 4px; height: 47px; box-sizing: border-box; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 80%, var(--text) 4%); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.tv-grid-prog:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.tv-grid-prog:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tv-grid-prog.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.tv-grid-prog.past { opacity: .55; }
+.tv-grid-prog.past.can { opacity: .8; }
+.tv-grid-prog b { display: block; font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-grid-prog span { display: block; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tv-grid-empty { position: absolute; top: 18px; font-size: 11.5px; color: var(--text-muted); }
+.tv-grid-now { position: absolute; top: 0; width: 2px; margin-left: -1px; background: var(--accent); z-index: 1; pointer-events: none; }
+.tv-grid-now[hidden] { display: none; }
+/* a programme's card */
+.tv-pop { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 32px); padding: 14px 16px 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface); box-shadow: 0 18px 50px rgba(0,0,0,.35); color: var(--text); }
+.tv-pop.hidden { display: none; }
+.tv-pop-when { margin: 0; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tv-pop-title { margin: 4px 0 2px; font: 600 15px/1.3 var(--font-ui, inherit); }
+.tv-pop-sub { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.tv-pop-sub:empty, .tv-pop-desc:empty { display: none; }
+.tv-pop-desc { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; max-height: 9.5em; overflow: auto; color: var(--text); opacity: .9; }
+.tv-pop-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.tv-pop-acts [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .tv-grid-scroll { scroll-behavior: auto; } }
 
 /* ── History panel ──────────────────────────────────────────────── */
 .history-list, .bookmarks-list { display: flex; flex-direction: column; gap: 2px; }

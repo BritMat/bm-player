@@ -24,6 +24,7 @@
  * make() gives null without WebGL2.
  */
 import { programs } from './gl-build.js';
+import { isShared } from './gl-shared.js';
 
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, tap: 'touch', petals: true, dance: true, seed: 5, speed: 1, level: null, fish: 7 }, opt || {});
@@ -96,10 +97,13 @@ uniform vec4 uPad[${NP}];             // x, y, radius, turn
 uniform vec4 uRing[8];                // x, y, start, strength
 uniform vec4 uBit[16];                // petals and food: x, y, turn, kind (1 petal, 2 food)
 uniform float uLevel;
+/* v3.65.0: the window's width over its height, a uniform: written into the source it made the
+   program new for every window shape, built again on each maximise and restore */
+uniform float uAR;
 out vec4 o;
 const vec3 MOON = normalize(vec3(-0.35, 0.45, 1.));
 /* a stone lantern on the bank, just past the top right corner */
-const vec2 LANT = vec2(${(0.5 * AR + 0.04).toFixed(3)}, 0.43);
+#define LANT vec2(0.5 * uAR + 0.04, 0.43)
 vec3 gLight; float gLant;
 float lantAt(vec2 p){ float d = length(p - LANT); return exp(-d * 2.6) / (1. + 2. * exp(-d * 9.)); }
 vec3 lightAt(vec2 p){ float l = lantAt(p); return vec3(0.07, 0.095, 0.15) + vec3(1., 0.6, 0.28) * l * 1.2; }
@@ -306,7 +310,7 @@ void main(){
   float glintL = pow(max(dot(reflect(-normalize(vec3(LANT - p, 0.4)), N), V), 0.), 60.) * gLant;
   col += vec3(1., 0.66, 0.3) * glintL * 1.6;
   // the shadow of a tree over the far corner
-  float tr = -p.x / ${AR.toFixed(3)} * 1.6 + p.y;
+  float tr = -p.x / uAR * 1.6 + p.y;
   float branch = smoothstep(0.5, 0.6, fbm(p * 3.2 + vec2(1.3, 7.1)) + 0.5 * smoothstep(0.1, 0.9, tr)) * smoothstep(0.2, 0.9, tr);
   col *= 1. - branch * 0.5;
   // a vignette, and the camera's curve
@@ -328,7 +332,8 @@ void main(){
   const floorFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, floorFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, floorT, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   let floorDone = false, lost = false;
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+  const onLost = e => { e.preventDefault(); lost = true; };
+  canvas.addEventListener('webglcontextlost', onLost);
 
   // ---------- the fish ----------
   const KINDS = [0, 1, 2, 3, 4, 5, 6, 0];
@@ -416,7 +421,7 @@ void main(){
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, CW, CH);
     const u = P.main.u;
     gl.useProgram(P.main.p);
-    gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uTime, t); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uLevel, level); gl.uniform1i(u.uOne, 1);
+    gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uTime, t); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uLevel, level); gl.uniform1i(u.uOne, 1); gl.uniform1f(u.uAR, AR);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, floorT); gl.uniform1i(u.uFloor, 0);
     const fp = new Float32Array(NF * K * 2), fi = new Float32Array(NF * 4);
     fish.forEach((f, k) => {
@@ -452,6 +457,7 @@ void main(){
     render,
     tap,
     set (o) { for (const k of ['tap', 'petals', 'dance']) if (k in o) opt[k] = o[k]; },
-    stop () { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    // v3.65.0: on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
+    stop () { canvas.removeEventListener('webglcontextlost', onLost); if (isShared(canvas)) return; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
   };
 }

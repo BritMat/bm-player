@@ -167,7 +167,11 @@ final class Mpv {
             try {
                 AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
                 int s = am == null ? 0 : am.generateAudioSessionId();
-                if (s > 0) { MPVLib.setOptionString("audiotrack-session-id", String.valueOf(s)); session = s; }
+                if (s > 0) {
+                    MPVLib.setOptionString("audiotrack-session-id", String.valueOf(s)); session = s;
+                    // v3.66.0: AAudio, for hi-res songs (HiResOut), in the same session, so the visualiser hears it too
+                    try { MPVLib.setOptionString("aaudio-session-id", String.valueOf(s)); } catch (Throwable t) { BMLog.w("mpv: AAudio's session: " + t); }
+                }
             } catch (Throwable t) { BMLog.w("mpv: no audio session of its own: " + t); }
             // v3.61.0: the songs that follow open before they are needed, and
             // play on with no gap when their sound is the same kind.

@@ -1364,6 +1364,74 @@ if (PART === 'b') {
       if (await mpvProp('path')) throw new Error('the channel was opened again after stop');
       await page.evaluate(() => window.api.tv.forget());
     });
+
+    // v3.65.0: the TV guide, through the real app and mpv: a playlist naming its XMLTV guide (gzipped),
+    // now and next on the rows, the grid of the day, a programme on now played live and a past one
+    // played through catch-up, each with its own title in mpv, and a second playlist kept beside it.
+    await step('TV guide: now and next on the rows, the day\'s grid, a live programme and a past one through catch-up, two playlists', async () => {
+      const zlib = await import('node:zlib');
+      const t0 = Math.floor(Date.now() / 1000 / 1800) * 1800 - 4 * 3600;
+      const ts = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
+      const xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv>', '<channel id="clip.tv"><display-name>The Clip</display-name></channel>', '<channel id="two.tv"><display-name>Two</display-name></channel>'];
+      for (let k = 0; k < 24; k++) for (const id of ['clip.tv', 'two.tv']) xml.push(`<programme start="${ts(t0 + k * 1800)}" stop="${ts(t0 + (k + 1) * 1800)}" channel="${id}"><title>${id === 'clip.tv' ? 'Clip' : 'Two'} show ${k}</title><desc>Programme ${k}</desc></programme>`);
+      xml.push('</tv>');
+      const guideFile = path.join(FIX, 'guide test.xml.gz'); fs.writeFileSync(guideFile, zlib.gzipSync(Buffer.from(xml.join('\n'))));
+      const list = path.join(FIX, 'guide channels.m3u'), list2 = path.join(FIX, 'second list.m3u');
+      fs.writeFileSync(list, ['#EXTM3U url-tvg="' + guideFile + '"', '#EXTINF:-1 tvg-id="clip.tv" group-title="Here",The Clip', VIDEO,
+        '#EXTINF:-1 tvg-id="TWO.TV" catchup="shift" catchup-days="1" group-title="Gone",Two', 'http://127.0.0.1:9/two.m3u8', '#EXTINF:-1 group-title="Gone",Not In The Guide', 'http://127.0.0.1:9/three.m3u8', ''].join('\n'));
+      fs.writeFileSync(list2, ['#EXTM3U', '#EXTINF:-1,Second', 'http://127.0.0.1:9/second.m3u8', ''].join('\n'));
+      const mpvProp = n => page.evaluate(async k => { const v = await bmApp.api.mpv.cmd('get_property', k); return v && typeof v === 'object' ? null : v; }, n);
+      await page.evaluate(() => document.querySelector('.sidebar-btn[data-dest="tv"]').click());
+      await page.waitForFunction(() => bmApp.tvModule, null, { timeout: 20000 });
+      const g = await page.evaluate(async f => {
+        const a = bmApp; await a._tvReady; await a.tvModule.loadPlaylist(f); a._tvAfterLoad();
+        const t0 = performance.now(); while ((!a._tvGuideInfo || !document.querySelector('#tv-rows .tv-ch-now')) && performance.now() - t0 < 20000) await new Promise(z => setTimeout(z, 100));
+        return { info: a._tvGuideInfo, matched: a.tvModule.guideMatched, line: document.getElementById('tv-guide-text').textContent, nows: [...document.querySelectorAll('#tv-rows .tv-ch-prog')].map(e => e.textContent), nexts: document.querySelectorAll('#tv-rows .tv-ch-next b').length, views: !document.getElementById('tv-views').hidden };
+      }, list);
+      if (!g.info || g.matched !== 2 || g.nows.length !== 2 || !/^Clip show \d+$/.test(g.nows[0]) || g.nexts !== 2 || !g.views) throw new Error('the guide on the rows: ' + JSON.stringify(g));
+      if (!/Guide: 2 of 3 channels/.test(g.line)) throw new Error('the guide line: ' + g.line);
+      // the grid, and the programme on now played live
+      await page.click('#btn-tv-view-guide');
+      await page.waitForFunction(() => document.querySelectorAll('.tv-grid-prog').length > 4, null, { timeout: 10000 });
+      const grid = await page.evaluate(() => ({ rows: document.querySelectorAll('.tv-grid-row').length, on: document.querySelectorAll('.tv-grid-prog.on').length, none: document.querySelector('.tv-grid-row[data-i="2"] .tv-grid-empty')?.textContent, days: document.querySelectorAll('.tv-grid-day').length, now: !document.getElementById('tv-grid-now').hidden }));
+      if (grid.rows !== 3 || grid.on !== 2 || grid.none !== 'Not in the guide' || !grid.days || !grid.now) throw new Error('the grid: ' + JSON.stringify(grid));
+      await page.click('.tv-grid-row[data-i="0"] .tv-grid-prog.on');
+      await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden') && document.getElementById('tv-pop-desc').textContent, null, { timeout: 5000 });
+      const card = await page.evaluate(() => ({ title: document.getElementById('tv-pop-title').textContent, play: document.getElementById('tv-pop-play').textContent, start: !document.getElementById('tv-pop-start').hidden }));
+      if (!/^Clip show/.test(card.title) || card.play !== 'Watch live' || card.start) throw new Error('the card of the programme on now: ' + JSON.stringify(card));
+      await page.click('#tv-pop-play');
+      let p = null, t = 0;
+      for (let k = 0; k < 40 && !(p === VIDEO && t > 0.3); k++) { await page.waitForTimeout(200); p = await mpvProp('path'); t = (await mpvProp('time-pos')) || 0; }
+      if (p !== VIDEO || !(t > 0.3)) throw new Error(`the live programme did not play: ${p} at ${t}`);
+      if (await mpvProp('force-media-title') !== 'The Clip') throw new Error('mpv\'s title for the channel: ' + await mpvProp('force-media-title'));
+      await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(600);
+      // a past programme on the channel with catch-up
+      await page.evaluate(() => { bmApp.switchDest('tv'); });
+      await page.waitForFunction(() => !document.getElementById('tv-grid').hidden, null, { timeout: 5000 });
+      await page.evaluate(() => { const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = Math.max(0, sc.scrollLeft - 900); });
+      await page.waitForFunction(() => document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can'), null, { timeout: 5000 });
+      await page.click('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can');
+      await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden'), null, { timeout: 5000 });
+      const pastTitle = await page.evaluate(() => document.getElementById('tv-pop-title').textContent);
+      await page.click('#tv-pop-play');
+      // the address goes nowhere (port 9), so on a quick machine the open fails at once and the title is put back:
+      // read it as soon as it is there (v3.66.0, seen on GitHub's runner)
+      let forced = null;
+      for (let k = 0; k < 40 && forced !== 'Two: ' + pastTitle; k++) { forced = await mpvProp('force-media-title'); if (forced !== 'Two: ' + pastTitle) await page.waitForTimeout(50); }
+      const cu = await page.evaluate(() => bmApp._lastOpened);
+      if (!/^http:\/\/127\.0\.0\.1:9\/two\.m3u8\?utc=\d+&lutc=\d+$/.test(cu || '') || forced !== 'Two: ' + pastTitle) throw new Error(`catch-up: opened ${cu}, titled "${forced}" for "${pastTitle}"`);
+      if (await page.evaluate(() => bmApp.tvModule.isLive)) throw new Error('a past programme was taken for a live channel (it would be tried again when it ends)');
+      await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(600);
+      if ((await mpvProp('force-media-title')) !== '') throw new Error('mpv\'s title was not put back: ' + await mpvProp('force-media-title'));
+      // a second playlist, kept beside the first, and back
+      await page.evaluate(() => bmApp._tvSetView('list'));
+      const two = await page.evaluate(async f => { const a = bmApp; await a.tvModule.loadPlaylist(f); a._tvAfterLoad(); await new Promise(z => setTimeout(z, 600)); const sel = document.getElementById('tv-playlist'); return { shown: !sel.hidden, options: [...sel.options].map(o => o.textContent), n: a.tvModule.totalChannels, views: !document.getElementById('tv-views').hidden }; }, list2);
+      if (!two.shown || two.options.length !== 2 || two.n !== 1 || two.views) throw new Error('a second playlist: ' + JSON.stringify(two));
+      const back = await page.evaluate(async () => { const sel = document.getElementById('tv-playlist'); sel.value = sel.options[0].value; sel.dispatchEvent(new Event('change')); const t0 = performance.now(); while ((bmApp.tvModule.totalChannels !== 3 || !bmApp._tvGuideInfo) && performance.now() - t0 < 10000) await new Promise(z => setTimeout(z, 100)); return { n: bmApp.tvModule.totalChannels, guide: !!bmApp._tvGuideInfo }; });
+      if (back.n !== 3 || !back.guide) throw new Error('back to the first playlist: ' + JSON.stringify(back));
+      await page.evaluate(() => window.api.tv.forget());
+      console.log(`      (${g.info.programmes} programmes kept for ${g.info.channels} channels; catch-up opened ${cu.replace(/\d{6,}/g, 'N')})`);
+    });
   } else {
     console.log('  (ffmpeg unavailable: mpv video steps skipped)');
   }
@@ -2053,6 +2121,46 @@ if (PART === 'c') {
     console.log(`      (one at a time: Aurora Lake drew ${back.frames} frames, none away from Home)`);
   });
 
+  // v3.65.0: after 3.64.0 the window stood still for seconds on a change of Home scene and on maximise
+  // and restore: each 3D scene made a context of its own and built its programs again, each change and
+  // each new size. Now they share one context and keep what they built. Frame times here are the
+  // processor's (no graphics card), so this counts instead: one context, every scene drawn in 3D, and
+  // nothing built for a scene shown again or drawn at a new size.
+  await step('the 3D Home scenes share one context: a scene shown again, or at a new size, builds nothing', async () => {
+    await page.evaluate(() => window.bmApp.switchDest?.('video'));
+    const r = await page.evaluate(async () => {
+      const ready = async () => {
+        const t0 = performance.now();
+        while (!window.__bmScene?.scene?.ready?.() && performance.now() - t0 < 30000) await new Promise(z => setTimeout(z, 100));
+        return { ok: !!window.__bmScene?.scene?.ready?.(), in3d: !!window.__bmScene?.scene?.drawnIn3D, ms: Math.round(performance.now() - t0) };
+      };
+      const ids = ['sky', 'aurora', 'koi', 'jellyfish'], first = {}, again = {}, sizes = {};
+      for (const id of ids) { await bmApp.setScene(id); first[id] = await ready(); }
+      const a = window.__bmSceneGL?.();
+      for (const id of ids) { await bmApp.setScene(id); again[id] = await ready(); }
+      const b = window.__bmSceneGL?.();
+      // a new size, for two of them: the canvas narrower, then as it was
+      const cv = document.getElementById('scene-canvas');
+      for (const id of ['sky', 'koi']) {
+        await bmApp.setScene(id); await ready();
+        cv.style.width = '70%'; await new Promise(z => setTimeout(z, 1000)); sizes[id] = await ready();
+        sizes[id].w = window.__bmScene.w;
+        cv.style.width = ''; await new Promise(z => setTimeout(z, 1000)); await ready();
+      }
+      const c = window.__bmSceneGL?.();
+      await bmApp.setScene('theme');
+      return { first, again, sizes, a, b, c };
+    });
+    const bad = [...Object.entries(r.first), ...Object.entries(r.again).map(([k, v]) => [k + ' again', v]), ...Object.entries(r.sizes).map(([k, v]) => [k + ' at a new size', v])].filter(([, v]) => !v.ok || !v.in3d);
+    if (!r.a) throw new Error('window.__bmSceneGL is missing');
+    if (bad.length) throw new Error('not drawn in 3D, or no picture in 30 s: ' + JSON.stringify(bad));
+    if (r.c.contexts !== 1) throw new Error(`the scenes made ${r.c.contexts} contexts, where they share one`);
+    if (r.b.built !== r.a.built) throw new Error(`shown again, the scenes built ${r.b.built - r.a.built} programs (${r.a.built} the first time)`);
+    if (r.c.built !== r.a.built) throw new Error(`at a new size, the scenes built ${r.c.built - r.b.built} programs`);
+    if (r.a.built < 10) throw new Error(`only ${r.a.built} programs counted for four scenes`);
+    console.log(`      (one context, ${r.a.built} programs built once; pictures again after ${Object.values(r.again).map(v => v.ms).join(', ')} ms, at a new size ${Object.values(r.sizes).map(v => v.ms).join(', ')} ms)`);
+  });
+
   await step('the scene runner draws each theme background exactly as ThemeFX does', async () => {
     const r = await page.evaluate(async () => {
       const { SceneRunner } = await import('./js/scenes/runner.js');
@@ -2685,6 +2793,131 @@ if (PART === 'd') {
     if (!/mpv, with no filters/.test(path['Played by'] || '') || !/the device to itself/.test(path.Out || '')) throw new Error('the signal path: ' + JSON.stringify(d.path));
     if (!r.after.owns || r.after.excl !== false || r.after.vol !== 70) throw new Error('after: ' + JSON.stringify(r.after));
     console.log(`      (${path.File}; out ${path.Out}; bit-perfect: ${path['Bit-perfect']})`);
+  });
+
+  // v3.66.0, hi-res from end to end, with the real mpv: the device's own
+  // volume or the app's for a bit-perfect song, Hi-res with effects, the
+  // format of each song in the list and the Hi-res list, DSD, and the
+  // library's loudness measured ahead.
+  await step('bit-perfect songs: the slider moves the device\'s own volume where it has one, or the app\'s, said once', async () => {
+    const r = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      window.__osd.length = 0;
+      bmApp.hifi.setPure(true); bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && !!(await get('audio-params')));
+      await new Promise(z => setTimeout(z, 4500));   // the device volume is looked for for up to 3.6 s
+      const aoVol = bmMusic._aoVolOk;
+      bmApp.setVolume(55); await new Promise(z => setTimeout(z, 400));
+      const out = { aoVol, vol: await get('volume'), ao: await get('ao-volume'), osd: window.__osd.slice(), path: await bmApp.hifi.signal() };
+      bmApp.hifi.setPure(false); await wait(async () => bmMusic.engineOwns()); bmApp.stop(); bmMusic.engine.stop();
+      out.after = await get('volume');
+      return out;
+    }, GOOD[1]);
+    const path = Object.fromEntries(r.path);
+    if (r.aoVol) { if (r.vol !== 100 || Math.round(r.ao) !== 55) throw new Error('the device\'s volume: ' + JSON.stringify(r)); }
+    else {
+      if (r.vol !== 55 || !r.osd.some(m => /no volume of its own/.test(m))) throw new Error('a device with no volume of its own: ' + JSON.stringify(r));
+      if (!/volume is not 100%/.test(path['Bit-perfect'] || '')) throw new Error('the signal path did not say why: ' + path['Bit-perfect']);
+    }
+    console.log(`      (${r.aoVol ? 'the device\'s own volume moved' : 'this device (mpv\'s null output) has no volume of its own: the app\'s, and said'})`);
+  });
+
+  await step('Hi-res with effects: a bit-perfect song keeps the equaliser, with the device to itself and the volume as set', async () => {
+    const r = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const eq = bmApp.eqValues.slice(); bmApp.eqValues = eq.map((_, i) => i === 7 ? 6 : 0); bmApp._applyEQ();
+      const sl = document.getElementById('volume-slider'); if (sl) sl.value = 80; bmApp.setVolume(80);
+      bmApp.hifi.setPure(true); bmApp.hifi.setPureFx(true); bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && !!(await get('audio-params')));
+      await new Promise(z => setTimeout(z, 900));
+      const af = await get('af');
+      const out = { owns: bmMusic.engineOwns(), excl: await get('audio-exclusive'), af: JSON.stringify(af), vol: await get('volume'), fxOn: bmMusic._pureFxOn, path: await bmApp.hifi.signal() };
+      bmApp.hifi.setPureFx(false); await new Promise(z => setTimeout(z, 600));
+      out.bare = { af: await get('af'), vol: await get('volume') };
+      bmApp.hifi.setPure(false); await wait(async () => bmMusic.engineOwns());
+      bmApp.eqValues = eq; bmApp._applyEQ(); bmApp.stop(); bmMusic.engine.stop();
+      return out;
+    }, GOOD[2]);
+    if (r.owns || r.excl !== true || !r.fxOn || !/equalizer/.test(r.af) || r.vol !== 80) throw new Error('with effects: ' + JSON.stringify(r).slice(0, 300));
+    const bareAf = Array.isArray(r.bare.af) ? r.bare.af.length : !!r.bare.af;
+    if (bareAf || r.bare.vol !== 100) throw new Error('back to bare bit-perfect: ' + JSON.stringify(r.bare));
+    if (!/filters are on/.test(Object.fromEntries(r.path)['Bit-perfect'] || '')) throw new Error('the signal path: ' + JSON.stringify(r.path));
+  });
+
+  const HR = path.join(FIX, 'Hi-res');
+  fs.mkdirSync(HR);
+  const pcmWav = (file, rate, bits, secs, hz, amp) => {
+    const n = Math.round(rate * secs), w = bits / 8, raw = Buffer.alloc(n * 2 * w), full = 2 ** (bits - 1) - 1;
+    for (let i = 0; i < n; i++) { const v = Math.round(amp * full * Math.sin(2 * Math.PI * hz * i / rate)); raw.writeIntLE(v, i * 2 * w, w); raw.writeIntLE(v, (i * 2 + 1) * w, w); }
+    const h = Buffer.alloc(44);
+    h.write('RIFF', 0); h.writeUInt32LE(36 + raw.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22);
+    h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2 * w, 28); h.writeUInt16LE(2 * w, 32); h.writeUInt16LE(bits, 34); h.write('data', 36); h.writeUInt32LE(raw.length, 40);
+    fs.writeFileSync(file, Buffer.concat([h, raw]));
+  };
+  const dsf = (file, secs) => {
+    const fs2 = 2822400, n = Math.round(fs2 * secs), blk = 4096, nb = Math.ceil(Math.ceil(n / 8) / blk);
+    const L = Buffer.alloc(nb * blk); let i1 = 0, i2 = 0, y = 0;
+    for (let k = 0; k < n; k++) { const x = 0.3 * Math.sin(2 * Math.PI * 440 * k / fs2); i1 += x - y; i2 += i1 - y; const bit = i2 >= 0; y = bit ? 1 : -1; if (bit) L[k >> 3] |= 1 << (k & 7); }
+    const data = Buffer.alloc(nb * blk * 2);
+    for (let b = 0; b < nb; b++) { L.copy(data, b * 2 * blk, b * blk, (b + 1) * blk); L.copy(data, (b * 2 + 1) * blk, b * blk, (b + 1) * blk); }
+    const fmt = Buffer.alloc(52); fmt.write('fmt ', 0); fmt.writeBigUInt64LE(52n, 4); fmt.writeUInt32LE(1, 12); fmt.writeUInt32LE(0, 16); fmt.writeUInt32LE(2, 20); fmt.writeUInt32LE(2, 24); fmt.writeUInt32LE(fs2, 28); fmt.writeUInt32LE(1, 32); fmt.writeBigUInt64LE(BigInt(n), 36); fmt.writeUInt32LE(blk, 44);
+    const dat = Buffer.alloc(12); dat.write('data', 0); dat.writeBigUInt64LE(BigInt(12 + data.length), 4);
+    const head = Buffer.alloc(28); head.write('DSD ', 0); head.writeBigUInt64LE(28n, 4); head.writeBigUInt64LE(BigInt(28 + 52 + 12 + data.length), 12);
+    fs.writeFileSync(file, Buffer.concat([head, fmt, dat, data]));
+  };
+  const HI = path.join(HR, 'studio master 24 96.wav'), CD = path.join(HR, 'cd quality.wav'), DSD = path.join(HR, 'one bit.dsf');
+  pcmWav(HI, 96000, 24, 4, 523, 0.25); pcmWav(CD, 44100, 16, 4, 659, 0.25); dsf(DSD, 3);
+
+  await step('hi-res in the library: each song\'s format after the artist, hi-res picked out, the Hi-res list, and a DSD song', async () => {
+    const r = await page.evaluate(async d => {
+      bmApp.switchDest('music'); await bmMusic._load(d);
+      for (let i = 0; i < 40 && Object.keys(bmMusic.tags).filter(p => p.startsWith(d)).length < 3; i++) await new Promise(z => setTimeout(z, 200));
+      await new Promise(z => setTimeout(z, 300));
+      const rows = [...document.querySelectorAll('#music-tracks .track-row')].map(r => ({ path: r.dataset.path, q: r.querySelector('.tr-q')?.textContent || '', hi: !!r.querySelector('.tr-q.hires') }));
+      if (!bmMusic.folders.includes(d)) { bmMusic.folders.push(d); }
+      await bmMusic._loadSmart('hires');
+      for (let i = 0; i < 40 && bmMusic.tracks.length < 2; i++) await new Promise(z => setTimeout(z, 200));
+      const list = bmMusic.tracks.map(t => t.path);
+      return { rows, list };
+    }, HR);
+    const row = f => r.rows.find(x => x.path === f) || {};
+    if (row(HI).q !== 'WAV 24/96' || !row(HI).hi) throw new Error('the 24/96 song: ' + JSON.stringify(row(HI)));
+    if (row(CD).q !== 'WAV 16/44.1' || row(CD).hi) throw new Error('the CD song: ' + JSON.stringify(row(CD)));
+    if (row(DSD).q !== 'DSD64' || !row(DSD).hi) throw new Error('the DSD song: ' + JSON.stringify(row(DSD)));
+    if (!r.list.includes(HI) || !r.list.includes(DSD) || r.list.includes(CD)) throw new Error('the Hi-res list: ' + r.list.map(base).join(', '));
+    const p = await page.evaluate(async f => {
+      const wait = async c => { for (let i = 0; i < 60 && !(await c()); i++) await new Promise(z => setTimeout(z, 150)); };
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      bmMusic.play(f, 0);
+      await wait(async () => bmMusic._mpvSong === f && (await get('time-pos')) > 0.3);
+      const out = { owns: bmMusic.engineOwns(), t: await get('time-pos'), path: await bmApp.hifi.signal(), np: document.getElementById('np-quality')?.textContent || '' };
+      bmApp.stop(); bmMusic.engine.stop();
+      return out;
+    }, DSD);
+    const sp = Object.fromEntries(p.path);
+    if (p.owns || !(p.t > 0.3)) throw new Error('the DSD song did not play in mpv: ' + JSON.stringify({ owns: p.owns, t: p.t }));
+    if (!/^DSD64 \(2\.8 MHz, 1-bit\), turned into PCM at 352\.8 kHz/.test(sp.File || '') || !/DSD is turned into PCM/.test(sp['Bit-perfect'] || '')) throw new Error('the signal path for DSD: ' + JSON.stringify(p.path));
+    if (!/DSD64/.test(p.np)) throw new Error('Now Playing said: ' + p.np);
+    console.log(`      (${r.rows.map(x => x.q).join(', ')}; ${sp.File})`);
+  });
+
+  await step('loudness measured ahead: with levelling on, the songs of the folders are measured in the background and a song not yet played has its level', async () => {
+    const r = await page.evaluate(async ([hi, cd]) => {
+      window.bmApp.musicFlow.setLevel('track');
+      await bmMusic.scanLoudness();
+      for (let i = 0; i < 100 && !(bmMusic.level.ahead[hi] && bmMusic.level.ahead[cd]); i++) await new Promise(z => setTimeout(z, 200));
+      const out = { hi: bmMusic.level.ahead[hi], cd: bmMusic.level.ahead[cd], lv: bmMusic.level.level(cd), state: bmMusic._loudState, note: document.querySelector('[data-level-note]')?.textContent || '' };
+      window.bmApp.musicFlow.setLevel('off');
+      return out;
+    }, [HI, CD]);
+    await page.evaluate(async d => { await bmMusic._load(d); await new Promise(z => setTimeout(z, 800)); }, DIR);   // the strain folder again, for the steps after
+    if (!r.hi || !r.cd) throw new Error('not measured: ' + JSON.stringify(r));
+    // both tones are 0.25 of full scale, so about -12 LUFS, and levelled down to -18
+    if (!(Math.abs(r.cd.lufs + 12) < 1) || r.lv.from !== 'measured' || !(r.lv.db < -4)) throw new Error('the CD song: ' + JSON.stringify({ cd: r.cd, lv: r.lv }));
+    if (!(r.state && r.state.total > 0)) throw new Error('the page was not told how far it got: ' + JSON.stringify(r.state));
+    console.log(`      (${r.cd.lufs} and ${r.hi.lufs} LUFS; the CD song levelled ${r.lv.db} dB; ${r.state.done} of ${r.state.total})`);
   });
 
   if (VID) {

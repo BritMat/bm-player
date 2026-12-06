@@ -285,6 +285,115 @@ async function main() {
     pass(`bit-perfect: a 24-bit file through mpv with no filters at 100% comes out sample for sample (as ${pure.bits}-bit), and at 70% it does not`);
   } catch (e) { fail('bit-perfect through mpv', e); }
 
+  // v3.66.0, hi-res from end to end, with the real mpv: SoX's resampler (where
+  // this mpv has it), the dither when bits are lost, and DSD.
+  const MPV = IS_WIN() ? 'mpv.exe' : 'mpv';
+  const readWav = f => {
+    const d = fs.readFileSync(f), fmt = d.indexOf('fmt '), at = d.indexOf('data');
+    const tag = d.readUInt16LE(fmt + 8), ch = d.readUInt16LE(fmt + 10), rate = d.readUInt32LE(fmt + 12), bits = d.readUInt16LE(fmt + 22);
+    const sub = tag === 0xfffe ? d.readUInt16LE(fmt + 32) : tag;   // WAVE_FORMAT_EXTENSIBLE carries the real kind further on
+    const body = d.subarray(at + 8), w = bits / 8, out = [];
+    for (let i = 0; i + w <= body.length; i += w) out.push(sub === 3 ? (w === 4 ? body.readFloatLE(i) : body.readDoubleLE(i)) : w === 2 ? body.readInt16LE(i) / 32768 : w === 3 ? body.readIntLE(i, 3) / 8388608 : body.readInt32LE(i) / 2147483648);
+    return { rate, ch, bits, float: sub === 3, x: out };
+  };
+  const pcmWav = (file, rate, secs, f, amp, bits = 24) => {
+    const n = Math.round(rate * secs), w = bits / 8, raw = Buffer.alloc(n * 2 * w), full = 2 ** (bits - 1) - 1;
+    for (let i = 0; i < n; i++) { const v = Math.round(amp * full * Math.sin(2 * Math.PI * f * i / rate)); for (let c = 0; c < 2; c++) raw.writeIntLE(v, (i * 2 + c) * w, w); }
+    const h = Buffer.alloc(44);
+    h.write('RIFF', 0); h.writeUInt32LE(36 + raw.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22);
+    h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2 * w, 28); h.writeUInt16LE(2 * w, 32); h.writeUInt16LE(bits, 34); h.write('data', 36); h.writeUInt32LE(raw.length, 40);
+    fs.writeFileSync(file, Buffer.concat([h, raw]));
+  };
+  const mpvTo = (src, out, extra) => execFileSync(MPV, ['--no-config', '--vo=null', '--ao=pcm', '--ao-pcm-file=' + out, '--ao-pcm-waveheader=yes', '--af=', '--replaygain=no', ...extra, src], { stdio: 'ignore', timeout: 30000 });
+  const hifi = await import(require('url').pathToFileURL(path.join(ROOT, 'src/js/modules/hifi.js')).href);
+  let soxr = false;
+  try { execFileSync(MPV, ['--no-config', '--really-quiet', '--vo=null', '--ao=null', '--audio-samplerate=48000', '--audio-swresample-o=' + hifi.SOXR, ONE], { stdio: 'ignore', timeout: 15000 }); soxr = true; } catch (_) {}
+
+  try {
+    // a 1 kHz tone at 44.1 kHz made 48 kHz: how far each resampler's samples are from the true tone at 48 kHz
+    const src = path.join(TMP, 'tone441.wav'); pcmWav(src, 44100, 2, 1000, 0.5, 24);
+    const errOf = opts => {
+      const out = path.join(TMP, 'rs-' + opts.length + '.wav'); mpvTo(src, out, ['--audio-samplerate=48000', '--audio-format=float', '--audio-swresample-o=' + opts]);
+      const w = readWav(out); if (w.rate !== 48000) throw new Error('out at ' + w.rate);
+      // the true tone, lined up with the output by its phase (a resampler may delay a little): fitted by least squares in the middle
+      let a = 0, b = 0, aa = 0, bb = 0, ab = 0, ya = 0, yb = 0;
+      const from = 4800, to = w.x.length / 2 - 4800;
+      for (let i = from; i < to; i++) { const y = w.x[i * 2], s1 = Math.sin(2 * Math.PI * 1000 * i / 48000), c1 = Math.cos(2 * Math.PI * 1000 * i / 48000); aa += s1 * s1; bb += c1 * c1; ab += s1 * c1; ya += y * s1; yb += y * c1; }
+      const det = aa * bb - ab * ab; a = (ya * bb - yb * ab) / det; b = (yb * aa - ya * ab) / det;
+      let e = 0, p = 0;
+      for (let i = from; i < to; i++) { const t = a * Math.sin(2 * Math.PI * 1000 * i / 48000) + b * Math.cos(2 * Math.PI * 1000 * i / 48000), y = w.x[i * 2]; e += (y - t) ** 2; p += t * t; }
+      return 10 * Math.log10(e / p);
+    };
+    const swr = errOf(hifi.resamplerOpts({ soxr: false }));
+    if (!(swr < -90)) throw new Error('the long libswresample filter is ' + swr.toFixed(1) + ' dB from the true tone');
+    if (soxr) {
+      const sx = errOf(hifi.resamplerOpts({ soxr: true }));
+      if (!(sx < -110)) throw new Error('SoX\'s resampler is ' + sx.toFixed(1) + ' dB from the true tone');
+      pass(`SoX's resampler: 44.1 to 48 kHz ${sx.toFixed(0)} dB from the true tone, against ${swr.toFixed(0)} dB for the long libswresample filter`);
+    } else pass(`this mpv has no SoX resampler, so the long libswresample filter is used: ${swr.toFixed(0)} dB from the true tone`);
+  } catch (e) { fail('the resamplers through mpv', e); }
+
+  try {
+    // a quiet 24-bit tone to 16 bits: with dither the error is noise, high-passed, about a step; without, it follows the tone
+    const src = path.join(TMP, 'quiet24.wav'); pcmWav(src, 44100, 2, 997, 0.002, 24);
+    const to16 = (name, opts) => { const out = path.join(TMP, name + '.wav'); mpvTo(src, out, ['--audio-format=s16', '--audio-swresample-o=' + opts]); return readWav(out); };
+    const plain = to16('d-plain', hifi.SWR), dith = to16('d-tri', hifi.resamplerOpts({ soxr: false })), ref = readWav(src);
+    if (plain.bits !== 16 || dith.bits !== 16) throw new Error('out at ' + plain.bits + ' and ' + dith.bits + ' bits');
+    const err = w => { const e = []; for (let i = 0; i < Math.min(w.x.length, ref.x.length); i += 2) e.push((w.x[i] - ref.x[i]) * 32768); return e; };
+    const stat = e => { let m = 0; for (const v of e) m += v; m /= e.length; let v2 = 0, d2 = 0; for (let i = 0; i < e.length; i++) { v2 += (e[i] - m) ** 2; if (i) d2 += (e[i] - e[i - 1]) ** 2; } return { rms: Math.sqrt(v2 / e.length), hp: d2 / v2 }; };
+    const sp = stat(err(plain)), sd = stat(err(dith));
+    if (!(sd.rms > 0.4 && sd.rms < 2)) throw new Error('the dither\'s noise is ' + sd.rms.toFixed(2) + ' steps');
+    if (!(sd.hp > 2.4)) throw new Error('the dither\'s noise is not high-passed (' + sd.hp.toFixed(2) + ')');
+    if (JSON.stringify(plain.x.slice(0, 2000)) === JSON.stringify(dith.x.slice(0, 2000))) throw new Error('the dither changed nothing');
+    pass(`dither: a 24-bit song to 16 bits gets triangular high-passed noise (${sd.rms.toFixed(2)} steps, high-pass ${sd.hp.toFixed(1)} against ${sp.hp.toFixed(1)} without)`);
+  } catch (e) { fail('the dither through mpv', e); }
+
+  try {
+    // DSD64: a 1 kHz tone at 0.4, as 1-bit samples (second-order sigma-delta), in a DSF file
+    const fs2 = 2822400, n = fs2, bytes = Math.ceil(n / 8), blk = 4096, nb = Math.ceil(bytes / blk);
+    const ch = () => { const o = Buffer.alloc(nb * blk); let i1 = 0, i2 = 0, y = 0; for (let k = 0; k < n; k++) { const x = 0.4 * Math.sin(2 * Math.PI * 1000 * k / fs2); i1 += x - y; i2 += i1 - y; const bit = i2 >= 0; y = bit ? 1 : -1; if (bit) o[k >> 3] |= 1 << (k & 7); } return o; };
+    const L = ch(), R = Buffer.from(L), data = Buffer.alloc(nb * blk * 2);
+    for (let b = 0; b < nb; b++) { L.copy(data, b * 2 * blk, b * blk, (b + 1) * blk); R.copy(data, (b * 2 + 1) * blk, b * blk, (b + 1) * blk); }
+    const fmt = Buffer.alloc(52); fmt.write('fmt ', 0); fmt.writeBigUInt64LE(52n, 4); fmt.writeUInt32LE(1, 12); fmt.writeUInt32LE(0, 16); fmt.writeUInt32LE(2, 20); fmt.writeUInt32LE(2, 24); fmt.writeUInt32LE(fs2, 28); fmt.writeUInt32LE(1, 32); fmt.writeBigUInt64LE(BigInt(n), 36); fmt.writeUInt32LE(blk, 44);
+    const dat = Buffer.alloc(12); dat.write('data', 0); dat.writeBigUInt64LE(BigInt(12 + data.length), 4);
+    const head = Buffer.alloc(28); head.write('DSD ', 0); head.writeBigUInt64LE(28n, 4); head.writeBigUInt64LE(BigInt(28 + 52 + 12 + data.length), 12);
+    const dsf = path.join(TMP, 'tone.dsf'); fs.writeFileSync(dsf, Buffer.concat([head, fmt, dat, data]));
+    const out = path.join(TMP, 'dsd.wav'); mpvTo(dsf, out, []);
+    const w = readWav(out);
+    if (w.rate !== 352800) throw new Error('DSD64 came out at ' + w.rate + ' Hz, not 352.8 kHz');
+    // the tone's power, and its pitch from zero crossings after a 64-sample average (DSD carries its noise far above the music)
+    let p = 0, z = 0, acc = 0, prev = 0; const from = 35280, to = w.x.length / 2 - 35280, sm = [];
+    for (let i = from; i < to; i++) { p += w.x[i * 2] ** 2; acc += w.x[i * 2]; sm.push(w.x[i * 2]); if (sm.length > 64) acc -= sm.shift(); const v = acc / sm.length; if (prev < 0 && v >= 0) z++; prev = v; }
+    const rms = 10 * Math.log10(p / (to - from)), hz = z / ((to - from) / 352800);
+    if (Math.abs(rms - (20 * Math.log10(0.4 / Math.SQRT2))) > 0.6) throw new Error('the tone came out at ' + rms.toFixed(2) + ' dB');
+    if (Math.abs(hz - 1000) > 5) throw new Error('the tone came out at ' + hz.toFixed(1) + ' Hz');
+    pass(`DSD: a DSF file (DSD64) plays, as PCM at 352.8 kHz, the tone at ${hz.toFixed(0)} Hz and ${rms.toFixed(1)} dB as made`);
+  } catch (e) { fail('DSD through mpv', e); }
+
+  try {
+    // loudness measured ahead (main/loudness-scan.js) with this mpv: a tone of known loudness, a song with tags left alone, a broken file
+    const { makeScanner } = require(path.join(ROOT, 'main/loudness-scan.js'));
+    const tone = path.join(TMP, 'tone20.wav'); pcmWav(tone, 44100, 3, 1000, 0.1, 16);
+    const quiet = path.join(TMP, 'tone40.wav'); pcmWav(quiet, 48000, 3, 1000, 0.01, 24);
+    const tagged = path.join(TMP, 'tagged.wav'); pcmWav(tagged, 44100, 1, 500, 0.1, 16);
+    const broken = path.join(TMP, 'broken.flac'); fs.writeFileSync(broken, 'not a song');
+    const ud = fs.mkdtempSync(path.join(TMP, 'ud-')), news = [];
+    const exe = execFileSync(IS_WIN() ? 'where' : 'which', [MPV]).toString().split(/\r?\n/)[0].trim();
+    const sc = makeScanner({ getMpv: () => exe, userData: () => ud, send: (c, d) => news.push(d), tagsOf: async f => ({ rgTrack: f === tagged ? -3.2 : null, duration: 3 }) });
+    sc.scan([tone, quiet, tagged, broken]);
+    const t0 = Date.now(); while (sc.status().running && Date.now() - t0 < 30000) await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 1700));   // kept a moment after the last
+    const all = sc.all();
+    if (!all[tone] || Math.abs(all[tone].lufs + 20) > 0.3) throw new Error('the tone at -20 LUFS measured ' + JSON.stringify(all[tone]));
+    if (!all[quiet] || Math.abs(all[quiet].lufs + 40) > 0.3 || !(Math.abs(all[quiet].peak - 0.01) < 0.002)) throw new Error('the quiet tone measured ' + JSON.stringify(all[quiet]));
+    if (all[tagged] || all[broken]) throw new Error('a song with tags or a broken file was given a loudness');
+    const kept = JSON.parse(fs.readFileSync(path.join(ud, 'loudness.json'), 'utf8')).songs;
+    if (!kept[tagged]?.tagged || !kept[broken]?.failed) throw new Error('the tagged and broken files were not kept as such: ' + JSON.stringify(kept).slice(0, 200));
+    if (sc.scan([tone, quiet, tagged, broken]).queued !== 0) throw new Error('songs already measured were asked for again');
+    if (!news.some(d => d.path === tone && d.lufs === all[tone].lufs) || !news.some(d => d.finished)) throw new Error('the page was not told: ' + JSON.stringify(news).slice(0, 200));
+    pass(`loudness measured ahead by mpv: -20 LUFS as ${all[tone].lufs}, -40 as ${all[quiet].lufs}, a song with tags and a broken file left alone, nothing measured twice`);
+  } catch (e) { fail('loudness measured ahead', e); }
+
   // v3.59.0: subtitles from the audio, with the real mpv cutting the film's
   // sound and a stand-in for whisper-cli (no model here): each piece cut at
   // 16 kHz mono from where the film is, the words moved to their place in

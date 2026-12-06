@@ -16,7 +16,8 @@
  * whether the picture is ready. tap(x, y) in CSS pixels: a star in the sky,
  * or rings on the water.
  */
-import { programs } from './gl-build.js';
+import { programs, bandPacer } from './gl-build.js';
+import { isShared } from './gl-shared.js';
 
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, colour: 'green', shoot: true, seed: 3, speed: 1, bandsPerStep: 2, level: null }, opt || {});
@@ -331,14 +332,15 @@ void main(){
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, aurT, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const BANDS = 10;
+  const BANDS = 16, perFrame = bandPacer(Math.max(1, opt.bandsPerStep * 2));   // v3.65.0: paced by how quickly frames come
   let band = 0, lost = false;
   const ripples = [], starsMine = [];
   let shoot = { x: 0, y: 0, len: 0, at: -99, next: 6 + Math.random() * 10 };
   let lean = 0;
   const pal = () => (PAL[opt.colour] || PAL.green).flat();
   const common = (u, t) => { gl.uniform2f(u.uRes, CW, CH); gl.uniform1f(u.uSeed, opt.seed); gl.uniform1f(u.uHz, HZ); gl.uniform1f(u.uF, portrait ? 1.05 : 1.25); gl.uniform1f(u.uTime, t); gl.uniform1i(u.uOne, 1); };
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+  const onLost = e => { e.preventDefault(); lost = true; };
+  canvas.addEventListener('webglcontextlost', onLost);
 
   function render (t, dt = 0.033) {
     if (lost || !progs.ready()) return false;
@@ -351,7 +353,7 @@ void main(){
       gl.viewport(0, 0, CW, CH);
       gl.useProgram(P.land.p); common(P.land.u, t); gl.uniform2f(P.land.u.uOff, 0, 0);
       gl.enable(gl.SCISSOR_TEST);
-      for (let k = 0; k < opt.bandsPerStep && band < BANDS; k++, band++) {
+      for (let k = 0, n = perFrame(); k < n && band < BANDS; k++, band++) {
         const y0 = Math.floor(band * CH / BANDS), y1 = Math.floor((band + 1) * CH / BANDS);
         gl.scissor(0, y0, CW, y1 - y0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -407,6 +409,7 @@ void main(){
     tap,
     lean (v) { lean = Math.max(-1, Math.min(1, v)); },
     set (o) { if ('colour' in o) opt.colour = o.colour; if ('shoot' in o) opt.shoot = !!o.shoot; },
-    stop () { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    // v3.65.0: on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
+    stop () { canvas.removeEventListener('webglcontextlost', onLost); if (isShared(canvas)) return; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
   };
 }

@@ -25,8 +25,9 @@ import { rateOf } from '../sound-chain.js';   // v3.49.0: Slowed and Nightcore f
 import SpeedMenu from '../modules/speed-menu.js';
 import { Leveller } from '../loudness.js';               // v3.59.0: songs made equally loud
 import { Plays, SMART } from '../modules/plays.js';      // v3.59.0: the smart lists
+import { qualityOf, qualityWords, isHiRes, NEVER_HIRES } from '../modules/hires.js';   // v3.66.0
 
-const AUDIO = new Set(['mp3', 'flac', 'aac', 'ogg', 'wav', 'm4a', 'wma', 'opus', 'ape', 'mka', 'm4b']);
+const AUDIO = new Set(['mp3', 'flac', 'aac', 'ogg', 'wav', 'm4a', 'wma', 'opus', 'ape', 'mka', 'm4b', 'dsf', 'dff', 'wv', 'aif', 'aiff']);   // v3.66.0: DSD (DSF, DFF), WavPack and AIFF, which mpv plays
 const PAGE = 100;
 const FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
 // Two tags say the same when their letters and digits match: "Adiye - From
@@ -52,7 +53,8 @@ export class MusicDash{constructor(api){this.api=api;
     && (window.__BM_FLAGS__?.audioEngine !== false);
   this.engine = new AudioEngine();
   // v3.59.0: songs that flow into each other, made equally loud, and counted
-  this.level = new Leveller(this.engine, { tags: p => this.tags?.[p] || null, osd: (m, ms) => window.bmApp?.showOSD?.(m, ms) });
+  this.level = new Leveller(this.engine, { tags: p => this.tags?.[p] || null, osd: (m, ms) => window.bmApp?.showOSD?.(m, ms), peers: p => this._albumPeers(p) });
+  this._wireLoudness();   // v3.66.0: loudness measured ahead
   this.plays = new Plays();
   let flow = null; try { flow = JSON.parse(localStorage.getItem('bm_flow') || 'null'); } catch (_) {}
   this.engine.setFlow(flow || { mode: 'gapless', seconds: 6 });
@@ -74,6 +76,37 @@ export class MusicDash{constructor(api){this.api=api;
   this.folders.forEach(f=>this._addFolder(f));
   if(this.folders.length) this._load(this.folders[0]);
   else this._updateHead();
+}
+/**
+ * Loudness measured ahead (v3.66.0, main/loudness-scan.js): what was kept
+ * is taken in at once, each new answer as it comes, and while songs are made
+ * equally loud every song of the folders is asked for, 20 s after the start
+ * so the scan does not slow the app's own start.
+ */
+_wireLoudness(){
+  const m=this.api?.music; if(!m?.loudnessAll) return;
+  m.loudnessAll().then(map=>this.level.addAhead(map)).catch(()=>{});
+  m.onLoudness?.(d=>{
+    if(d?.path&&Number.isFinite(d.lufs)) this.level.addAhead({[d.path]:{lufs:d.lufs,peak:d.peak}});
+    this._loudState=d; window.bmApp?.musicFlow?.sync?.();
+  });
+  setTimeout(()=>this.scanLoudness(),20000);
+}
+/** Every song of the folders to the scan, while levelling is on. */
+async scanLoudness(){
+  if(!this.api?.music?.loudnessScan||this.level?.mode==='off'||!this.folders?.length) return;
+  const seen=new Set(),paths=[];
+  for(const f of this.folders){
+    let files=[]; try{ files=await this.api?.gallery?.scan(f)||[]; }catch(_){}
+    for(const t of files){ if(AUDIO.has(String(t.name||'').split('.').pop().toLowerCase())&&!seen.has(t.path)){ seen.add(t.path); paths.push(t.path); } }
+  }
+  if(paths.length) this._loudState=await this.api.music.loudnessScan(paths).catch(()=>null);
+}
+/** The songs of a song's album, in its folder, with their lengths: the leveller's album loudness. */
+_albumPeers(fp){
+  const t=this.tags?.[fp]; if(!t?.album) return null;
+  const dir=String(fp).replace(/[\\/][^\\/]*$/,'');
+  return Object.keys(this.tags).filter(p=>this.tags[p]?.album===t.album&&String(p).replace(/[\\/][^\\/]*$/,'')===dir).map(p=>({path:p,dur:this.tags[p].duration||this._dur?.[p]||0}));
 }
 _wire(){
   // The speed button in Now Playing (v3.38.0): always the music's.
@@ -226,8 +259,8 @@ _addSmart(){
   for(const [k,label] of SMART){
     const d=document.createElement('div');
     d.className='music-folder-item music-smart-item'; d.dataset.path='smart:'+k; d.tabIndex=0; d.setAttribute('role','button');
-    d.title=k==='most'?'The songs you play most':k==='recent'?'The songs that came into your folders last':'Songs you have not played here yet';
-    const ic=document.createElement('span'); ic.className='mf-icon'; setIcon(ic,k==='most'?'heart':k==='recent'?'clock':'music');
+    d.title=k==='most'?'The songs you play most':k==='recent'?'The songs that came into your folders last':k==='hires'?'Lossless songs with more than a CD holds (over 16 bits or 48 kHz), and DSD':'Songs you have not played here yet';
+    const ic=document.createElement('span'); ic.className='mf-icon'; setIcon(ic,k==='most'?'heart':k==='recent'?'clock':k==='hires'?'eq':'music');
     const nm=document.createElement('span'); nm.className='mf-name'; nm.textContent=label;
     d.append(ic,nm);
     d.addEventListener('click',()=>this._loadSmart(k));
@@ -235,6 +268,29 @@ _addSmart(){
     box.appendChild(d);
   }
   s.prepend(box);
+}
+/**
+ * The Hi-res list (v3.66.0): the songs whose tags say hi-res
+ * (modules/hires.js). Tags not read yet are read a batch at a time, and the
+ * list grows as they come. MP3, AAC, Ogg and Opus are never hi-res, so
+ * theirs are not read for it.
+ */
+async _loadHiRes(all,key){
+  this.tags=this.tags||{};
+  const pick=()=>all.filter(t=>isHiRes(this.tags[t.path],t.path));
+  const show=keep=>{ this.tracks=pick(); this._renderTracks(this._sorted(this.tracks,this._sortKey()),keep); this._updateHead(); };
+  this._filter=''; this._album='';
+  const fi=el('music-filter'); if(fi) fi.value='';
+  show(false); this._buildQueue();
+  const need=all.filter(t=>!this.tags[t.path]&&!NEVER_HIRES.has(String(t.name||'').split('.').pop().toLowerCase())).map(t=>t.path);
+  for(let i=0;i<need.length&&this.api?.music?.tags;i+=60){
+    let res=[];
+    try{ res=await this.api.music.tags(need.slice(i,i+60))||[]; }catch(_){ break; }
+    if(this._activePath!==key) return;
+    res.forEach(r=>{ if(r&&r.path){ this.tags[r.path]=r; if(r.duration)this._dur[r.path]=r.duration; } });
+    show(true);
+  }
+  if(this._activePath===key) this._buildQueue();
 }
 /** A smart list, from the songs of every folder, in its own order. */
 async _loadSmart(kind){
@@ -250,6 +306,7 @@ async _loadSmart(kind){
     for(const t of files){ if(AUDIO.has(String(t.name||'').split('.').pop().toLowerCase())&&!seen.has(t.path)){ seen.add(t.path); all.push(t); } }
   }
   this._smart=kind;
+  if(kind==='hires') return this._loadHiRes(all,key);   // v3.66.0
   this.tracks=this.plays.list(kind,all);
   this.tags=this.tags||{};
   this._filter=''; this._album='';
@@ -383,6 +440,9 @@ _applyTagsToNowPlaying(fp){
   const set=(id,v)=>{const e=el(id);if(e)e.textContent=v;};
   // With no artist known, the album takes its line (often the film the song is from).
   set('np-title',m.title);set('np-artist',m.artist||m.albumShown);set('np-format',m.albumShown);
+  // v3.66.0: the song's format, depth and rate
+  const nq=el('np-quality'), tg=this.tags?.[fp];
+  if(nq){ nq.textContent=qualityWords(tg,fp); nq.classList.toggle('hires',isHiRes(tg,fp)); }
   const nt=el('np-title'); if(nt) nt.title=m.title;
   const ai=el('np-art-inner');
   if(ai&&m.cover){ ai.style.background='center/cover no-repeat url("'+fileURL(m.cover)+'")'; ai.innerHTML=''; }
@@ -672,10 +732,47 @@ _mpvOpen(fp){
   this._mpvGiven=[fp,...(this._mpvGiven||[]).filter(x=>x!==fp)].slice(0,6);
   if(this._filmSpeed==null)this._filmSpeed=window.bmApp?.speedMenu?._current||1;
   // v3.59.0: songs made equally loud, by mpv's own ReplayGain from the song's tags; none for a bit-perfect song
-  this.api?.mpv?.cmd('set_property','replaygain',this.pure?'no':this.level?.mode==='album'?'album':this.level?.mode==='track'?'track':'no')?.catch?.(()=>{});
+  // v3.66.0: with Hi-res with effects a bit-perfect song keeps its levelling, speed and effects
+  const bare=this.pure&&!this.pureFx;
+  this.api?.mpv?.cmd('set_property','replaygain',bare?'no':this.level?.mode==='album'?'album':this.level?.mode==='track'?'track':'no')?.catch?.(()=>{});
+  // v3.66.0: a song without tags that was measured gets that level from mpv too
+  const lv=bare?null:this.level?.level(fp);
+  this.api?.mpv?.cmd('set_property','replaygain-fallback',lv&&/measured/.test(lv.from||'')?lv.db:0)?.catch?.(()=>{});
   this._pureMpv(!!this.pure);
   this.api?.mpv?.open([fp]);
-  if(!this.pure) this._mpvRate();
+  if(!bare) this._mpvRate();
+  if(bare) this._deviceVolume(fp);
+}
+/**
+ * The device's own volume for a bit-perfect song (v3.66.0). mpv's ao-volume
+ * is the device's endpoint volume in exclusive mode, where the device has
+ * one in hardware: the slider moves it, so turning down keeps the song
+ * bit-perfect. Set to the slider once the song's sound has started (the
+ * property is there only then); what it was is put back when bit-perfect
+ * ends. A device without one keeps mpv at 100%, and the slider, when moved,
+ * is the app's volume again, said once.
+ */
+async _deviceVolume(fp){
+  const mpv=this.api?.mpv; if(!mpv) return;
+  const want=Math.min(100,+(document.getElementById('volume-slider')?.value??100));
+  for(let i=0;i<12&&this._mpvSong===fp&&this._pureOn;i++){
+    await new Promise(r=>setTimeout(r,300));
+    const cur=await mpv.cmd('get_property','ao-volume').catch(()=>null);
+    const v=cur&&typeof cur==='object'&&'data' in cur?cur.data:cur;
+    if(typeof v!=='number'||cur?.error) continue;
+    if(this._aoVolBefore==null) this._aoVolBefore=v;
+    const r=await mpv.cmd('set_property','ao-volume',want).catch(e=>({error:String(e)}));
+    this._aoVolOk=!r?.error;
+    return;
+  }
+  if(this._mpvSong===fp&&this._pureOn) this._aoVolOk=false;
+}
+/** The slider during a bit-perfect song (app.setVolume): the device's volume, or the app's where it has none. */
+pureVolume(v){
+  const mpv=this.api?.mpv; if(!mpv) return;
+  if(this._aoVolOk){ mpv.cmd('set_property','ao-volume',Math.min(100,v))?.catch?.(()=>{}); return; }
+  mpv.cmd('set_property','volume',v)?.catch?.(()=>{});
+  if(!this._aoVolSaid&&v!==100){ this._aoVolSaid=true; window.bmApp?.showOSD?.('This device has no volume of its own, so the app\'s is used: the song is no longer bit-perfect'); }
 }
 /** mpv's speed for a song it plays: the music's, times a sound mode's
  *  (v3.49.0: Slowed 0.85, Nightcore 1.25), with the pitch following when a
@@ -703,15 +800,31 @@ _pureMpv(on){
   const mpv=this.api?.mpv; if(!mpv) return;
   const set=(k,v)=>mpv.cmd('set_property',k,v)?.catch?.(()=>{});
   if(on){
-    if(!this._pureOn){ const sl=document.getElementById('volume-slider'); this._volBefore=sl?+sl.value:null; }
-    set('audio-exclusive',true); set('af',''); set('volume',100); set('speed',1); set('audio-pitch-correction',false);
+    mpv.aoWatch?.(8000);   // v3.66.0: what mpv asks the device for, and the answers, for the signal path
+    if(this.pureFx){
+      // v3.66.0, Hi-res with effects: the device to itself at the song's own rate, the effects and the volume as they are
+      set('audio-exclusive',true);
+      if(this._pureOn&&!this._pureFxOn&&this._volBefore!=null) window.bmApp?.setVolume?.(this._volBefore);
+      this._volBefore=null;
+    } else {
+      if(!this._pureOn||this._pureFxOn){ const sl=document.getElementById('volume-slider'); this._volBefore=sl?+sl.value:null; }
+      set('audio-exclusive',true); set('af',''); set('volume',100); set('speed',1); set('audio-pitch-correction',false);
+    }
   } else if(this._pureOn){
+    // the device's volume as it was (v3.66.0), while mpv still has it to itself
+    if(this._aoVolBefore!=null&&!this._pureFxOn) set('ao-volume',this._aoVolBefore);
     set('audio-exclusive',false); set('audio-pitch-correction',true);
     if(this._volBefore!=null) window.bmApp?.setVolume?.(this._volBefore);
     this._volBefore=null;
   }
-  this._pureOn=!!on;
-  if(!on) window.bmApp?._applyEQ?.();
+  if(!on||this.pureFx){ this._aoVolBefore=null; this._aoVolOk=false; this._aoVolSaid=false; }
+  this._pureOn=!!on; this._pureFxOn=!!(on&&this.pureFx);
+  if(!on||this.pureFx) window.bmApp?._applyEQ?.();
+}
+/** Hi-res with effects on or off (v3.66.0, modules/hifi.js): a bit-perfect song playing now is played again that way. */
+setPureFx(on){
+  this.pureFx=!!on;
+  if(this.pure) this.setPure(true);
 }
 /** The sound mode changed (app/panels.js _applyEQ): a song mpv plays gets its speed. The engine sees to its own. */
 applyRate(){
@@ -860,7 +973,13 @@ _row(t,i,m){
   info.appendChild(nm);
   // The artist under the title. With none known the title stands alone, in
   // the middle of the row: a column of "Unknown artist" said nothing.
-  if(m.artist){ const meta=document.createElement('div'); meta.className='tr-meta'; meta.textContent=m.artist; info.appendChild(meta); }
+  // v3.66.0: what the song is (FLAC 24/96, MP3 320k, DSD64), after the artist, picked out when hi-res
+  const tg=this.tags?.[t.path], q=qualityOf(tg,t.path);
+  if(m.artist||q){
+    const meta=document.createElement('div'); meta.className='tr-meta'; meta.textContent=m.artist||'';
+    if(q){ const b=document.createElement('span'); b.className='tr-q'+(isHiRes(tg,t.path)?' hires':'')+(m.artist?'':' solo'); b.textContent=q; b.title=qualityWords(tg,t.path); meta.appendChild(b); }
+    info.appendChild(meta);
+  }
   cell.append(art,info);
 
   const al=document.createElement('div');

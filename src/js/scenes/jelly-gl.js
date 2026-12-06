@@ -18,6 +18,7 @@
  * make() gives null without WebGL2.
  */
 import { programs } from './gl-build.js';
+import { isShared } from './gl-shared.js';
 
 export function make (canvas, opt) {
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, look: 'natural', seed: 3, speed: 1, level: null }, opt || {});
@@ -241,7 +242,8 @@ void main(){
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
   gl.bindVertexArray(null);
   let lost = false;
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+  const onLost = e => { e.preventDefault(); lost = true; };
+  canvas.addEventListener('webglcontextlost', onLost);
 
   // ---------- the animals ----------
   class Chain {
@@ -483,6 +485,7 @@ void main(){
     /** The pointer (CSS pixels), or on false gone. */
     pointer (x, y, on = true) { if (on && (Math.abs(x - ptr.x) > 3 || Math.abs(y - ptr.y) > 3)) ptr.still = 0; ptr.x = x; ptr.y = y; ptr.on = on; },
     set (o) { for (const k of ['look']) if (k in o) opt[k] = o[k]; },
-    stop () { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    // v3.65.0: on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
+    stop () { canvas.removeEventListener('webglcontextlost', onLost); if (isShared(canvas)) return; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
   };
 }

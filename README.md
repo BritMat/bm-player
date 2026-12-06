@@ -127,6 +127,35 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Hi-res from end to end (3.66.0). Bit-perfect songs show what the sound
+  device was asked for and what it took, so a 24-bit song that goes out at
+  16 bits says so and why. The volume slider moves the device's own volume
+  where it has one, so turning down keeps the song bit-perfect. Hi-res with
+  effects keeps the equalizer, headphone correction and crossfeed on a
+  bit-perfect song, at its own rate. Where mpv has to change the rate it
+  uses SoX's resampler when it has it, and where bits are lost it adds
+  dither. DSD files (DSF and DFF), WavPack and AIFF play, DSD turned into
+  PCM. Each song shows its format, depth and rate after the artist and on
+  Now Playing, and a Hi-res list gathers the hi-res ones. With songs made
+  equally loud, the library's loudness is measured ahead in the background,
+  so a song is levelled the first time it plays and an album without tags
+  is levelled as one. On the phone, hi-res songs play through Android's
+  AAudio at their own depth and rate (mpv's other output took them down to
+  16-bit and 48 kHz), a USB DAC on Android 14 runs at each song's rate, and
+  bit-perfect with Pure where the phone offers it, and headphone correction
+  from OPRA is there too.
+- The TV guide, and no more freezes (3.65.0). With a playlist that names
+  its XMLTV guide (or a guide address you give), each channel's row shows
+  what is on now, how far through it is and what comes next, and Guide
+  shows the day as a grid you can scroll through, with the days the guide
+  covers. A programme's card says what it is. The one on now plays live,
+  and where the playlist offers catch-up a past programme plays from its
+  start. More than one playlist is kept and chosen from the TV tab, and
+  channel logos are kept on the computer, so they show at once and
+  offline. Changing the Home scene and maximising or restoring the window
+  no longer stops the picture for seconds: the 3D scenes share one graphics
+  context and build their shaders once. On a weaker graphics card a 3D
+  scene draws at a smaller size while its frames come late.
 - The visualisers in 3D (3.64.0). Range, Bubbles and Tunnel (Wave, Bubbles
   and Neon before) are drawn in 3D by the graphics card, and Orb is new.
   The Song's Range flies along a valley over a sea of cloud between

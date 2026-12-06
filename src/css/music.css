@@ -410,3 +410,11 @@
 #music-view .music-smart .mf-icon { display: inline-flex; flex: 0 0 auto; }
 #music-view .music-smart .mf-icon svg { width: 16px; height: 16px; }
 #music-view .music-smart-item.active .mf-icon { color: var(--accent); }
+
+/* v3.66.0: what a song is (FLAC 24/96, MP3 320k, DSD64), after the artist,
+   and on Now Playing; hi-res in the accent */
+#music-view .tr-q { margin-left: 8px; font-size: 10.5px; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--text-muted); opacity: .8; }
+#music-view .tr-q.solo { margin-left: 0; }
+#music-view .tr-q.hires { color: var(--accent); opacity: 1; font-weight: 600; }
+#music-view .np-quality { margin-top: 4px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
+#music-view .np-quality.hires { color: var(--accent); }

@@ -36,7 +36,12 @@ contextBridge.exposeInMainWorld('api',{
     onPipState:cb=>on('win:pipState',cb),
   },
   // v3.52.0: playlists for the TV tab, fetched by the app and kept for the next start
-  tv:{ load: source=>inv('tv:load',source), restore: ()=>inv('tv:restore'), forget: ()=>inv('tv:forget') },
+  tv:{ load: source=>inv('tv:load',source), restore: ()=>inv('tv:restore'), forget: ()=>inv('tv:forget'),
+    // v3.65.0: more than one playlist, logos kept on disk, and the TV guide
+    playlists: ()=>inv('tv:playlists'), select: id=>inv('tv:select',id), remove: id=>inv('tv:remove',id), rename: (id,name)=>inv('tv:rename',id,name),
+    setGuide: (id,address)=>inv('tv:setGuide',id,address), logos: urls=>inv('tv:logos',urls),
+    guideLoad: o=>inv('tv:guideLoad',o), guideNow: (gids,t)=>inv('tv:guideNow',gids,t), guideRange: (gids,from,to)=>inv('tv:guideRange',gids,from,to),
+    guideDetail: (gid,s)=>inv('tv:guideDetail',gid,s), guideInfo: ()=>inv('tv:guideInfo'), guideDrop: id=>inv('tv:guideDrop',id), onGuide: cb=>on('tv:guide',cb) },
   // v3.53.0: the Games tab
   games:{ list: ()=>inv('games:list'), get: id=>inv('games:get',id), remove: id=>inv('games:remove',id), core: ()=>inv('games:core'), removeCore: ()=>inv('games:removeCore'),
           addRoms: ()=>inv('games:addRoms'), removeRom: id=>inv('games:removeRom',id), pickFolder: ()=>inv('games:pickFolder'), clearFolder: ()=>inv('games:clearFolder') },
@@ -63,6 +68,9 @@ contextBridge.exposeInMainWorld('api',{
     append:      f=>inv('mpv:append',f),
     status:      ()=>inv('mpv:status'),
     getPlaylist: ()=>inv('mpv:getPlaylist'),
+    caps:        ()=>inv('mpv:caps'),          // v3.66.0: { soxr }
+    aoWatch:     ms=>inv('mpv:aoWatch',ms),    // v3.66.0
+    aoLog:       ()=>inv('mpv:aoLog'),         // v3.66.0
     thumbAt:     (f,t)=>inv('media:thumbAt',f,t),   // a picture for the seek bar (v3.46.0)
     onStatus:    cb=>on('mpv:status',cb),
     onEvent:     cb=>on('mpv:event',cb),
@@ -116,6 +124,11 @@ contextBridge.exposeInMainWorld('api',{
     opraEq: id=>inv('opra:eq',String(id||'')),
     opraStatus: ()=>inv('opra:status'),
     ytdlp: ()=>inv('lyrics:ytdlp'),
+    // v3.66.0: loudness measured ahead (main/loudness-scan.js)
+    loudnessScan: paths=>inv('music:loudnessScan',Array.isArray(paths)?paths.filter(p=>typeof p==='string').slice(0,100000):[]),
+    loudnessAll: ()=>inv('music:loudnessAll'),
+    loudnessStatus: ()=>inv('music:loudnessStatus'),
+    onLoudness: cb=>on('music:loudness',cb),
   },
   // A dropped file's place on disk (v3.39.0). File.path is gone from Electron
   // (since 32), and dropping files on the player did nothing without this.

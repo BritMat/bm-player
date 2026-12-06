@@ -103,7 +103,7 @@ export default class PanelsFeature {
     window.bmMusic?.engine?.setSound?.(s);
     window.bmMusic?.applyRate?.();
     // a bit-perfect song mpv plays has nothing in its way (v3.59.0)
-    const pure=window.bmMusic?._pureOn&&window.bmMusic?._mpvSong&&!this._hasVideo;
+    const pure=window.bmMusic?._pureOn&&!window.bmMusic?._pureFxOn&&window.bmMusic?._mpvSong&&!this._hasVideo;   // v3.66.0: Hi-res with effects keeps them
     this.api?.mpv.cmd('set_property','af',pure?'':lavfi(s))?.catch?.(()=>{});}
   wirePlaylistPanel(){
     el('pl-add')?.addEventListener('click',()=>this.openDialog(true));

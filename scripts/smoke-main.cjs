@@ -1044,6 +1044,67 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     } finally { electronStub.net.fetch = real; }
   });
 
+  /* ── 7d2. TV: more than one playlist, logos kept, the guide (v3.65.0) ── */
+  await step('TV: playlists kept and switched, logos fetched once and kept, and the guide read from a gzipped file on a worker', async () => {
+    const real = electronStub.net.fetch, asked = [];
+    const zlib = require('zlib');
+    try {
+      await call('tv:forget');
+      const dir = fs.mkdtempSync(path.join(TMP, 'tvg-'));
+      const A = path.join(dir, 'a.m3u'), B = path.join(dir, 'b list.m3u8');
+      fs.writeFileSync(A, '#EXTM3U\n#EXTINF:-1 tvg-id="one",One\nhttp://tv.example/1\n');
+      fs.writeFileSync(B, '#EXTM3U\n#EXTINF:-1,Two\nhttp://tv.example/2\n');
+      const a = await call('tv:load', A), b = await call('tv:load', B);
+      if (!a.id || !b.id || a.id === b.id || b.name !== 'b list') throw new Error('two playlists: ' + JSON.stringify([a, b]).slice(0, 200));
+      let o = await call('tv:playlists');
+      if (o.list.length !== 2 || o.current !== b.id) throw new Error('the list: ' + JSON.stringify(o));
+      const again = await call('tv:load', A);
+      if (again.id !== a.id || (await call('tv:playlists')).list.length !== 2) throw new Error('the same playlist loaded again was added, not updated');
+      const sel = await call('tv:select', b.id);
+      if (!/Two/.test(sel?.text || '') || (await call('tv:restore')).id !== b.id) throw new Error('select: ' + JSON.stringify(sel).slice(0, 120));
+      o = await call('tv:rename', b.id, '  My lists  ');
+      if (o.list.find(p => p.id === b.id).name !== 'My lists') throw new Error('rename: ' + JSON.stringify(o));
+      o = await call('tv:setGuide', a.id, 'https://epg.example/g.xml');
+      if (o.list.find(p => p.id === a.id).guide !== 'https://epg.example/g.xml') throw new Error('a guide address for the playlist was not kept');
+      o = await call('tv:remove', b.id);
+      if (o.list.length !== 1 || o.current !== a.id || (await call('tv:restore')).id !== a.id) throw new Error('remove: ' + JSON.stringify(o));
+      // logos: fetched by the app once, kept, an svg with script refused, a failure not asked again at once
+      const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+      electronStub.net.fetch = async url => { asked.push(url); if (/bad/.test(url)) return { ok: false, status: 404, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0) };
+        if (/svg/.test(url)) return { ok: true, status: 200, headers: { get: h => h === 'content-type' ? 'image/svg+xml' : null }, arrayBuffer: async () => Buffer.from('<svg onload="x()"></svg>') };
+        return { ok: true, status: 200, headers: { get: h => h === 'content-type' ? 'image/png' : null }, arrayBuffer: async () => PNG }; };
+      const L = await call('tv:logos', ['http://logos.example/one.png', 'https://logos.example/bad.png', 'https://logos.example/x.svg', 'file:///etc/passwd']);
+      if (!L['http://logos.example/one.png'] || !fs.existsSync(L['http://logos.example/one.png'])) throw new Error('a logo on plain http was not kept: ' + JSON.stringify(L));
+      if (L['https://logos.example/bad.png'] !== null || L['https://logos.example/x.svg'] !== null || 'file:///etc/passwd' in L) throw new Error('what should not be kept: ' + JSON.stringify(L));
+      const n = asked.length;
+      const L2 = await call('tv:logos', ['http://logos.example/one.png', 'https://logos.example/bad.png']);
+      if (asked.length !== n || L2['http://logos.example/one.png'] !== L['http://logos.example/one.png']) throw new Error('a kept logo, or one that failed just now, was fetched again');
+      // the guide, from a gzipped file: only the playlist's channels, now and next, the day, a programme's details
+      const t0 = Math.floor(Date.now() / 1000 / 1800) * 1800 - 3600;
+      const ts = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
+      const xml = ['<?xml version="1.0" encoding="UTF-8"?><tv>', '<channel id="One.X"><display-name>One</display-name></channel>', '<channel id="other"><display-name>Other</display-name></channel>'];
+      for (let k = 0; k < 8; k++) xml.push(`<programme start="${ts(t0 + k * 1800)}" stop="${ts(t0 + (k + 1) * 1800)}" channel="One.X"><title>Show ${k} &amp; co</title><desc>About ${k}</desc></programme>`, `<programme start="${ts(t0 + k * 1800)}" stop="${ts(t0 + (k + 1) * 1800)}" channel="other"><title>Not wanted</title></programme>`);
+      xml.push('</tv>');
+      const G = path.join(dir, 'guide.xml.gz'); fs.writeFileSync(G, zlib.gzipSync(Buffer.from(xml.join('\n'))));
+      const g = await call('tv:guideLoad', { id: a.id, urls: [G], want: [['one.x', 'One', ''], ['', 'Nobody', '']] });
+      if (!g.ok || g.gids.join() !== 'One.X,' || g.info.channels !== 1 || g.info.programmes !== 8) throw new Error('the guide: ' + JSON.stringify(g).slice(0, 240));
+      const now = Date.now() / 1000;
+      const [nn] = await call('tv:guideNow', ['One.X'], now);
+      if (!nn?.[0] || !(nn[0].s <= now && now < nn[0].e) || nn[0].t !== 'Show 2 & co' || nn[1]?.t !== 'Show 3 & co') throw new Error('now and next: ' + JSON.stringify(nn));
+      const [day] = await call('tv:guideRange', ['One.X'], t0, t0 + 4 * 3600);
+      if (day.length !== 8) throw new Error('the programmes of the time asked: ' + day.length);
+      const d = await call('tv:guideDetail', 'One.X', t0 + 1800);
+      if (d?.desc !== 'About 1') throw new Error('details: ' + JSON.stringify(d));
+      // asked again: the kept guide, not read again
+      const k2 = await call('tv:guideLoad', { id: a.id, urls: [G], want: [['one.x', 'One', ''], ['', 'Nobody', '']] });
+      if (!k2.kept || k2.gids[0] !== 'One.X') throw new Error('the kept guide was not used: ' + JSON.stringify(k2).slice(0, 160));
+      const bad = await call('tv:guideLoad', { id: a.id, urls: ['/etc/passwd'], want: [] });
+      if (!bad.error) throw new Error('read something that is not a guide');
+      await call('tv:forget');
+      if ((await call('tv:playlists')).list.length) throw new Error('playlists left after forget');
+    } finally { electronStub.net.fetch = real; }
+  });
+
   /* ── 7e. Games (v3.53.0) ──────────────────────────────────────── */
   await step('games: a game is fetched whole and checked, from the web when packaged, and a file that does not match is not kept', async () => {
     const real = electronStub.net.fetch, asked = [];
@@ -1401,6 +1462,35 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     if (got.rel.tag_name !== 'b5000') throw new Error('the newest release with the file, drafts left out: ' + (got.rel && got.rel.tag_name));
     got = await T.findAsset('whisper-bin-x64.zip', api({ '/latest': { tag_name: 'v2.0.0', assets: [] }, '?per_page=30': [] }));
     if (got.asset !== null || got.rel.tag_name !== 'v2.0.0') throw new Error('none found: the latest is said');
+  });
+
+  /* ── 7e. hi-res (v3.66.0): mpv's answers kept from ao only, the SoX probe, OPRA read the same on the phone ── */
+  await step('hi-res: only mpv\'s audio output lines are kept for the signal path, the SoX probe answers, and the phone reads OPRA as the desktop does', async () => {
+    const M = require(path.join(ROOT, 'main/mpv.js'));
+    M._test.aoLogPush({ prefix: 'cplayer', level: 'v', text: 'Starting playback...' });
+    M._test.aoLogPush({ prefix: 'ao/wasapi', level: 'v', text: 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ok\n' });
+    const lines = await call('mpv:aoLog');
+    if (!Array.isArray(lines) || lines.some(l => !/^ao/.test(l.prefix)) || !lines.some(l => /Trying stereo s16/.test(l.text) && !/\n$/.test(l.text))) throw new Error('kept: ' + JSON.stringify(lines));
+    for (let i = 0; i < 100; i++) M._test.aoLogPush({ prefix: 'ao', level: 'v', text: 'line ' + i });
+    if ((await call('mpv:aoLog')).length !== 80) throw new Error('more than the last 80 kept');
+    const w = M._test.tinyWav(44100, 0.1);
+    if (w.length !== 44 + 8820 || w.toString('ascii', 0, 4) !== 'RIFF' || w.readUInt32LE(24) !== 44100) throw new Error('the probe\'s file');
+    const caps = await call('mpv:caps');
+    if (!caps || typeof caps.soxr !== 'boolean') throw new Error('caps: ' + JSON.stringify(caps));
+    if (caps.exe && !fs.existsSync(path.join(TMP, 'userData', 'mpv-caps.json'))) throw new Error('the answer was not kept for the next start');
+    // OPRA: main/opra.js and the phone's modules/opra-db.js on the same lines
+    const desk = require(path.join(ROOT, 'main/opra.js'));
+    const phone = await import(require('url').pathToFileURL(path.join(ROOT, 'src/js/modules/opra-db.js')).href);
+    const text = [
+      { type: 'vendor', id: 'v', data: { name: 'Beyerdynamic' } },
+      { type: 'product', id: 'p1', data: { name: 'DT 770 PRO 80 Ω', vendor_id: 'v' } },
+      { type: 'product', id: 'p2', data: { name: 'DT 990', vendor_id: 'v' } },
+      { type: 'eq', id: 'e1', data: { type: 'parametric_eq', product_id: 'p1', author: 'AutoEQ', parameters: { gain_db: -5, bands: [{ type: 'high_shelf', frequency: 10000, gain_db: -3, q: 0.7 }, { type: 'peak_dip', frequency: 6000, gain_db: -4, q: 3 }] } } },
+      { type: 'eq', id: 'e2', data: { type: 'parametric_eq', product_id: 'p2', author: 'x', parameters: { bands: [] } } },
+    ].map(x => JSON.stringify(x)).join('\n');
+    const a = desk.parse(text), b = phone.parse(text);
+    for (const q of ['dt', 'beyer 770', 'dt 990', 'nothing']) if (JSON.stringify(desk.search(a, q)) !== JSON.stringify(phone.search(b, q))) throw new Error('search "' + q + '" differs');
+    for (const id of ['e1', 'e2', 'none']) if (JSON.stringify(desk.curve(a, id)) !== JSON.stringify(phone.curve(b, id))) throw new Error('curve ' + id + ' differs');
   });
 
   await step('every invoked preload channel has a handler', () => {

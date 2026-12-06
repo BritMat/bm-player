@@ -19,7 +19,19 @@
  * makeSky gives null where WebGL2 is not there, and the scene draws its
  * plain sky instead. Nothing here runs by itself: render(t, dt) draws one
  * frame and says whether the picture is ready.
+ *
+ * v3.65.0: the programs are built on other threads (gl-build.js) and kept
+ * with the context, which the Home scenes share (gl-shared.js). Until 3.64.0
+ * they were built while the page waited, each time the sky was made: at the
+ * start, on a new window size, a new look and a new song in The Song's Range.
+ * On the laptop's Direct3D that held the window still for seconds. The
+ * crest of a song's range is found on the graphics card and read back
+ * without waiting for it (a pixel pack buffer and a fence), not by reading
+ * the whole picture back.
  */
+import { programs, bandPacer } from './gl-build.js';
+import { isShared } from './gl-shared.js';
+
 export function makeSky (canvas, opt) {
 
   opt = Object.assign({ width: 1280, height: 800, dpr: 1, mode: 'photo', phase: 'dawn', seed: 7, accent: '#e8907a', cloud: 1,
@@ -199,9 +211,24 @@ void main(){
 }`;
 
   // ---------- GL plumbing ----------
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const prog = (fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); } return { p, u }; };
-  const PT = prog(TERRAIN_FS), PC = prog(CLOUD_FS), PX = prog(COMP_FS);
+  // the crest of the range, for a song: for each column, how far down the first near rock is
+  const CREST_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uDep; uniform int uH;
+out vec4 o;
+void main(){
+  int x = int(gl_FragCoord.x), y = uH - 1;
+  for (int i = 0; i < uH; i++){
+    if (y <= 0) break;
+    vec4 t = texelFetch(uDep, ivec2(x, y), 0);
+    if ((t.r + t.g / 255.) * 140. < 32.) break;
+    y--;
+  }
+  float v = float(uH - 1 - y);
+  o = vec4(floor(v / 256.) / 255., mod(v, 256.) / 255., 0., 1.);
+}`;
+  const progs = programs(gl);
+  const PT = progs.make(VS, TERRAIN_FS), PC = progs.make(VS, CLOUD_FS), PX = progs.make(VS, COMP_FS), PK = opt.song ? progs.make(VS, CREST_FS) : null;
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const tex = (w, h, data, fmt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, fmt || gl.RGBA8, w, h, 0, fmt === gl.R8 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, data || null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
@@ -215,9 +242,12 @@ void main(){
   const textCv = opt.text ? document.createElement('canvas') : null; let textT = null, textKey = '';
   if (textCv) { textCv.width = CW; textCv.height = CH; textT = tex(CW, CH); }
   const blank = tex(1, 1, new Uint8Array([0, 0, 0, 0]));
+  const crestT = opt.song ? tex(CW, 1) : null, crestF = opt.song ? gl.createFramebuffer() : null, crestBuf = opt.song ? gl.createBuffer() : null;
+  if (crestF) { gl.bindFramebuffer(gl.FRAMEBUFFER, crestF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, crestT, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
 
   // ---------- scene state ----------
-  let P, band = 0, bands = 10, ready = false, wind = [0, 0];
+  let P, band = 0, bands = 16, ready = false, wind = [0, 0];
+  const perFrame = bandPacer(Math.max(1, (opt.bandsPerStep || 2) * 2));   // v3.65.0: paced by how quickly frames come
   const cam = opt.song ? [0, 2.9, 0] : [0, 2.75, 0], look = opt.song ? [0, 3.25, 10] : [0, 3.1, 10];
   const peakWorld = () => { const z = 18; return [(opt.peakX - 0.5) * (W / H) / 1.55 * z, z, 5.6, 6.8]; };
   const setU = (pr, extra) => {
@@ -237,22 +267,38 @@ void main(){
 
   const buildStep = () => {
     // render the terrain cache in horizontal bands, a few per frame, so no single draw runs long
-    for (let k = 0; k < (opt.bandsPerStep || 2) && band < bands; k++, band++) {
+    for (let k = 0, n = perFrame(); k < n && band < bands; k++, band++) {
       const y0 = Math.floor(CH * band / bands), y1 = Math.floor(CH * (band + 1) / bands);
       gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, CW, y1 - y0); gl.viewport(0, 0, CW, CH);
       for (const [C, lit] of [[A, opt.song ? 0.12 : 1], [B, 1.25]]) { if (!C) continue; gl.bindFramebuffer(gl.FRAMEBUFFER, C.f); setU(PT, (u) => gl.uniform1f(u.uLit, lit)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
       gl.disable(gl.SCISSOR_TEST);
     }
-    if (band >= bands && !ready) { ready = true; readCrest(); }
+    if (band >= bands && !ready) { ready = true; startCrest(); }
   };
-  let crestY = null;
+  let crestY = null, crestSync = null;
   const this_crest = (x) => { const i = Math.max(0, Math.min(CW - 1, Math.round(x * S))); return crestY[i]; };
-  const readCrest = () => {
-    if (!opt.song) return;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, A.f); gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    const px = new Uint8Array(CW * CH * 4); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    crestY = new Float32Array(CW);
-    for (let x = 0; x < CW; x++) { let y = CH - 1; for (; y > 0; y--) { const o = (y * CW + x) * 4; const d = (px[o] / 255 + px[o + 1] / 65025) * 140; if (d < 32) break; } crestY[x] = (CH - 1 - y) / S; }
+  // worked out on the graphics card into one row, which comes back when it is done (pollCrest), with nothing waiting for it
+  const startCrest = () => {
+    if (!PK) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, crestF); gl.viewport(0, 0, CW, 1);
+    gl.useProgram(PK.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.d); gl.uniform1i(PK.u.uDep, 0); gl.uniform1i(PK.u.uH, CH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, crestBuf); gl.bufferData(gl.PIXEL_PACK_BUFFER, CW * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, CW, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    crestSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+  };
+  const pollCrest = () => {
+    if (!crestSync) return;
+    const st = gl.clientWaitSync(crestSync, 0, 0);
+    if (st === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(crestSync); crestSync = null;
+    if (st === gl.WAIT_FAILED) return;
+    const px = new Uint8Array(CW * 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, crestBuf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const c = new Float32Array(CW);
+    for (let x = 0; x < CW; x++) c[x] = (px[x * 4] * 256 + px[x * 4 + 1]) / S;
+    crestY = c;
   };
   let fontAsked = false;
   const drawText = () => {
@@ -266,7 +312,9 @@ void main(){
   };
   // One frame, driven by the scene runner: t is its clock in seconds, dt the step.
   const render = (t, dt) => {
+    if (!progs.ready()) return false;   // still being built, on other threads
     if (!ready) { buildStep(); if (!ready) return false; }
+    pollCrest();
     const sp = opt.speed;
     wind[0] += dt * 0.012 * sp; wind[1] += dt * -0.03 * sp;
     const br = opt.breathe ? (opt.breathe(t) - 0.5) * 0.16 : 0;
@@ -298,6 +346,7 @@ void main(){
     crest (x) { if (!crestY) return H * 0.5; const i = Math.max(0, Math.min(CW - 1, Math.round(x * S))); return crestY[i]; },
     set (o) { const rebuild = ['phase', 'accent', 'seed', 'peakX', 'cloud'].some(k => k in o && o[k] !== opt[k]); Object.assign(opt, o); if (rebuild) { phase(); } },
     render,
-    stop () { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); canvas.width = 0; canvas.height = 0; }
+    // on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
+    stop () { if (crestSync) { try { gl.deleteSync(crestSync); } catch (_) {} crestSync = null; } if (isShared(canvas)) return; const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); canvas.width = 0; canvas.height = 0; }
   };
 }
