@@ -831,6 +831,33 @@ async function main() {
     if (seq.join() !== '1,2,3,4,4,0,0,0,1') throw new Error('the bands each frame: ' + seq.join());
   });
 
+  await step('the fox\'s friends: every mesh has the parts the renderer moves, a box gives each colourway by its odds, a colourway leaves the eyes and nose alone (v3.67.0)', async () => {
+    globalThis.localStorage = globalThis.localStorage || (() => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+    const P = await load('src/js/pets/index.js');
+    for (const p of P.PETS) {
+      const m = await P.loadPet(p.id);
+      if (!m.TRIANGLES?.length || m.TRIANGLES.length < 700) throw new Error(p.id + ': ' + m.TRIANGLES?.length + ' triangles');
+      const parts = new Set(m.TRIANGLES.map(t => t[16]));
+      for (const k of [0, 1, 2, 3, 4, 5]) if (!parts.has(k)) throw new Error(p.id + ' has no part ' + k);
+      for (const k of ['PIVOTS', 'SPOTS', 'MOUTH', 'HAT', 'NECK', 'SKIN']) if (!m[k]) throw new Error(p.id + ' has no ' + k);
+      if (p.id !== 'fox' && m.NAME !== p.id) throw new Error(p.id + ' is called ' + m.NAME);
+    }
+    let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const n = {}; for (let i = 0; i < 20000; i++) { const b = P.drawBox(rand); n[b.way] = (n[b.way] || 0) + 1; n[b.pet] = (n[b.pet] || 0) + 1; }
+    if (Math.abs(n.classic / 20000 - 0.8) > 0.02 || Math.abs(n.aurora / 20000 - 0.01) > 0.004) throw new Error('the odds: ' + JSON.stringify(n));
+    for (const p of P.PETS) if (Math.abs(n[p.id] / 20000 - 0.2) > 0.02) throw new Error(p.id + ' came ' + n[p.id] + ' times');
+    const t = P.tintOf('golden');
+    const fur = t([1, 1, 1], 0, 1, 0), eye = t([0.3, 0.2, 0.1], 4, 1, 0), glint = t([1, 1, 1], 0, 0, 0);
+    if (fur[2] > 0.7 || eye[0] !== 0.3 || glint[2] !== 1) throw new Error('golden: ' + JSON.stringify({ fur, eye, glint }));
+    if (P.tintOf('classic') !== null) throw new Error('classic is a tint');
+    localStorage.removeItem('bm_pet');
+    P.choice.opened({ pet: 'panda', way: 'mint' });
+    const c = P.choice.get();
+    if (c.pet !== 'panda' || c.way !== 'mint' || c.boxes !== 1 || P.choice.waysFor('panda').map(w => w.id).join() !== 'classic,mint') throw new Error('kept: ' + JSON.stringify(c));
+    P.choice.set({ pet: 'kitten', way: 'golden' });
+    if (P.choice.get().way !== 'classic') throw new Error('a colourway never found is shown');
+  });
+
   await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {
     const L = await load('src/js/loudness.js');
     const a = L.albumLoudness([{ lufs: -10, peak: 0.9, dur: 100 }, { lufs: -20, peak: 0.5, dur: 100 }]);

@@ -769,3 +769,10 @@ body.home-full .m-home { bottom: 0; z-index: 20; }
 .snd .hp-eq { display: block; width: 100%; text-align: left; margin: 3px 0; white-space: normal; }
 .snd .hp-opra { display: flex; gap: 10px; align-items: center; }
 .snd .hp-opra img { flex: 0 0 auto; opacity: .9; }
+
+/* v3.67.0: the friend picker and the blind box under the fox (play.css has the rest) */
+.m-pet-bar { margin: 8px 0 0; z-index: 3; position: relative; }
+.m-pet-bar button { min-height: 40px; font-size: 14px; }
+.m-pet-bar .pet-nav { width: 40px; }
+.m-pet-bar .pet-box { backdrop-filter: blur(8px); }
+.home-hero .pet-say { margin: 6px 0 0; z-index: 3; position: relative; }

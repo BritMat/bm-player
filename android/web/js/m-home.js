@@ -46,6 +46,8 @@ import { perf } from './perf.js';
 import { power, onPower } from './power.js';
 import { FoxPlay } from './play/fox-play.js';
 import { FoxVoice } from './play/fox-voice.js';
+import { PetPicker } from './play/pet-picker.js';   // v3.67.0: the fox's friends and the blind box
+import { PETS } from './pets/index.js';
 import { FlowToy, buildToyPanel } from './play/flow-toy.js';
 import { SliceGame } from './play/slice-game.js';
 import { sfx } from './play/sfx.js';
@@ -94,7 +96,11 @@ export function initHome (opts) {
   if (h.fox) {
     h.play = new FoxPlay({ stage: $('fox-stage'), fox: h.fox, fx: $('fox-fx'), onPlay: kind => played(kind) });
     h.voice = new FoxVoice({ fox: h.fox, onState: voiceState });
-  }
+    h.pets = new PetPicker({ fox: h.fox, stage: $('fox-stage'), els: { prev: $('pet-prev'), next: $('pet-next'), name: $('pet-name'), box: $('pet-box'), say: $('pet-say') },
+      onChange: () => { h.modesKey = null; buildModes(); $('home-talk')?.setAttribute('aria-label', 'Talk to the ' + petWord()); },
+      menu: (items, title, sub) => sheet({ title, sub, items: items.map(i => ({ label: i.label, on: i.on, action: i.run })) }) });
+    h.pets.start().catch(() => {});
+  } else $('pet-bar')?.classList.add('hidden');
   // the fingers push the background fluid, as the mouse does on the desktop
   wireBackground();
   // the switch between the ways to play (buildModes: Scene and Fox apart when a scene shows)
@@ -108,7 +114,7 @@ export function initHome (opts) {
   const snd = $('home-sound');
   const markSound = () => { snd.classList.toggle('off', !sfx.on); snd.setAttribute('aria-label', sfx.on ? 'Sounds on' : 'Sounds off'); snd.innerHTML = ICONS[sfx.on ? 'volHigh' : 'volMuted'] || ''; };
   markSound();
-  snd.addEventListener('click', () => { sfx.on = !sfx.on; markSound(); toast(sfx.on ? 'The fox\'s sounds are on' : 'The fox\'s sounds are off', 1400); });
+  snd.addEventListener('click', () => { sfx.on = !sfx.on; markSound(); toast(sfx.on ? 'Sounds are on' : 'Sounds are off', 1400); });
   $('home-talk').addEventListener('click', toggleTalk);
   $('home-browse').addEventListener('click', browseSheet);
   $('home-resume').addEventListener('click', () => { const e = lastResumable(); if (e) h.opts.resume(e); });
@@ -327,9 +333,12 @@ function wireBackground () {
  * fox out of the way) and Fox apart, as the desktop has them. Without one:
  * Fox is Home, as before.
  */
+/** The friend shown, as a word: fox, puppy (v3.67.0). */
+const petWord = () => (PETS.find(p => p.id === (h.pets?.pet || 'fox'))?.name || 'Fox').toLowerCase();
 function buildModes () {
   const modes = $('home-modes'); if (!modes) return;
-  const list = scened() ? [['fox', 'Scene', 'scene'], ['pet', 'Fox', 'fox']] : [['fox', 'Fox', 'fox']];
+  const pn = PETS.find(p => p.id === (h.pets?.pet || 'fox'))?.name || 'Fox';
+  const list = scened() ? [['fox', 'Scene', 'scene'], ['pet', pn, 'fox']] : [['fox', pn, 'fox']];
   list.push(['flow', 'Flow', 'flow'], ['fruit', 'Fruit', 'fruit']);
   const key = list.map(x => x[0] + x[1]).join();
   if (modes.dataset.key !== key) {
@@ -391,7 +400,7 @@ function toySheet () {
 
 // ── the fox's voice ──────────────────────────────────────────────────
 function toggleTalk () {
-  if (!h.voice) { toast('The fox needs WebGL to talk.'); return; }
+  if (!h.voice) { toast('Your friend needs WebGL to talk.'); return; }
   if (h.voice.on) { h.voice.stop(); return; }
   if (!player.paused) player.pause();                // it would hear the music and repeat that
   h.play?.poke();
@@ -404,12 +413,12 @@ function voiceState (state, detail) {
   // v3.55.1: the music's sound is made again once the microphone is let go (m-player.js mic)
   player.mic(['listening', 'hearing', 'talking', 'starting'].includes(state));
   b.classList.toggle('hearing', state === 'hearing');
-  const words = { off: 'Talk', starting: 'Asking for the microphone…', listening: 'Listening: say something', hearing: 'Listening…', talking: 'The fox is talking', denied: 'Talk', error: 'Talk' };
+  const words = { off: 'Talk', starting: 'Asking for the microphone…', listening: 'Listening: say something', hearing: 'Listening…', talking: 'The ' + petWord() + ' is talking', denied: 'Talk', error: 'Talk' };
   label.textContent = words[state] || 'Talk';
   if (state === 'denied') {
     const p = call('permission', 'mic');
     if (p === 'denied') sheet({ title: 'The microphone is off for BM Player', sub: 'Turn it on in the app\'s settings, under Permissions, to talk to the fox.', items: [{ icon: 'settings', label: 'Open the app\'s settings', action: () => call('openAppSettings') }] });
-    else toast('The fox needs the microphone to hear you.', 2600);
+    else toast('Your friend needs the microphone to hear you.', 2600);
   } else if (state === 'error') toast('The microphone could not be used: ' + detail, 3200);
   if (state === 'listening' || state === 'hearing' || state === 'talking') h.play?.poke();
 }

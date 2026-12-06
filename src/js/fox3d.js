@@ -27,9 +27,16 @@
  * with a tongue, opening down from under the nose like a jaw dropping, for
  * yawns, laughs and talking (setMouth). hit(x, y) says which part of it a
  * point on the screen is over.
+ *
+ * v3.67.0: the fox has friends, a puppy, a kitten, a bunny and a panda
+ * (pets/, made by tools/fox3d/pets.py the way the fox is). A mesh is no
+ * longer fixed here: each Fox3D draws the one it is given (setPet), with a
+ * colourway's tint on its fur where a blind box gave one (pets/index.js).
+ * Every mesh has the same parts, so the play, the voice and the hat work
+ * for all of them.
  */
 
-import { TRIANGLES, PARTS, PIVOTS, SPOTS, MOUTH, HAT, NECK as MESH_NECK, SKIN } from './fox3d-mesh.js';
+import * as FOX_MESH from './fox3d-mesh.js';
 import { GeoFox } from './geofox.js';
 import { frameGap } from './power.js';   // v3.39.0
 
@@ -50,9 +57,8 @@ function R(axis, a) {
   return [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0,
           t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1];
 }
-// The neck: just above the flat base of the chest ruff (the mesh spans y -2.08
-// to 1.80), where the head turns, nods and tilts from (v3.28.0).
-const NECK = MESH_NECK;   // v3.63.0: with the mesh (under the geometric fox's big head)
+// The neck, where the head turns, nods and tilts from (v3.28.0), comes with
+// each mesh (v3.63.0), under its big head.
 
 const about = (p, m) => mul(T(p[0], p[1], p[2]), mul(m, T(-p[0], -p[1], -p[2])));
 const R_ = R;   // the pose below names its reaction R
@@ -66,7 +72,7 @@ function perspective(fovy, aspect, near, far) {
    between the ears, a red cone in two sections whose tip flops over to one
    side, and a white pompom. Low-poly and lit like the fox, and part of the
    head, so it turns and nods with it. */
-export function hatTriangles() {   // also drawn flat by geofox.js
+export function hatTriangles(mesh = FOX_MESH) {   // also drawn flat by geofox.js
   const out = [];
   const RED = [0.84, 0.16, 0.22], WHITE = [0.96, 0.96, 0.97];
   const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -109,6 +115,7 @@ export function hatTriangles() {   // also drawn flat by geofox.js
     for (const [x1, x2, x3] of [[A, ab, ca], [ab, B, bc], [ca, bc, C], [ab, bc, ca]]) tri(x1, x2, x3, WHITE, P);
   }
   // v3.63.0: set on the geometric fox's crown (where the mesh says)
+  const HAT = mesh.HAT || FOX_MESH.HAT;
   for (const t of out) t.p = t.p.map(q => [q[0], q[1] + HAT.dy, q[2] + HAT.dz]);
   return out;
 }
@@ -119,10 +126,12 @@ export function hatTriangles() {   // also drawn flat by geofox.js
    towards the camera. Its matrix stretches it down from its top edge, so
    closed it is a line (not drawn at all) and open it drops like a jaw. */
 // v3.63.0: where it opens, and how big, comes with the mesh (under the nose).
-const MOUTH_TOP = MOUTH.top;
-const MOUTH_DOWN = (() => { const v = MOUTH.down, l = Math.hypot(...v); return v.map(c => c / l); })();
-const MOUTH_H = MOUTH.h, MOUTH_W = MOUTH.w;
-export function mouthTriangles() {
+export function mouthOf(mesh = FOX_MESH) {
+  const M = mesh.MOUTH, l = Math.hypot(...M.down);
+  return { top: M.top, down: M.down.map(c => c / l), h: M.h, w: M.w };
+}
+export function mouthTriangles(mesh = FOX_MESH) {
+  const { top: MOUTH_TOP, down: MOUTH_DOWN, h: MOUTH_H, w: MOUTH_W } = mouthOf(mesh);
   const out = [], u = [1, 0, 0], w = MOUTH_DOWN, n = [0, w[2], -w[1]];    // n = w x u: forward and a little down
   const at = (a, d, off = 0) => [MOUTH_TOP[0] + u[0] * a + w[0] * d + n[0] * off, MOUTH_TOP[1] + u[1] * a + w[1] * d + n[1] * off, MOUTH_TOP[2] + u[2] * a + w[2] * d + n[2] * off];
   const fan = (cd, rx, ry, off, col, N) => {
@@ -146,6 +155,7 @@ const VS = `
 attribute vec3 aPos; attribute vec3 aNorm; attribute vec4 aCol; attribute float aPart;
 uniform mat4 uProj; uniform mat4 uModel; uniform mat4 uPart[7];
 uniform mat4 uBody;   // v3.30.1: where the chest stays
+uniform vec2 uSkin;   // v3.67.0: where the neck bends, from the mesh
 varying vec3 vN; varying vec4 vCol;
 void main() {
   int p = int(aPart + 0.5);
@@ -157,7 +167,7 @@ void main() {
   // below SKIN[0] (the chest), fully above SKIN[1]. v3.63.0: the band comes
   // with the mesh (-1.30 to -0.95 for the geometric fox's big head).
   // The whole fox used to turn as one piece, so it swayed like a balloon.
-  float w = smoothstep(${SKIN[0].toFixed(3)}, ${SKIN[1].toFixed(3)}, aPos.y);
+  float w = smoothstep(uSkin.x, uSkin.y, aPos.y);
   mat4 m = (uBody * (1.0 - w) + uModel * w) * pm;
   vN = (m * vec4(aNorm, 0.0)).xyz;
   vCol = aCol;
@@ -186,11 +196,20 @@ function hexToRgb(h) {
   const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 }
 
+/** Left, right, bottom and top of a mesh, from its BOUNDS or its triangles. */
+export function boundsOf(mesh) {
+  if (mesh.BOUNDS) return mesh.BOUNDS;
+  if (mesh._b) return mesh._b;
+  let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
+  for (const q of mesh.TRIANGLES) for (let v = 0; v < 3; v++) { const x = q[v * 3], y = q[v * 3 + 1]; if (x < l) l = x; if (x > r) r = x; if (y < b) b = y; if (y > t) t = y; }
+  return [l, r, b, t];
+}
+
 export class Fox3D {
-  constructor(canvas) {
+  constructor(canvas, { mesh = null, tint = null } = {}) {
     this.kind = 'webgl';
     this.canvas = canvas;
-    this.triangles = TRIANGLES.length;
+    this._usePet(mesh || FOX_MESH, tint);
     const opts = { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false };
     const gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
     if (!gl || typeof gl.createShader !== 'function') throw new Error('WebGL unavailable');
@@ -217,6 +236,27 @@ export class Fox3D {
     this._raf = requestAnimationFrame(this._frame);
   }
 
+  /** The mesh to draw, and what it says (v3.67.0). */
+  _usePet(mesh, tint) {
+    this.m = mesh; this._tint = tint || null;
+    this.pet = mesh.NAME || 'fox';
+    this.triangles = mesh.TRIANGLES.length;
+    this._mouth = mouthOf(mesh);
+    this._bounds = boundsOf(mesh);
+  }
+
+  /**
+   * v3.67.0: another animal, or the same one in another colourway, drawn
+   * from the next frame. The program stays, only the shapes are sent again.
+   */
+  setPet(mesh, tint = null) {
+    const gl = this.gl;
+    try { gl.deleteBuffer(this.buf); gl.deleteBuffer(this.hatBuf); gl.deleteBuffer(this.mouthBuf); } catch {}
+    this._usePet(mesh || FOX_MESH, tint);
+    if (!this._lost && !gl.isContextLost()) this._buffers();
+    if (!this._raf && !this._dead && !this._paused) this._raf = requestAnimationFrame(this._frame);
+  }
+
   _build() {
     const gl = this.gl;
     // v3.55.0: compiled and linked here, asked how that went at the first
@@ -230,14 +270,22 @@ export class Fox3D {
     this.prog = prog;
     this.loc = null;
     this._par = gl.getExtension('KHR_parallel_shader_compile');
+    this._buffers();
+  }
+
+  /** The shapes on the graphics card: the mesh (tinted), the hat and the mouth. */
+  _buffers() {
+    const gl = this.gl, TRIANGLES = this.m.TRIANGLES, tint = this._tint;
     // Interleaved: position 3, normal 3, colour 4, part 1 = 11 floats per vertex.
     const data = new Float32Array(TRIANGLES.length * 3 * 11);
     let o = 0;
     for (const t of TRIANGLES) {          // v3.63.0: each facet its own colour
+      let col = [t[12] / 255, t[13] / 255, t[14] / 255];
+      if (tint) col = tint(col, t[16], t[15], (t[1] + t[4] + t[7]) / 3);   // v3.67.0: a colourway
       for (let v = 0; v < 3; v++) {
         data[o++] = t[v * 3]; data[o++] = t[v * 3 + 1]; data[o++] = t[v * 3 + 2];
         data[o++] = t[9]; data[o++] = t[10]; data[o++] = t[11];
-        data[o++] = t[12] / 255; data[o++] = t[13] / 255; data[o++] = t[14] / 255; data[o++] = t[15];
+        data[o++] = col[0]; data[o++] = col[1]; data[o++] = col[2]; data[o++] = t[15];
         data[o++] = t[16];
       }
     }
@@ -259,7 +307,7 @@ export class Fox3D {
       gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
       return { b, n: tris.length * 3 };
     };
-    const hat = pack(hatTriangles(), 0, 1), mouth = pack(mouthTriangles(), 6, 0);
+    const hat = pack(hatTriangles(this.m), 0, 1), mouth = pack(mouthTriangles(this.m), 6, 0);
     this.hatBuf = hat.b; this.hatCount = hat.n;
     this.mouthBuf = mouth.b; this.mouthCount = mouth.n;
 
@@ -379,6 +427,7 @@ export class Fox3D {
     // The chest ruff makes the fox taller: lifted and framed a little wider.
     // pitch + nod, not -(pitch + nod) (v3.30.1): with the pointer above the fox
     // (s.my below 0) it looked down. Now it looks up, and a nod dips the chin.
+    const NECK = this.m.NECK, PIVOTS = this.m.PIVOTS;
     let model = mul(T(0, 0.12, 0), about(NECK, mul(R_([0, 1, 0], yaw), mul(R_([1, 0, 0], pitch + nod), R_([0, 0, 1], roll)))));
     model = mul(T(0, 0, -22), model);                          // a long lens: 22 units back
     this._body = mul(T(0, 0, -22), T(0, 0.12, 0));             // the chest: placed, never turned
@@ -417,10 +466,10 @@ export class Fox3D {
     if (s.sniffAt && now - s.sniffAt < 480) nk *= 1 + 0.12 * Math.abs(Math.sin(Math.PI * 3 * (now - s.sniffAt) / 480));
     if (nk !== 1) noseM = about(PIVOTS.nose, nk < 1 ? S(1 + (1 - nk) * 0.5, 1 + (1 - nk) * 0.3, nk) : S(nk, nk, nk));
     // The mouth: stretched down from its top edge (MOUTH_DOWN), by how open it is.
-    const m = Math.max(0.0001, s.mouth), w = MOUTH_DOWN, mm = I();
+    const m = Math.max(0.0001, s.mouth), w = this._mouth.down, mm = I();
     for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) mm[c * 4 + r] += (m - 1) * w[r] * w[c];
     // PARTS order: head, nose, ear_l, ear_r, eye_l, eye_r, and the mouth
-    return { model, parts: [I(), noseM, earM(-1), earM(1), eyeM(-1), eyeM(1), about(MOUTH_TOP, mm)] };
+    return { model, parts: [I(), noseM, earM(-1), earM(1), eyeM(-1), eyeM(1), about(this._mouth.top, mm)] };
   }
 
   _schedule(now) {
@@ -453,7 +502,7 @@ export class Fox3D {
       aPos: gl.getAttribLocation(prog, 'aPos'), aNorm: gl.getAttribLocation(prog, 'aNorm'),
       aCol: gl.getAttribLocation(prog, 'aCol'), aPart: gl.getAttribLocation(prog, 'aPart'),
       uProj: gl.getUniformLocation(prog, 'uProj'), uModel: gl.getUniformLocation(prog, 'uModel'), uBody: gl.getUniformLocation(prog, 'uBody'),
-      uPart: gl.getUniformLocation(prog, 'uPart'), uKey: gl.getUniformLocation(prog, 'uKey'),
+      uPart: gl.getUniformLocation(prog, 'uPart'), uKey: gl.getUniformLocation(prog, 'uKey'), uSkin: gl.getUniformLocation(prog, 'uSkin'),
       uFill: gl.getUniformLocation(prog, 'uFill'), uRim: gl.getUniformLocation(prog, 'uRim'),
     };
     return true;
@@ -482,6 +531,7 @@ export class Fox3D {
     gl.uniformMatrix4fv(L.uBody, false, new Float32Array(this._body || model));
     gl.uniformMatrix4fv(L.uPart, false, new Float32Array(parts.flat()));
     gl.uniform3fv(L.uKey, KEY); gl.uniform3fv(L.uFill, FILL); gl.uniform3fv(L.uRim, this._rim);
+    gl.uniform2f(L.uSkin, this.m.SKIN[0], this.m.SKIN[1]);
     gl.drawArrays(gl.TRIANGLES, 0, this.count);
     if (this._hat && this.hatBuf) { gl.bindBuffer(gl.ARRAY_BUFFER, this.hatBuf); all(); gl.drawArrays(gl.TRIANGLES, 0, this.hatCount); }
     if (this._state.mouth > 0.02 && this.mouthBuf) { gl.bindBuffer(gl.ARRAY_BUFFER, this.mouthBuf); all(); gl.drawArrays(gl.TRIANGLES, 0, this.mouthCount); }
@@ -506,7 +556,7 @@ export class Fox3D {
   }
   releaseAngle() { this._yaw = undefined; this._pitch = undefined; }
 
-  describe() { return `3D, ${this.triangles} triangles (WebGL)`; }
+  describe() { return `3D ${this.pet}, ${this.triangles} triangles (WebGL)`; }
   wake() { this._state.perkUntil = performance.now() + 700; }
   setExpression(name) {
     this._state.happy = name === 'happy';
@@ -566,7 +616,7 @@ export class Fox3D {
       return [(v[0] / v[3] * 0.5 + 0.5) * r.width, (1 - (v[1] / v[3] * 0.5 + 0.5)) * r.height];
     };
     const head = this._model, body = this._body || head;
-    const spots = SPOTS;      // v3.63.0: with the mesh
+    const spots = this.m.SPOTS;      // v3.63.0: with the mesh
     let best = null, bestD = 1.25;
     for (const [part, side, p, rad] of spots) {
       const a = project(head, p), b = project(head, [p[0] + rad, p[1], p[2]]);
@@ -577,7 +627,8 @@ export class Fox3D {
     const ch = project(body, [0, -1.95, 0.75]), chw = project(body, [0.9, -1.95, 0.75]);
     if (Math.abs(px - ch[0]) < Math.abs(chw[0] - ch[0]) * 1.2 && Math.abs(py - ch[1]) < Math.abs(chw[0] - ch[0]) * 0.6) return { part: 'chest', side: 0 };
     // Anywhere else on the head's outline counts as the head.
-    const top = project(head, [0, 1.8, 0]), bot = project(body, [0, -2.08, 0.9]), lft = project(head, [-1.34, 0.44, 0.1]), rgt = project(head, [1.34, 0.44, 0.1]);
+    const B = this._bounds;   // v3.67.0: each animal's own outline
+    const top = project(head, [0, B[3], 0]), bot = project(body, [0, -2.08, 0.9]), lft = project(head, [B[0], 0.0, 0.1]), rgt = project(head, [B[1], 0.0, 0.1]);
     if (py > top[1] && py < bot[1] && px > lft[0] && px < rgt[0]) return { part: 'head', side: px < (lft[0] + rgt[0]) / 2 ? -1 : 1 };
     return null;
   }
@@ -596,11 +647,11 @@ export class Fox3D {
   }
 }
 
-/** The 3D fox where WebGL works; the flat SVG fox in Lite mode or without WebGL. */
-export function createFox(canvas, { lite = false } = {}) {
+/** The 3D fox (or a friend: mesh) where WebGL works; the flat SVG one in Lite mode or without WebGL. */
+export function createFox(canvas, { lite = false, mesh = null, tint = null } = {}) {
   if (!lite) {
-    try { return new Fox3D(canvas); }
+    try { return new Fox3D(canvas, { mesh, tint }); }
     catch (e) { console.warn('[BM Player] 3D fox unavailable, using the flat one:', e.message); }
   }
-  return new GeoFox(canvas, { lite });
+  return new GeoFox(canvas, { lite, mesh, tint });
 }

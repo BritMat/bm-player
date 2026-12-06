@@ -114,6 +114,8 @@ const FROM_DESKTOP = [
   // v3.66.0: headphone correction on the phone, from OPRA's database (read in the page), and OPRA's logo for its credit
   'js/modules/opra-db.js', 'vendor/opra/opra-logo.png', 'vendor/opra/NOTICE.txt',
   'js/play/sfx.js', 'js/play/fox-play.js', 'js/play/fox-voice.js', 'js/play/flow-toy.js', 'js/play/slice-game.js',
+  // v3.67.0: the fox's friends and the blind box
+  'js/play/pet-picker.js', 'js/pets/index.js', 'js/pets/puppy-mesh.js', 'js/pets/kitten-mesh.js', 'js/pets/bunny-mesh.js', 'js/pets/panda-mesh.js',
   'css/play.css', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/pdfjs-LICENSE.txt',
   'vendor/milkdrop/butterchurn.min.js', 'vendor/milkdrop/presets.js', 'vendor/milkdrop/previews.js', 'vendor/milkdrop/previews.jpg',
   'vendor/milkdrop/LICENSE.txt', 'vendor/webgl-fluid/LICENSE.txt',

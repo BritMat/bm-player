@@ -6,8 +6,10 @@
  * lighting (the 3D shader's formula, per facet), turned a little as the 3D
  * fox rests. It blinks, twitches an ear and tilts towards the pointer, and,
  * like the 3D fox, it no longer floats.
+ *
+ * v3.67.0: it draws whichever animal it is given (setPet), as the 3D one.
  */
-import { TRIANGLES, PARTS, PIVOTS, NECK, SKIN } from './fox3d-mesh.js';
+import * as FOX_MESH from './fox3d-mesh.js';
 import { hatTriangles } from './fox3d.js';   // a function: called once both modules are loaded
 
 const W = 400;
@@ -55,8 +57,8 @@ function group(parent, cls, origin) {
 // The head turns about the neck, as on the 3D fox (fox3d.js, v3.30.1): each
 // point follows it by its height, none below y -1.85 (the chest), fully above
 // -1.35, so the chest stays put and the neck bends.
-function headWeight(y) { const t = Math.max(0, Math.min(1, (y - SKIN[0]) / (SKIN[1] - SKIN[0]))); return t * t * (3 - 2 * t); }   // as fox3d.js bends it
-function turn(v, c, origin = true) {
+function headWeight(y, SKIN) { const t = Math.max(0, Math.min(1, (y - SKIN[0]) / (SKIN[1] - SKIN[0]))); return t * t * (3 - 2 * t); }   // as fox3d.js bends it
+function turn(v, c, origin = true, NECK = FOX_MESH.NECK) {
   const o = origin ? NECK : [0, 0, 0];
   const x = v[0] - o[0], y = v[1] - o[1], z = v[2] - o[2];
   const x1 = x * c.cy + z * c.sy, z1 = -x * c.sy + z * c.cy;
@@ -67,7 +69,7 @@ export function poseFlat(svg, yaw, pitch) {
   const F = svg?._facets; if (!F) return;
   const c = { cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch) };
   for (const f of F) {
-    const q = f.p3.map((v, i) => { const h = turn(v, c), w = f.w[i]; return [v[0] + (h[0] - v[0]) * w, v[1] + (h[1] - v[1]) * w, v[2] + (h[2] - v[2]) * w]; });
+    const q = f.p3.map((v, i) => { const h = turn(v, c, true, svg._neck), w = f.w[i]; return [v[0] + (h[0] - v[0]) * w, v[1] + (h[1] - v[1]) * w, v[2] + (h[2] - v[2]) * w]; });
     f.node.setAttribute('points', pts(q.map(to2)));
     const wm = (f.w[0] + f.w[1] + f.w[2]) / 3, hn = turn(f.n, c, false);
     const fill = shade(f.col, f.n.map((v, i) => v + (hn[i] - v) * wm), f.lit, svg._rim);
@@ -75,13 +77,14 @@ export function poseFlat(svg, yaw, pitch) {
   }
 }
 
-/** Builds the fox as an <svg> element. Exported for tests and previews. */
-export function buildFoxSVG() {
+/** Builds the fox (or a friend: mesh, with a colourway's tint) as an <svg> element. Exported for tests and previews. */
+export function buildFoxSVG(mesh = FOX_MESH, tint = null) {
+  const { TRIANGLES, PARTS, PIVOTS, NECK, SKIN } = mesh;
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${W}`);
   svg.setAttribute('class', 'geofox');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'BM Player fox');
+  svg.setAttribute('aria-label', 'BM Player ' + (mesh.NAME || 'fox'));
   const rim = accent();
   // The facets of each part, front-facing ones only, drawn back to front.
   const parts = {};
@@ -89,9 +92,12 @@ export function buildFoxSVG() {
     if (rot(n)[2] <= 0) return;                       // facing away: hidden
     (parts[name] = parts[name] || []).push({ p: p.map(to2), p3: p, n, col, lit, z: (rot(p[0])[2] + rot(p[1])[2] + rot(p[2])[2]) / 3, fill: shade(col, n, lit, rim) });
   };
-  for (const t of TRIANGLES)
-    add(PARTS[t[16]], [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)], t.slice(9, 12), [t[12] / 255, t[13] / 255, t[14] / 255], t[15]);
-  try { for (const h of hatTriangles()) add('hat', h.p, h.n, h.col, 1); } catch {}
+  for (const t of TRIANGLES) {
+    let col = [t[12] / 255, t[13] / 255, t[14] / 255];
+    if (tint) col = tint(col, t[16], t[15], (t[1] + t[4] + t[7]) / 3);
+    add(PARTS[t[16]], [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)], t.slice(9, 12), col, t[15]);
+  }
+  try { for (const h of hatTriangles(mesh)) add('hat', h.p, h.n, h.col, 1); } catch {}
   const mirror = v => [-v[0], v[1], v[2]];
   const eyeAt = name => to2(name === 'eye_l' ? PIVOTS.eye_l : mirror(PIVOTS.eye_l));
   const body = group(svg, 'gf-body', [CX, CY + 1.8 * K]);
@@ -105,7 +111,7 @@ export function buildFoxSVG() {
     hat: group(body, 'gf-hat'),
   };
   const facets = [];
-  svg._facets = facets; svg._rim = rim;
+  svg._facets = facets; svg._rim = rim; svg._neck = NECK;
   for (const [name, list] of Object.entries(parts)) {
     const g = groups[name] || groups.head;
     if (!name.startsWith('eye')) list.sort((a, b) => a.z - b.z);   // an eye's layers keep their order: lid, iris, pupil, glint
@@ -117,7 +123,7 @@ export function buildFoxSVG() {
       // thinner, the background showed through as light lines.
       e.setAttribute('stroke', f.fill); e.setAttribute('stroke-width', '2'); e.setAttribute('stroke-linejoin', 'round');
       g.appendChild(e);
-      const w = [0, 1, 2].map(i => headWeight(f.p3[i][1]));
+      const w = [0, 1, 2].map(i => headWeight(f.p3[i][1], SKIN));
       if (w.some(Boolean)) facets.push({ node: e, p3: f.p3, n: f.n, col: f.col, lit: f.lit, w });   // the chest never moves
 
     }
@@ -134,7 +140,9 @@ export class GeoFox {
     this.stage = canvas?.closest?.('.fox-stage') || canvas?.parentElement || null;
     if (!this.stage) throw new Error('GeoFox: no stage to draw in');
     canvas?.remove?.();
-    this.svg = buildFoxSVG();
+    this.mesh = opts.mesh || FOX_MESH; this.tint = opts.tint || null;
+    this.pet = this.mesh.NAME || 'fox';
+    this.svg = buildFoxSVG(this.mesh, this.tint);
     this.stage.appendChild(this.svg);
     this._timers = new Set();
     this._paused = false;
@@ -180,7 +188,19 @@ export class GeoFox {
     window.addEventListener('mousemove', this._onMove, { passive: true });
   }
 
-  describe() { return `flat SVG, ${this.svg.querySelectorAll('polygon').length} facets`; }
+  describe() { return `flat SVG ${this.pet}, ${this.svg.querySelectorAll('polygon').length} facets`; }
+  /** v3.67.0: another animal or colourway, drawn again. */
+  setPet(mesh, tint = null) {
+    this.mesh = mesh || FOX_MESH; this.tint = tint || null; this.pet = this.mesh.NAME || 'fox';
+    this._redraw();
+  }
+  _redraw() {
+    const fresh = buildFoxSVG(this.mesh, this.tint);
+    fresh.setAttribute('class', this.svg.getAttribute('class'));
+    this.svg.replaceWith(fresh); this.svg = fresh;
+    this.svg.classList.toggle('gf-hat-on', this._theme === 'snow');
+    if (this._cx || this._cy) poseFlat(this.svg, this._cx * 0.30, this._cy * 0.16);
+  }
   wake() { this._flash('gf-perk', 700); }
   setExpression(name) {
     for (const c of ['gf-happy', 'gf-excited']) this.svg.classList.remove(c);
@@ -193,13 +213,7 @@ export class GeoFox {
   setTheme(name) {
     this._theme = name;
     this.svg.classList.toggle('gf-hat-on', name === 'snow');
-    requestAnimationFrame(() => {
-      const fresh = buildFoxSVG();
-      fresh.setAttribute('class', this.svg.getAttribute('class'));
-      this.svg.replaceWith(fresh); this.svg = fresh;
-      this.svg.classList.toggle('gf-hat-on', this._theme === 'snow');
-      if (this._cx || this._cy) poseFlat(this.svg, this._cx * 0.30, this._cy * 0.16);
-    });
+    requestAnimationFrame(() => this._redraw());
   }
   // v3.42.0: the play the 3D fox has, drawn flat: a blink, an ear flick, a
   // squint, and the whole fox wiggling or bobbing (components.css, mobile.css).

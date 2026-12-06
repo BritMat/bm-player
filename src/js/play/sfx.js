@@ -111,7 +111,17 @@ const SOUNDS = {
   start () { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.16, 0.13, i * 0.09)); },
   over () { [784, 659, 523, 392].forEach((f, i) => tone('triangle', f, f * 0.98, 0.24, 0.14, i * 0.14)); },
   heart () { tone('sine', 990, 1180, 0.09, 0.12); tone('sine', 1320, 1560, 0.12, 0.1, 0.1); },
+  // v3.67.0: each friend's voice, when it comes out of a box or is chosen
+  yip () { tone('square', 900, 1350, 0.07, 0.045); tone('square', 980, 1450, 0.08, 0.045, 0.12); },
+  woof () { [0, 0.2].forEach(at => { tone('sawtooth', 520, 290, 0.13, 0.07, at); hiss(0.11, 0.08, 'bandpass', 900, 500, at, 1.5); }); },
+  meow () { tone('sawtooth', 560, 920, 0.17, 0.05, 0, { vib: 8, vibRate: 7 }); tone('sawtooth', 920, 610, 0.30, 0.05, 0.15, { vib: 10, vibRate: 7 }); },
+  thump () { tone('sine', 140, 60, 0.12, 0.3); tone('sine', 1500, 2400, 0.06, 0.12, 0.14); },
+  bleat () { tone('sawtooth', 300, 350, 0.36, 0.05, 0, { vib: 18, vibRate: 9 }); },
+  unbox () { hiss(0.25, 0.12, 'bandpass', 600, 3200, 0, 1.2); [784, 988, 1175, 1568].forEach((f, i) => tone('triangle', f, f, 0.2, 0.1, 0.22 + i * 0.08)); },
+  rare () { [1046, 1318, 1568, 2093, 2637].forEach((f, i) => tone('sine', f, f * 1.01, 0.3, 0.09, 0.25 + i * 0.07)); },
 };
+/** Each friend's voice (v3.67.0). */
+export const VOICE = { fox: 'yip', puppy: 'woof', kitten: 'meow', bunny: 'thump', panda: 'bleat' };
 
 export const sfx = {
   /** Sounds on (the default) or off: one switch for the fox and the games. */

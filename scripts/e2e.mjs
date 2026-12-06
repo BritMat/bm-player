@@ -565,6 +565,66 @@ if (PART === 'a') {
     console.log(`      (${r.flakes} flakes; hat ${r.redSnow} red pixels in Snow, ${r.redDark} in Dark)`);
   });
 
+  // v3.67.0: the fox's friends. Each drawn in 3D in its own colours (a picture of each kept), the
+  // picker under the flat fox (this part runs Lite) changes the friend, and a blind box gives one and keeps it.
+  await step('the fox\'s friends: each drawn in 3D in its own colours, the picker changes the friend, a blind box gives one and keeps it', async () => {
+    const r = await page.evaluate(async () => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      const { Fox3D } = await import('./js/fox3d.js');
+      const P = await import('./js/pets/index.js');
+      const fc = document.createElement('canvas'); fc.style.cssText = 'position:fixed;left:0;top:0;width:260px;height:260px;z-index:99999;background:#14171c';
+      document.body.appendChild(fc);
+      const fox = new Fox3D(fc); fox.pause();
+      const out = { pets: {} };
+      const look = () => {
+        fox.renderAt(-12, 4);
+        const g = fox.gl, px = new Uint8Array(fc.width * fc.height * 4); g.readPixels(0, 0, fc.width, fc.height, g.RGBA, g.UNSIGNED_BYTE, px);
+        const c = { drawn: 0, white: 0, black: 0, grey: 0, orange: 0, tan: 0, pink: 0, green: 0 };
+        for (let i = 0; i < px.length; i += 4) {
+          const [R, G, B, A] = [px[i], px[i + 1], px[i + 2], px[i + 3]]; if (A < 200) continue; c.drawn++;
+          const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+          if (mn > 225) c.white++; else if (mx < 55) c.black++;
+          else if (mx - mn < 22 && mx > 120) c.grey++;
+          else if (R > 200 && G > 90 && G < 170 && B < 90) c.orange++;
+          else if (R > 170 && G > 120 && B > 70 && R - B > 50 && R - B < 140 && G < R - 15) c.tan++;
+          if (R > 200 && G > 130 && G < 200 && B > 150 && R - G > 35) c.pink++;
+          if (G > 120 && G > R + 40 && G > B + 20) c.green++;
+        }
+        return { c, url: fc.toDataURL('image/png') };
+      };
+      for (const p of P.PETS) { await P.show(fox, p.id, 'classic'); out.pets[p.id] = look(); }
+      await P.show(fox, 'panda', 'golden'); out.golden = look().c;
+      fox.destroy(); fc.remove();
+      // the picker, under the flat fox
+      localStorage.removeItem('bm_pet');
+      const svgName = () => document.querySelector('#fox-stage svg.geofox')?.getAttribute('aria-label');
+      out.flat0 = svgName();
+      document.getElementById('pet-next').click(); await wait(400);
+      out.flat1 = svgName(); out.label1 = document.getElementById('pet-name').textContent;
+      const box = await bmApp.petPicker.openBox((() => { const seq = [0.7, 0.995]; return () => seq.shift() ?? 0.1; })());
+      out.box = box; out.label2 = document.getElementById('pet-name').textContent; out.flat2 = svgName();
+      out.kept = JSON.parse(localStorage.getItem('bm_pet') || 'null');
+      out.say = document.getElementById('pet-say').textContent;
+      out.modes = [...document.querySelectorAll('#welcome-modes button span')].map(e => e.textContent);
+      await P.show(bmApp.fox, 'fox', 'classic'); localStorage.removeItem('bm_pet'); bmApp.petPicker.pet = 'fox'; bmApp.petPicker.way = 'classic';
+      return out;
+    });
+    for (const [id, v] of Object.entries(r.pets)) fs.writeFileSync(path.join(SHOTS, 'a-pet-' + id + '.png'), Buffer.from(v.url.split(',')[1], 'base64'));
+    const c = id => r.pets[id].c, share = (id, k) => c(id)[k] / Math.max(1, c(id).drawn);
+    for (const id of Object.keys(r.pets)) if (c(id).drawn < 6000) throw new Error(id + ' drew only ' + c(id).drawn + ' pixels');
+    if (share('fox', 'orange') < 0.15) throw new Error('the fox is not orange: ' + JSON.stringify(c('fox')));
+    if (share('panda', 'white') < 0.2 || share('panda', 'black') < 0.08) throw new Error('the panda is not black and white: ' + JSON.stringify(c('panda')));
+    if (share('kitten', 'grey') < 0.15 || c('kitten').green < 20) throw new Error('the kitten is not grey with green eyes: ' + JSON.stringify(c('kitten')));
+    if (share('puppy', 'tan') < 0.15) throw new Error('the puppy is not golden: ' + JSON.stringify(c('puppy')));
+    if (c('bunny').pink < 300) throw new Error('the bunny has no pink in its ears: ' + JSON.stringify(c('bunny')));
+    if (r.golden.white > c('panda').white * 0.3) throw new Error('the golden panda is still white: ' + JSON.stringify(r.golden));
+    if (r.flat0 !== 'BM Player fox' || r.flat1 !== 'BM Player puppy' || r.label1 !== 'Puppy') throw new Error(`the picker: ${r.flat0} then ${r.flat1} (${r.label1})`);
+    if (!r.box || r.box.pet !== 'bunny' || r.box.way !== 'aurora' || !r.box.secret) throw new Error('the box gave ' + JSON.stringify(r.box));
+    if (r.label2 !== 'Bunny · Aurora' || r.flat2 !== 'BM Player bunny' || !/secret/.test(r.say)) throw new Error(`after the box: ${r.label2}, ${r.flat2}, said "${r.say}"`);
+    if (!r.kept || r.kept.pet !== 'bunny' || !r.kept.found.includes('bunny:aurora') || r.kept.boxes !== 1) throw new Error('kept: ' + JSON.stringify(r.kept));
+    console.log(`      (${Object.entries(r.pets).map(([k, v]) => k + ' ' + v.c.drawn).join(', ')} pixels; the box: ${r.box.pet}, ${r.box.way}; modes ${r.modes.join('/')})`);
+  });
+
   // Control icons (v3.25.0): the music player, mini player, PiP bar, prompts
   // and close buttons showed emoji, which every system draws differently (the
   // shuffle was an orange square). Every control must now hold a drawn icon,
