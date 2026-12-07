@@ -9,7 +9,7 @@
  *   menu(button, items)        a short list under a button: [{ id, files }],
  *                              files() giving what the tool starts with, and
  *                              { heading } between them
- *   openSheet(id, files, o)    the tool in the sheet; resolves once it is open
+ *   openSheet(id, files, o)    the tool in the sheet, resolving once it is open
  *   PathFile                   a file on disk, read only when a tool needs it
  */
 import { GROUPS, TOOLS } from './catalogue.js';

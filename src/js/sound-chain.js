@@ -49,7 +49,7 @@
  *             url, channels, peak }: a filter's impulse response (REW and
  *             the like export one), applied by convolution. mpv reads it
  *             from path (FFmpeg's afir), the engine from url (a
- *             ConvolverNode); peak is the most it lifts any frequency, in
+ *             ConvolverNode). peak is the most it lifts any frequency, in
  *             dB, for the headroom
  *   surround  headphone surround for films (v3.68.0): null, or { path }: a
  *             5.1 or 7.1 film's speakers placed around the head through a
@@ -512,9 +512,9 @@ export const fgPath = p => String(p).replace(/\\/g, '/').replace(/[\\':]/g, '\\$
 /**
  * Taking an afir response as it is, with no normalising (v3.68.0). FFmpeg
  * from 7 (from its git build N-112783, 18 November 2023) calls that
- * irnorm=-1 and ignores the older gtype; before, irnorm is unknown, which
+ * irnorm=-1 and ignores the older gtype. Before, irnorm is unknown, which
  * would fail the whole filter graph, and it is gtype=none. setFFmpeg() is
- * given mpv's ffmpeg-version once mpv has started; a version it cannot read
+ * given mpv's ffmpeg-version once mpv has started. A version it cannot read
  * is taken to be new.
  */
 export function firNorm (v) {

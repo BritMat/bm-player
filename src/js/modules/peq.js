@@ -16,7 +16,7 @@
  * HPQ, and NO, a notch. A shelf or pass with no Q gets 0.707, a notch 20. A
  * width in octaves (BW Oct) becomes its Q. First-order shelves and passes
  * (LS 6dB, LP1), band passes and all passes are not made here, and are
- * left out and counted; so are OFF filters.
+ * left out and counted, and so are OFF filters.
  */
 import { BAND_TYPES, peqOf, peqResponse } from '../sound-chain.js';
 

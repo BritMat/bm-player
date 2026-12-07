@@ -443,7 +443,7 @@ if (PART === 'a') {
       return out;
     }, src);
     await shot('pdf-tools');
-    // Escape closes it; the Images tab: Edit for the folder's pictures, and Edit in the viewer for one
+    // Escape closes it. Then the Images tab: Edit for the folder's pictures, and Edit in the viewer for one
     Object.assign(r, await page.evaluate(async pics => {
       const out = {};
       __sheet().querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
