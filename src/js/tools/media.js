@@ -25,7 +25,7 @@ const caps = api => capsP || (capsP = api.tools.caps().then(c => c?.error ? { ov
 
 const describe = i => [i.duration ? fmtTime(i.duration) : '', i.video && i.w ? i.w + '×' + i.h : '', i.video && i.fps ? Math.round(i.fps * 100) / 100 + ' fps' : '',
   [i.video ? shortCodec(i.vcodec) : '', i.audio ? shortCodec(i.acodec) : ''].filter(Boolean).join(', ') || (i.video || i.audio ? '' : 'nothing mpv can play')].filter(Boolean).join(' · ');
-function shortCodec (c) { c = String(c || ''); const m = /^(\S+?)(?: \/|$)/.exec(c); return (m ? m[1] : c).replace(/^MPEG-4 part 2.*/, 'MPEG-4').slice(0, 24); }
+function shortCodec (c) { c = String(c || ''); const k = /(H\.264|H\.265|HEVC|VP9|VP8|AV1|GIF|ProRes|Theora|MJPEG|MPEG-4|MPEG-2|PNG|FLAC|Opus|Vorbis|AAC|MP3|ALAC|PCM)/i.exec(c); if (k) return k[1]; const m = /^(\S+?)(?: \/|$)/.exec(c); return (m ? m[1] : c).slice(0, 24); }
 
 /**
  * A media tool: the file, its options, where it goes, Start, the bar and the result.
