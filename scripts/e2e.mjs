@@ -606,6 +606,7 @@ if (PART === 'a') {
       out.kept = JSON.parse(localStorage.getItem('bm_pet') || 'null');
       out.say = document.getElementById('pet-say').textContent;
       out.modes = [...document.querySelectorAll('#welcome-modes button span')].map(e => e.textContent);
+      out.stroke = typeof bmApp.fox.pet === 'function' && (bmApp.fox.pet(1), true);   // not hidden by the animal's name
       await P.show(bmApp.fox, 'fox', 'classic'); localStorage.removeItem('bm_pet'); bmApp.petPicker.pet = 'fox'; bmApp.petPicker.way = 'classic';
       return out;
     });
@@ -622,6 +623,7 @@ if (PART === 'a') {
     if (!r.box || r.box.pet !== 'bunny' || r.box.way !== 'aurora' || !r.box.secret) throw new Error('the box gave ' + JSON.stringify(r.box));
     if (r.label2 !== 'Bunny · Aurora' || r.flat2 !== 'BM Player bunny' || !/secret/.test(r.say)) throw new Error(`after the box: ${r.label2}, ${r.flat2}, said "${r.say}"`);
     if (!r.kept || r.kept.pet !== 'bunny' || !r.kept.found.includes('bunny:aurora') || r.kept.boxes !== 1) throw new Error('kept: ' + JSON.stringify(r.kept));
+    if (!r.stroke) throw new Error('the friend cannot be stroked');
     console.log(`      (${Object.entries(r.pets).map(([k, v]) => k + ' ' + v.c.drawn).join(', ')} pixels; the box: ${r.box.pet}, ${r.box.way}; modes ${r.modes.join('/')})`);
   });
 
@@ -1546,6 +1548,12 @@ if (PART === 'b') {
       await page.evaluate(() => { bmApp.switchDest('tv'); });
       await page.waitForFunction(() => !document.getElementById('tv-grid').hidden, null, { timeout: 5000 });
       await page.evaluate(() => { const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = Math.max(0, sc.scrollLeft - 900); });
+      // v3.67.0: in the first half hour after midnight nothing on today's grid has ended yet: the day before has the past programmes
+      await page.evaluate(async () => {
+        if (document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can')) return;
+        const days = [...document.querySelectorAll('.tv-grid-day')], on = days.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+        if (on > 0) { days[on - 1].click(); await new Promise(z => setTimeout(z, 400)); const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = sc.scrollWidth; }
+      });
       await page.waitForFunction(() => document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can'), null, { timeout: 5000 });
       await page.click('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can');
       await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden'), null, { timeout: 5000 });

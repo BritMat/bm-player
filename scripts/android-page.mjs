@@ -190,6 +190,15 @@ try {
     await t('touchEnd');
   }
   ok(await ev(() => { window.__bmHome.fox.react('yawn'); return true; }) && await until(() => window.__bmHome.fox._state.mouth > 0.5), 'it can open its mouth (a yawn)');
+  // v3.67.0: the friends under it: the arrow shows the puppy, which is still stroked as the fox is, and the list is a sheet
+  await page.tap('#pet-next');
+  ok(await until(() => window.__bmHome.fox.animal === 'puppy' && document.getElementById('pet-name').textContent === 'Puppy'), 'the arrow under the fox shows the puppy');
+  ok(await ev(() => { const f = window.__bmHome.fox; f.pet(1, 1); return f._state.pet > 0.5; }), 'the puppy is stroked as the fox is');
+  await page.tap('#pet-name');
+  ok(await until(() => [...document.querySelectorAll('#sheet .sh-lbl')].map(e => e.textContent).join() === 'Fox,Puppy,Kitten,Bunny,Panda'), 'the friends listed in a sheet');
+  await ev(() => window.BMNative.back());
+  await page.tap('#pet-prev');
+  ok(await until(() => window.__bmHome.fox.animal === 'fox'), 'and back to the fox');
   await page.tap('#home-browse');
   ok(await until(() => [...document.querySelectorAll('#sheet .sh-lbl')].some(e => /A file/.test(e.textContent)) && [...document.querySelectorAll('#sheet .sh-lbl')].some(e => /Photos/.test(e.textContent))), 'Browse offers a file, music, videos and photos');
   await ev(() => window.BMNative.back());

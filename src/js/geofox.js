@@ -141,7 +141,7 @@ export class GeoFox {
     if (!this.stage) throw new Error('GeoFox: no stage to draw in');
     canvas?.remove?.();
     this.mesh = opts.mesh || FOX_MESH; this.tint = opts.tint || null;
-    this.pet = this.mesh.NAME || 'fox';
+    this.animal = this.mesh.NAME || 'fox';   // not 'pet': pet() is stroking it
     this.svg = buildFoxSVG(this.mesh, this.tint);
     this.stage.appendChild(this.svg);
     this._timers = new Set();
@@ -188,10 +188,10 @@ export class GeoFox {
     window.addEventListener('mousemove', this._onMove, { passive: true });
   }
 
-  describe() { return `flat SVG ${this.pet}, ${this.svg.querySelectorAll('polygon').length} facets`; }
+  describe() { return `flat SVG ${this.animal}, ${this.svg.querySelectorAll('polygon').length} facets`; }
   /** v3.67.0: another animal or colourway, drawn again. */
   setPet(mesh, tint = null) {
-    this.mesh = mesh || FOX_MESH; this.tint = tint || null; this.pet = this.mesh.NAME || 'fox';
+    this.mesh = mesh || FOX_MESH; this.tint = tint || null; this.animal = this.mesh.NAME || 'fox';
     this._redraw();
   }
   _redraw() {

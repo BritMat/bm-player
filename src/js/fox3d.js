@@ -239,7 +239,7 @@ export class Fox3D {
   /** The mesh to draw, and what it says (v3.67.0). */
   _usePet(mesh, tint) {
     this.m = mesh; this._tint = tint || null;
-    this.pet = mesh.NAME || 'fox';
+    this.animal = mesh.NAME || 'fox';   // not 'pet': pet() is stroking it
     this.triangles = mesh.TRIANGLES.length;
     this._mouth = mouthOf(mesh);
     this._bounds = boundsOf(mesh);
@@ -556,7 +556,7 @@ export class Fox3D {
   }
   releaseAngle() { this._yaw = undefined; this._pitch = undefined; }
 
-  describe() { return `3D ${this.pet}, ${this.triangles} triangles (WebGL)`; }
+  describe() { return `3D ${this.animal}, ${this.triangles} triangles (WebGL)`; }
   wake() { this._state.perkUntil = performance.now() + 700; }
   setExpression(name) {
     this._state.happy = name === 'happy';
