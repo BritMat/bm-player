@@ -114,7 +114,7 @@ export function applyIcons() {
   const mu = document.getElementById('btn-mute');
   if (mu) mu.innerHTML = pair('volHigh','volMuted','ico-vol-on','ico-vol-off');
   // Sidebar icons
-  const dest2icon = { video:'video', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games' };
+  const dest2icon = { video:'video', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games', tools:'tools' };
   document.querySelectorAll('.sidebar-btn[data-dest]').forEach(btn => {
     const ico = ICONS[dest2icon[btn.dataset.dest]];
     // v3.51.0 (Studio): the section's name under its icon

@@ -625,6 +625,83 @@ if (PART === 'a') {
     console.log(`      (${Object.entries(r.pets).map(([k, v]) => k + ' ' + v.c.drawn).join(', ')} pixels; the box: ${r.box.pet}, ${r.box.way}; modes ${r.modes.join('/')})`);
   });
 
+  // v3.67.0: the Tools tab. Its list and search, tools that run in the page (JSON, checksums, a QR code,
+  // a ZIP made and read back, a file locked and unlocked), and the media tools for real in mpv.
+  await step('the Tools tab: the list and search, page tools that work, and mpv converting a song and making a GIF', async () => {
+    const r = await page.evaluate(async ({ tone, video }) => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      bmApp.switchDest('tools');
+      for (let i = 0; i < 50 && !window.bmTools; i++) await wait(100);
+      const T = window.bmTools, out = {};
+      out.tiles = document.querySelectorAll('#tools-list .tl-tile').length;
+      out.groups = [...document.querySelectorAll('#tools-list .tl-sec-h')].map(e => e.textContent);
+      const search = document.getElementById('tools-search');
+      search.value = 'gif'; search.dispatchEvent(new Event('input')); out.gif = document.querySelector('#tools-list .tl-tile .tl-tile-name')?.textContent;
+      search.value = 'zzqqxx'; search.dispatchEvent(new Event('input')); out.none = !!document.querySelector('#tools-list .gm-none');
+      search.value = ''; search.dispatchEvent(new Event('input'));
+      // JSON
+      await T.show('json'); let ta = document.querySelector('#tools-panel textarea');
+      ta.value = '{"b":1,"a":[true,null]}'; ta.dispatchEvent(new Event('input')); await wait(150);
+      out.json = document.querySelector('#tools-panel .tl-status').textContent; out.jsonOut = document.querySelectorAll('#tools-panel textarea')[1].value;
+      // checksums of a text
+      await T.show('hash'); const mode = document.querySelector('#tools-panel select'); mode.value = 'text'; mode.dispatchEvent(new Event('change'));
+      ta = document.querySelector('#tools-panel textarea'); ta.value = 'abc'; ta.dispatchEvent(new Event('input')); await wait(400);
+      out.sums = Object.fromEntries([...document.querySelectorAll('#tools-panel .tl-sum')].map(e => [e.querySelector('b').textContent, e.querySelector('code').textContent]));
+      // a QR code
+      await T.show('qr'); ta = document.querySelector('#tools-panel textarea'); ta.value = 'https://github.com/BritMat/bm-player'; ta.dispatchEvent(new Event('input')); await wait(400);
+      out.qr = document.querySelectorAll('#tools-panel .tl-qr svg path').length;
+      // ZIP and lock round trips, with the tools' own code
+      const F = await import('./js/tools/files.js');
+      const zip = await F.makeZip([{ name: 'a.txt', data: new TextEncoder().encode('hello hello hello hello') }, { name: 'é/b.bin', data: new Uint8Array([1, 2, 3]) }]);
+      const back = F.readZip(new Uint8Array(await zip.arrayBuffer()));
+      out.zip = [back.map(e => e.name).join(','), new TextDecoder().decode(await back[0].read())];
+      const locked = await F.lock('secret.txt', new TextEncoder().encode('top secret'), 'correct horse');
+      const un = await F.unlock(locked, 'correct horse'); out.lock = [un.name, new TextDecoder().decode(un.data)];
+      try { await F.unlock(locked, 'wrong one!'); out.wrongPass = 'opened'; } catch (e) { out.wrongPass = e.message; }
+      // media, in mpv: a song to MP3, and a GIF from the video
+      out.caps = await window.api.tools.caps();
+      const runJob = job => new Promise(async res => {
+        const prog = [];
+        const r = await window.api.tools.run(job);
+        if (r.error) return res({ error: r.error });
+        const iv = setInterval(async () => {}, 1000);
+        window.__toolsDone = window.__toolsDone || new Map();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 60000) { const d = window.__toolsSeen?.get(r.id); if (d) { clearInterval(iv); return res({ ...d, prog: (window.__toolsProg?.get(r.id) || []).length }); } await wait(200); }
+        clearInterval(iv); res({ error: 'no answer in 60 s' });
+      });
+      if (!window.__toolsSeen) { window.__toolsSeen = new Map(); window.__toolsProg = new Map(); window.api.tools.onDone(d => window.__toolsSeen.set(d.id, d)); window.api.tools.onProgress(d => { const l = window.__toolsProg.get(d.id) || []; l.push(d.pct); window.__toolsProg.set(d.id, l); }); }
+      out.mp3 = await runJob({ kind: 'audio', file: tone, format: 'mp3', bitrate: 128, label: 'converted' });
+      if (out.mp3.out) out.mp3info = await window.api.tools.probe(out.mp3.out);
+      if (video) { out.gif2 = await runJob({ kind: 'gif', file: video, start: 0, end: 1.5, fps: 10, width: 240 }); if (out.gif2.out) out.gifinfo = await window.api.tools.probe(out.gif2.out); }
+      out.subs = await runJob({ kind: 'subs', file: tone, model: 'tiny', lang: 'en' });   // whisper's stand-in on Linux (BM_WHISPER_CLI)
+      out.bad = await window.api.tools.run({ kind: 'video', file: '/no/such/file.mp4' });
+      // the media tool's page: a file chosen in it
+      await T.show('convertVideo'); out.convertPage = !!document.querySelector('#tools-panel .tl-drop');
+      T.back();
+      bmApp.switchDest('video');
+      return out;
+    }, { tone: TONE, video: VIDEO });
+    if (r.tiles < 60) throw new Error('only ' + r.tiles + ' tools listed');
+    if (r.groups.join() !== 'Video and sound,Images,PDF,Files,Text and code,Colour,Make,Numbers') throw new Error('groups: ' + r.groups.join());
+    if (r.gif !== 'Make a GIF' || !r.none) throw new Error(`search: "gif" found ${r.gif}, nonsense found ${r.none ? 'nothing' : 'something'}`);
+    if (!/^Valid JSON/.test(r.json) || !r.jsonOut.includes('"a": [')) throw new Error('JSON: ' + r.json + ' / ' + r.jsonOut);
+    if (r.sums['SHA-256'] !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' || r.sums.MD5 !== '900150983cd24fb0d6963f7d28e17f72') throw new Error('checksums of abc: ' + JSON.stringify(r.sums));
+    if (r.qr !== 1) throw new Error('no QR code drawn');
+    if (r.zip[0] !== 'a.txt,é/b.bin' || r.zip[1] !== 'hello hello hello hello') throw new Error('ZIP: ' + JSON.stringify(r.zip));
+    if (r.lock.join() !== 'secret.txt,top secret' || !/password/.test(r.wrongPass)) throw new Error('lock: ' + JSON.stringify(r.lock) + ' / ' + r.wrongPass);
+    if (!r.caps.oac?.includes('libmp3lame')) throw new Error('mpv has no MP3 encoder: ' + JSON.stringify(r.caps).slice(0, 120));
+    if (!r.mp3.ok || !(r.mp3info?.duration > 29 && r.mp3info.duration < 31) || r.mp3info.acodec !== 'mp3') throw new Error('MP3: ' + JSON.stringify(r.mp3) + ' ' + JSON.stringify(r.mp3info));
+    if (r.mp3.prog < 1) throw new Error('no progress reported');   // a 30 s song takes well under a second here
+    if (VIDEO && (!r.gif2?.ok || r.gifinfo?.w !== 240)) throw new Error('GIF: ' + JSON.stringify(r.gif2) + ' ' + JSON.stringify(r.gifinfo));
+    if (!r.bad?.error) throw new Error('a file that is not there was taken: ' + JSON.stringify(r.bad));
+    if (process.platform !== 'win32') {
+      if (!r.subs?.ok || !/\.en\.srt$/.test(r.subs.out) || !fs.readFileSync(r.subs.out, 'utf8').includes('Words from the stand-in')) throw new Error('subtitles to a file: ' + JSON.stringify(r.subs));
+    }
+    if (!r.convertPage) throw new Error('the converter has no place to drop a file');
+    console.log(`      (${r.tiles} tools; MP3 ${(r.mp3.size / 1024).toFixed(0)} KB in ${r.mp3.prog} steps${VIDEO ? ', GIF ' + (r.gif2.size / 1024).toFixed(0) + ' KB' : ''})`);
+  });
+
   // Control icons (v3.25.0): the music player, mini player, PiP bar, prompts
   // and close buttons showed emoji, which every system draws differently (the
   // shuffle was an orange square). Every control must now hold a drawn icon,
