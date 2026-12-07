@@ -127,6 +127,24 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Tools, and the fox's friends (3.67.0). A Tools tab with 68 small tools,
+  all done on your computer: convert, compress, cut or mute a video, take
+  the sound out of it, convert, trim or even out a song, make a GIF, save
+  frames, see what a media file holds, write a film's subtitles to an .srt
+  with whisper.cpp, and record the screen, all through the app's own mpv.
+  Images converted, resized, cropped, adjusted, fitted to social sizes and
+  cleaned of their location and camera details; PDFs merged, split, turned,
+  made lighter, read as text and turned into pictures; checksums, ZIP files
+  and files locked with a password; JSON, CSV, YAML, regular expressions,
+  diffs, Markdown and other text tools; colour converting and contrast; QR
+  codes, barcodes, passwords and two-factor codes; and calculators. A
+  converted file goes next to the one it came from, under a new name. The
+  fox has friends: a puppy, a kitten, a bunny and a panda, made the same
+  low-poly way and played with the same way, chosen under it, on the PC and
+  the phone. A blind box gives one at random, now and then in a rare
+  colourway, and keeps what it gave. Bit-perfect now reads the sound
+  device's answers right with newer mpv, and Aurora Lake no longer stands
+  still when you go back to it.
 - Hi-res from end to end (3.66.0). Bit-perfect songs show what the sound
   device was asked for and what it took, so a 24-bit song that goes out at
   16 bits says so and why. The volume slider moves the device's own volume
@@ -593,6 +611,15 @@ with the name of the person or project that made it. Many come from
 src/vendor/opra with a notice. Subtitles from the audio use
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and its models,
 fetched when first used and not part of BM Player.
+
+The Tools tab makes QR codes with
+[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko
+Arase (MIT, src/vendor/qrcode-generator/LICENSE.txt) and reads YAML with
+[js-yaml](https://github.com/nodeca/js-yaml) (MIT, src/vendor/js-yaml/LICENSE.txt).
+Its passphrases use the EFF's large word list, by the
+[Electronic Frontier Foundation](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases),
+under CC BY 3.0 US (src/vendor/eff-wordlist/NOTICE.txt). "QR Code" is a
+registered trademark of DENSO WAVE INCORPORATED.
 
 Online lyrics come from [LRCLIB](https://lrclib.net), a free and open
 collection of lyrics. YouTube captions, when turned on, are fetched with
