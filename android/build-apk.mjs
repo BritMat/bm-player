@@ -113,6 +113,8 @@ const FROM_DESKTOP = [
   'js/scenes/sky.js', 'js/scenes/sky-gl.js', 'js/modules/song-shape.js',
   // v3.66.0: headphone correction on the phone, from OPRA's database (read in the page), and OPRA's logo for its credit
   'js/modules/opra-db.js', 'vendor/opra/opra-logo.png', 'vendor/opra/NOTICE.txt',
+  // v3.68.0: the parametric equaliser on the phone
+  'js/modules/peq.js',
   'js/play/sfx.js', 'js/play/fox-play.js', 'js/play/fox-voice.js', 'js/play/flow-toy.js', 'js/play/slice-game.js',
   // v3.67.0: the fox's friends and the blind box
   'js/play/pet-picker.js', 'js/pets/index.js', 'js/pets/puppy-mesh.js', 'js/pets/kitten-mesh.js', 'js/pets/bunny-mesh.js', 'js/pets/panda-mesh.js',

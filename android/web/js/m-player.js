@@ -23,7 +23,7 @@
  */
 import { AudioEngine } from './audio-engine.js';
 import { NativeEngine, nativeInfo } from './m-native.js';
-import { eqFrom, EQ_FREQUENCIES } from './sound-chain.js';   // v3.59.0: fifteen bands
+import { eqFrom, EQ_FREQUENCIES, peqOf } from './sound-chain.js';   // v3.59.0: fifteen bands (v3.68.0: and the parametric equaliser's, checked)
 import { EqPresets } from './eq-presets.js';                  // v3.59.0: presets of your own, and by output
 import { call, on } from './m-android.js';
 import { lib } from './m-library.js';
@@ -401,6 +401,8 @@ export const player = {
    */
   hpAll () { try { const o = JSON.parse(localStorage.getItem(HP) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } },
   hpNow () { return this.hpAll()[this.outName() || 'The phone'] || null; },
+  /** The parametric equaliser (v3.68.0), as modules/peq.js keeps it: its bands when on. */
+  peqNow () { try { const p = JSON.parse(localStorage.getItem('bm_peq') || '{}') || {}; return p.on ? peqOf({ name: p.name, gain: p.gain, bands: p.bands }) : null; } catch (_) { return null; } },
   setHp (curve) {
     const all = this.hpAll(), k = this.outName() || 'The phone';
     if (curve) all[k] = curve; else delete all[k];
@@ -410,7 +412,7 @@ export const player = {
   // v3.59.0: the key (semitones, the speed kept) and the voice changer, not kept between runs
   sound () {
     const hf = this.hifi || this.hifiGet();
-    const now = { key: this._key || 0, voicefx: this._vfx || 'off', headroom: hf.headroom, crossfeed: hf.crossfeed, hp: this.hpNow() };
+    const now = { key: this._key || 0, voicefx: this._vfx || 'off', headroom: hf.headroom, crossfeed: hf.crossfeed, hp: this.hpNow(), peq: this.peqNow() };
     try { const o = JSON.parse(localStorage.getItem(SOUND) || '{}'); return { mode: typeof o.mode === 'string' ? o.mode : 'off', voice: o.voice === true, night: o.night === true, ...now }; }
     catch (_) { return { mode: 'off', voice: false, night: false, ...now }; }
   },

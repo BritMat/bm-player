@@ -131,6 +131,11 @@ contextBridge.exposeInMainWorld('api',{
     onLoudness: cb=>on('music:loudness',cb),
   },
   // v3.67.0: the Tools tab. The media tools run in mpv (main/tools-service.js); files the page makes are saved through a dialog.
+  // v3.68.0: room correction's impulse responses, and the head for headphone surround (main/sound-files.js)
+  sound:{
+    room: f=>inv('sound:room', typeof f==='string'?f:''),
+    hrir: ()=>inv('sound:hrir'),
+  },
   tools:{
     caps: ()=>inv('tools:caps'),
     probe: f=>inv('tools:probe',String(f||'')),

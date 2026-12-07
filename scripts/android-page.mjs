@@ -507,6 +507,16 @@ try {
   ok(await ev(() => Object.values(JSON.parse(localStorage.getItem('bm_m_hp') || '{}')).some(c => c?.name === 'Sony WH-1000XM4')), 'kept for the way out');
   await page.tap('#sheet .snd [data-hp-off]');
   ok(await until(() => /None for/.test(document.querySelector('#sheet .snd [data-hp-cur]')?.textContent || '') && !(window.bmLyrics.music.engine.chain?.live || []).some(x => /hp|correction/.test(x))), 'and off again');
+  // v3.68.0: the parametric equaliser on the phone: an AutoEq file read, the music through it, a video's
+  // sound given it too (and AfGuard.java takes it), and off again
+  ok(await until(() => !!document.querySelector('#sheet .snd')?.__peq && !!document.querySelector('#sheet .snd [data-peq-on]')), 'the parametric equaliser is in the sheet');
+  await ev(() => document.querySelector('#sheet .snd').__peq.load('Preamp: -5 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\nFilter 2: ON PK Fc 3049 Hz Gain 4 dB Q 2\nFilter 3: ON NO Fc 60 Hz Q 8\n', 'Phone test'));
+  ok(await until(() => document.querySelectorAll('#sheet .snd .peq-band').length === 3 && document.querySelector('#sheet .snd [data-peq-on]').checked), 'an AutoEq file read: three filters, and on');
+  ok(await until(() => (window.bmLyrics.music.engine.chain?.live || []).includes('peq')), `the music goes through it (${await ev(() => (window.bmLyrics.music.engine.chain?.live || []).join(','))})`);
+  const vaf = await ev(async () => (await import(new URL('js/m-sound.js', location.href).href)).videoAf());
+  ok(/lowshelf=f=105/.test(vaf) && /equalizer=f=3049/.test(vaf) && /bandreject=f=60/.test(vaf), 'a video\'s sound gets it too');
+  await page.tap('#sheet .snd [data-peq-on]');
+  ok(await until(() => !(window.bmLyrics.music.engine.chain?.live || []).includes('peq') && JSON.parse(localStorage.getItem('bm_peq') || '{}').on === false), 'and off again, kept off');
   // v3.66.0: the signal path with mpv in Android, as Java says how a song goes out (HiResOut.java)
   const sig = await ev(async () => {
     const { player: pl } = await import(new URL('js/m-player.js', location.href).href), was = pl.engine;

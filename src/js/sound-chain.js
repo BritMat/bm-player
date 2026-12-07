@@ -41,6 +41,20 @@
  *   headroom  true or false (v3.59.0): the whole sound lowered by as much as
  *             the equalizer, the preamp and the correction lift it at most,
  *             so a boost cannot clip
+ *   peq       the parametric equalizer (v3.68.0): null, or { name, gain,
+ *             bands }, each band [type, frequency, gain in dB, Q], type one
+ *             of BAND_TYPES, from the panel or an AutoEq or Equalizer APO
+ *             file (peq.js). Heard, as the equalizer is
+ *   room      room and speaker correction (v3.68.0): null, or { name, path,
+ *             url, channels, peak }: a filter's impulse response (REW and
+ *             the like export one), applied by convolution. mpv reads it
+ *             from path (FFmpeg's afir), the engine from url (a
+ *             ConvolverNode); peak is the most it lifts any frequency, in
+ *             dB, for the headroom
+ *   surround  headphone surround for films (v3.68.0): null, or { path }: a
+ *             5.1 or 7.1 film's speakers placed around the head through a
+ *             dummy head's measurements (FFmpeg's headphone filter). mpv
+ *             only, and only given for a film with more than two channels
  *
  * Sound modes (v3.49.0, Sound lab): one tap for a whole sound, one at a
  * time. Two of them, Slowed and Nightcore, also play songs slower or faster
@@ -97,6 +111,10 @@ export function eqResponse (gains, f, rate = 48000) {
  */
 export function rbj (type, f0, db, q, rate) {
   const A = Math.pow(10, db / 40), w0 = 2 * Math.PI * f0 / rate, c = Math.cos(w0), al = Math.sin(w0) / (2 * q), sA = 2 * Math.sqrt(A) * al;
+  // v3.68.0, for the parametric equalizer: FFmpeg's lowpass, highpass and bandreject with width_type=q are these
+  if (type === 'lowpass') return [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al];
+  if (type === 'highpass') return [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al];
+  if (type === 'notch') return [1, -2 * c, 1, 1 + al, -2 * c, 1 - al];
   if (type === 'lowshelf') return [A * ((A + 1) - (A - 1) * c + sA), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sA), (A + 1) + (A - 1) * c + sA, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sA];
   if (type === 'highshelf') return [A * ((A + 1) + (A - 1) * c + sA), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sA), (A + 1) - (A - 1) * c + sA, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sA];
   return [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
@@ -114,15 +132,27 @@ export function hpResponse (hp, f, rate = 48000) {
   for (const [type, f0, g, q] of hp.bands) if (g && f0 < rate / 2) sum += magDb(rbj(type, f0, g, q, rate), f, rate);
   return sum;
 }
+/** The kinds of band the parametric equalizer has (v3.68.0). A pass or a notch has no gain. */
+export const BAND_TYPES = ['peak', 'lowshelf', 'highshelf', 'lowpass', 'highpass', 'notch'];
+const NO_GAIN = new Set(['lowpass', 'highpass', 'notch']);
+/** The parametric equalizer's response at f, in dB, its gain included (v3.68.0). */
+export function peqResponse (peq, f, rate = 48000) {
+  if (!peq) return 0;
+  let sum = peq.gain || 0;
+  for (const [type, f0, g, q] of peq.bands) if ((g || NO_GAIN.has(type)) && f0 < rate / 2) sum += magDb(rbj(type, f0, g, q, rate), f, rate);
+  return sum;
+}
 /**
  * How much the sound is lowered for headroom (v3.59.0): the most the
  * preamp, the equalizer and the correction lift any frequency, in half
- * decibels, rounded up. 0 when nothing lifts.
+ * decibels, rounded up. 0 when nothing lifts. v3.68.0: the parametric
+ * equalizer too, and the room correction's own most, added on top.
  */
 export function headroomOf (s) {
   if (!s.headroom) return 0;
   let top = 0;
-  for (let i = 0; i <= 120; i++) { const f = 20 * Math.pow(1000, i / 120); top = Math.max(top, s.preamp + eqResponse(s.eq, f) + hpResponse(s.hp, f)); }
+  for (let i = 0; i <= 120; i++) { const f = 20 * Math.pow(1000, i / 120); top = Math.max(top, s.preamp + eqResponse(s.eq, f) + hpResponse(s.hp, f) + peqResponse(s.peq, f)); }
+  top += Math.max(0, s.room?.peak || 0);
   return Math.ceil(Math.max(0, top) * 2) / 2;
 }
 export const CHANNELS = [['stereo', 'Stereo'], ['mono', 'Mono'], ['left', 'Left only'], ['right', 'Right only'], ['swap', 'Swapped']];
@@ -152,7 +182,24 @@ export function settings (s = {}) {
     hp: hpOf(s.hp),
     crossfeed: !!s.crossfeed,
     headroom: !!s.headroom,
+    peq: peqOf(s.peq),
+    room: roomOf(s.room),
+    surround: s.surround && typeof s.surround.path === 'string' && pathOk(s.surround.path) ? { path: s.surround.path } : null,
   };
+}
+/** The parametric equalizer, checked (v3.68.0): null, or { name, gain, bands } with at most 32 bands of kinds it knows. */
+export function peqOf (p) {
+  if (!p || !Array.isArray(p.bands)) return null;
+  const bands = p.bands.filter(b => Array.isArray(b) && BAND_TYPES.includes(b[0]) && +b[1] >= 10 && +b[1] <= 22000 && Number.isFinite(+b[2]) && +b[3] > 0)
+    .slice(0, 32).map(b => [b[0], +b[1], NO_GAIN.has(b[0]) ? 0 : Math.max(-24, Math.min(24, +b[2])), Math.max(0.1, Math.min(20, +b[3]))]);
+  return bands.length || +p.gain ? { name: String(p.name || ''), gain: num(p.gain, -24, 12, 0), bands } : null;
+}
+// A file mpv is to read in the filter graph: a full path the app wrote, nothing that ends a line.
+const pathOk = p => p.length > 2 && p.length < 1024 && !/[\0-\x1f]/.test(p);
+/** Room correction, checked (v3.68.0): null, or { name, path, url, channels (1 or 2), peak in dB }. */
+function roomOf (r) {
+  if (!r || typeof r.path !== 'string' || !pathOk(r.path)) return null;
+  return { name: String(r.name || ''), path: r.path, url: typeof r.url === 'string' ? r.url : '', channels: r.channels === 2 ? 2 : 1, peak: num(r.peak, -60, 60, 0) };
 }
 /** A headphone correction, checked: null, or { name, gain, bands } with at most 20 bands it knows. */
 function hpOf (h) {
@@ -418,7 +465,115 @@ function voiceNode (ctx, id) {
   return { ...all, stop: () => stops.forEach(f => f()) };
 }
 
+/**
+ * Bands of the cookbook's kinds as filters (v3.68.0), shared by the
+ * headphone correction and the parametric equalizer: a peak is FFmpeg's
+ * equalizer, a shelf, a pass or a notch FFmpeg's filter of that kind (a
+ * notch is its bandreject), each with its Q. In the engine a peak is Web
+ * Audio's peaking filter and the rest the same cookbook filter as an IIR
+ * filter, so both players have the same numbers. A peak or shelf at 0 dB is
+ * left out.
+ */
+const bandMpv = ([t, f, g, q]) => t === 'peak' ? `equalizer=f=${f}:width_type=q:width=${q}:g=${g}`
+  : t === 'notch' ? `bandreject=f=${f}:width_type=q:width=${q}`
+    : NO_GAIN.has(t) ? `${t}=f=${f}:width_type=q:width=${q}` : `${t}=f=${f}:width_type=q:width=${q}:g=${g}`;
+const used = b => b[2] || NO_GAIN.has(b[0]);
+const bandsMpv = c => [...(c.gain ? [`volume=${c.gain}dB`] : []), ...c.bands.filter(used).map(bandMpv)];
+function bandsWeb (ctx, pick) {
+  const input = ctx.createGain(), output = ctx.createGain(); let key = '', nodes = [];
+  input.connect(output);
+  return {
+    input, output,
+    set: s => {
+      const c = pick(s), k = JSON.stringify(c); if (k === key) return; key = k;
+      try { input.disconnect(); } catch (_) {} for (const n of nodes) { try { n.disconnect(); } catch (_) {} }
+      nodes = [];
+      if (c) {
+        nodes = c.bands.filter(used).map(([t, f, g, q]) => {
+          if (t === 'peak') { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; }
+          const k = rbj(t, f, g, q, ctx.sampleRate);
+          return ctx.createIIRFilter(k.slice(0, 3), k.slice(3));
+        });
+        const gain = ctx.createGain(); gain.gain.value = Math.pow(10, (c.gain || 0) / 20); nodes.unshift(gain);
+      }
+      let at = input; for (const n of nodes) { at.connect(n); at = n; } at.connect(output);
+    },
+  };
+}
+
+/**
+ * A file's place for FFmpeg's filter graph (v3.68.0): forward slashes, then
+ * escaped for an option's value (\\ ' :) and again for the graph (\\ ' [ ] , ;),
+ * as FFmpeg's notes on filtergraph escaping say. lavfi() hands the graph to
+ * mpv by its length, so mpv reads none of it.
+ */
+export const fgPath = p => String(p).replace(/\\/g, '/').replace(/[\\':]/g, '\\$&').replace(/[\\'[\],;]/g, '\\$&');
+
+/**
+ * Taking an afir response as it is, with no normalising (v3.68.0). FFmpeg
+ * from 7 (from its git build N-112783, 18 November 2023) calls that
+ * irnorm=-1 and ignores the older gtype; before, irnorm is unknown, which
+ * would fail the whole filter graph, and it is gtype=none. setFFmpeg() is
+ * given mpv's ffmpeg-version once mpv has started; a version it cannot read
+ * is taken to be new.
+ */
+export function firNorm (v) {
+  const t = String(v || '').trim();
+  let m = /^n?(\d+)\.(\d+)/.exec(t);
+  if (m) return +m[1] >= 7 ? 'irnorm=-1' : 'gtype=none';
+  m = /^N-(\d+)/.exec(t);
+  if (m) return +m[1] >= 112783 ? 'irnorm=-1' : 'gtype=none';
+  return 'irnorm=-1';
+}
+// known: mpv's version has been read. Until then the room correction is left out of mpv's graph, because
+// mpv plays no sound at all when its filter graph cannot start, not just none of the effects.
+const FIR = { norm: 'irnorm=-1', known: false };
+export function setFFmpeg (version) { FIR.norm = firNorm(version); FIR.known = true; return FIR.norm; }
+/** A room correction's response is at most this long, in seconds (afir's maxir). */
+export const ROOM_MAX_S = 10;
+
+/** The room correction in the engine: a ConvolverNode, not normalised, made once the response is read. */
+function convolverNode (ctx) {
+  const input = stereo(ctx), output = ctx.createGain(); let key = '', conv = null;
+  input.connect(output);   // as it is until the response is read
+  const swap = next => {
+    try { input.disconnect(); } catch (_) {} try { conv?.disconnect(); } catch (_) {}
+    conv = next;
+    if (conv) { input.connect(conv); conv.connect(output); } else input.connect(output);
+  };
+  const node = {
+    input, output, loading: null,   // loading: until the response is read and in place (WebChain.ready)
+    set: s => {
+      const url = s.room?.url || '', k = url; if (k === key) return; key = k;
+      if (!url) { swap(null); node.loading = null; return; }
+      node.loading = fetch(url).then(r => { if (!r.ok) throw new Error('it answered ' + r.status); return r.arrayBuffer(); })
+        .then(b => ctx.decodeAudioData(b))
+        .then(buf => { if (key !== k) return; const c = ctx.createConvolver(); c.normalize = false; c.buffer = buf; swap(c); })
+        .catch(e => { if (!convolverNode.said) { convolverNode.said = true; console.warn('[sound-chain] the room correction could not be read:', e && e.message); } });
+    },
+    stop: () => { key = '\0'; },
+  };
+  return node;
+}
+
+/** Headphone surround (v3.68.0): FFmpeg's headphone filter's speakers, and its gain back for eight channels. */
+export const SURROUND = { map: 'FL|FR|FC|LFE|BL|BR|SL|SR', gain: 24, lfe: -3 };
+
 export const EFFECTS = [
+  {
+    // Headphone surround for films (v3.68.0): a 5.1 or 7.1 film made 7.1,
+    // then each speaker heard through a dummy head's two ears at its place
+    // around the head (FFmpeg's headphone filter, the measurements read from
+    // their file: src/vendor/kemar/kemar-7.1.wav). The filter lowers the sound
+    // 3 dB a channel, which gain=24 gives back for eight, and puts the LFE
+    // in both ears as it is, here 3 dB down. First, while the film still has
+    // its channels. mpv only: the engine plays stereo songs, and goes
+    // through as it is.
+    id: 'surround',
+    on: s => !!s.surround,
+    mpv: s => ['aformat=channel_layouts=7.1', `anull[bmsur];amovie=filename=${fgPath(s.surround.path)}[bmhrir];[bmsur][bmhrir]headphone=map=${SURROUND.map}:hrir=multich:gain=${SURROUND.gain}:lfe=${SURROUND.lfe}`],
+    web: ctx => { const g = ctx.createGain(); return { input: g, output: g }; },
+  },
   {
     // The equalizer's preamp (v3.49.0): the whole sound up or down before the
     // bands, so a curve that lifts every band need not crackle.
@@ -449,6 +604,15 @@ export const EFFECTS = [
     },
   },
   {
+    // The parametric equalizer (v3.68.0): bands at any frequency and width,
+    // made in the panel or loaded from an AutoEq or Equalizer APO file
+    // (peq.js). Heard, as the equalizer is.
+    id: 'peq', heard: true,
+    on: s => !!s.peq,
+    mpv: s => bandsMpv(s.peq),
+    web: ctx => bandsWeb(ctx, s => s.peq),
+  },
+  {
     // The key (v3.59.0): up or down in semitones, the speed kept. Heard, so
     // the visualiser shows the notes where they now are.
     id: 'key', heard: true,
@@ -464,24 +628,23 @@ export const EFFECTS = [
     // mpv and the same cookbook filter as an IIR filter in the engine.
     id: 'hp',
     on: s => !!s.hp,
-    mpv: s => [...(s.hp.gain ? [`volume=${s.hp.gain}dB`] : []), ...s.hp.bands.filter(b => b[2]).map(([t, f, g, q]) => `${t === 'peak' ? 'equalizer' : t}=f=${f}:width_type=q:width=${q}:g=${g}`)],
-    web: ctx => {
-      const input = ctx.createGain(), output = ctx.createGain(); let key = '', nodes = [];
-      return {
-        input, output,
-        set: s => {
-          const k = JSON.stringify(s.hp); if (!s.hp || k === key) return; key = k;
-          try { input.disconnect(); } catch (_) {} for (const n of nodes) { try { n.disconnect(); } catch (_) {} }
-          nodes = s.hp.bands.filter(b => b[2]).map(([t, f, g, q]) => {
-            if (t === 'peak') { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; }
-            const c = rbj(t, f, g, q, ctx.sampleRate);
-            return ctx.createIIRFilter(c.slice(0, 3), c.slice(3));
-          });
-          const gain = ctx.createGain(); gain.gain.value = Math.pow(10, (s.hp.gain || 0) / 20); nodes.unshift(gain);
-          let at = input; for (const n of nodes) { at.connect(n); at = n; } at.connect(output);
-        },
-      };
-    },
+    mpv: s => bandsMpv(s.hp),
+    web: ctx => bandsWeb(ctx, s => s.hp),
+  },
+  {
+    // Room and speaker correction (v3.68.0): a filter's impulse response, as
+    // REW and other room tools export one, applied by convolution. mpv:
+    // FFmpeg's afir, the response read from its file and taken as it is
+    // (firNorm), one response for every channel, or a stereo one for the
+    // two speakers, the sound made stereo first. The engine: a ConvolverNode,
+    // not normalised either, the response decoded at the engine's rate.
+    // Not heard: it corrects the room, and the visualiser shows the music.
+    // headroomOf() lowers the sound by the most it lifts.
+    id: 'room',
+    on: s => !!s.room,
+    mpv: s => !FIR.known ? [] : [...(s.room.channels === 2 ? ['aformat=channel_layouts=stereo'] : []),
+      `anull[bmroom];amovie=filename=${fgPath(s.room.path)}[bmir];[bmroom][bmir]afir=${FIR.norm}:irfmt=${s.room.channels === 2 ? 'input' : 'mono'}:maxir=${ROOM_MAX_S}`],
+    web: ctx => convolverNode(ctx),
   },
   {
     // Crossfeed (v3.59.0), for headphones: the difference between the ears
@@ -651,7 +814,7 @@ export const EFFECTS = [
     // The engine's has its own make-up gain taken off: it only holds the
     // peaks down, as mpv's does.
     id: 'limit',
-    on: s => s.night || s.boost > 1 || s.voice || s.preamp > 0 || LOUD.has(s.mode) || s.voicefx !== 'off',
+    on: s => s.night || s.boost > 1 || s.voice || s.preamp > 0 || LOUD.has(s.mode) || s.voicefx !== 'off' || !!s.surround || (!!s.room && !s.headroom),   // v3.68.0: and the surround's eight channels in two, and a room correction with no headroom
     mpv: () => ['alimiter=limit=0.95'],
     web: ctx => evenCompressor(ctx, { threshold: -1.5, knee: 0, ratio: 20, attack: 0.002, release: 0.1 }),
   },
@@ -661,7 +824,11 @@ export const EFFECTS = [
 export function lavfi (s) {
   s = settings(s);
   const parts = EFFECTS.filter(e => e.on(s)).flatMap(e => e.mpv(s));
-  return parts.length ? `lavfi=[${parts.join(',')}]` : '';
+  if (!parts.length) return '';
+  const g = parts.join(',');
+  // v3.68.0: a graph that reads a file (the room's response, the surround's head) is handed to mpv by its
+  // length in bytes (%n%), so a bracket or a comma in the file's place cannot end mpv's own reading of it
+  return /amovie=/.test(g) ? `lavfi=graph=%${new TextEncoder().encode(g).length}%${g}` : `lavfi=[${g}]`;
 }
 
 /**
@@ -732,7 +899,11 @@ export class WebChain {
   }
 
   /** Resolves once the effects' worklets (the key's pitch shifter) are loaded and in place, or could not be. */
-  ready () { return (this.ctx.__bmPitch || Promise.resolve()).catch(() => {}).then(() => new Promise(r => setTimeout(r, 0))); }
+  ready () {
+    // v3.68.0: and a room correction's response, read and in place
+    const room = [...this.made.values()].map(n => n.loading).filter(Boolean).map(p => p.catch(() => {}));
+    return Promise.all([(this.ctx.__bmPitch || Promise.resolve()).catch(() => {}), ...room]).then(() => new Promise(r => setTimeout(r, 0)));
+  }
 
   /** The timers stopped, for an engine being taken down, and the effects' own oscillators. */
   destroy () {

@@ -25,7 +25,10 @@ final class AfGuard {
             // v3.61.0: v3.59.0's own, which were missing here, so a video's sound with any of them on
             // was not taken at all: the headphone correction's high shelf, crossfeed, the key (asetrate,
             // aresample, atempo) and the voice changer's tremolo.
-            "highshelf", "crossfeed", "asetrate", "aresample", "atempo", "tremolo"));
+            "highshelf", "crossfeed", "asetrate", "aresample", "atempo", "tremolo",
+            // v3.68.0: the parametric equaliser's notch. Room correction and headphone surround read a
+            // file (amovie), which stays out: the phone has neither.
+            "bandreject"));
 
     private static final String LABELS = "(\\[[a-z0-9]{1,12}\\])+";
     private static final String FILTER = "[a-z]{2,20}(=[A-Za-z0-9_.:|+*=\\-]{1,400})?";

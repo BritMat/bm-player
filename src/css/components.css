@@ -1318,3 +1318,23 @@ html.is-fs.lite-window body.playing:not(.pip-mode):has(#controls-bar.faded) #pla
 .tl-menu-h { margin: 6px 10px 2px; font: 650 11px/1.3 var(--font-ui, inherit); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .tl-sheet-box, .tl-sheet-back { transition: none; } }
 .lb-ctrl.lb-edit { width: auto; padding: 0 11px; margin-left: 4px; font-size: 12.5px; font-weight: 600; }
+
+/* v3.68.0: the parametric equaliser (modules/peq.js) */
+.peq { margin-top: 14px; }
+.peq-curve { display: block; width: 100%; height: 90px; margin: 6px 0 8px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--border); }
+.peq-pre { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px; }
+.peq-pre input, .peq-num input { width: 64px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: 12.5px/1.3 var(--font-ui, inherit); font-variant-numeric: tabular-nums; }
+.peq-bands { display: flex; flex-direction: column; gap: 6px; }
+/* a filter on two lines: its kind, then its frequency, gain and Q */
+.peq-band { display: grid; grid-template-columns: 18px repeat(3, minmax(0, 1fr)) 24px; gap: 5px 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.peq-band:first-child { border-top: 0; }
+.peq-band .snd-select { grid-column: 2 / 5; grid-row: 1; min-width: 0; width: 100%; padding: 4px 6px; font-size: 12.5px; }
+.peq-band .peq-del { grid-column: 5; grid-row: 1; }
+.peq-band .peq-num { grid-row: 2; }
+.peq-n { grid-row: 1 / 3; align-self: start; padding-top: 5px; font-size: 11px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.peq-num { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 11px; color: var(--text-muted); }
+.peq-num input { width: 100%; min-width: 0; }
+.peq-num input:disabled { opacity: .4; }
+.peq-del { width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); cursor: pointer; }
+.peq-del:hover { background: var(--hover); color: var(--text); }
+.peq-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }

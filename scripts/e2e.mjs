@@ -3077,6 +3077,92 @@ if (PART === 'd') {
     if (!/filters are on/.test(Object.fromEntries(r.path)['Bit-perfect'] || '')) throw new Error('the signal path: ' + JSON.stringify(r.path));
   });
 
+  // v3.68.0: the parametric equaliser from an AutoEq file, room correction from a WAV (kept in the app's
+  // own folder, with an awkward name), and headphone surround (only for more than two channels): what mpv
+  // is given, what the panel shows, a file of the APO format saved, and mpv still playing sound through all
+  // of them at once (a graph mpv cannot start leaves it with no sound at all).
+  await step('the parametric equaliser, room correction and headphone surround reach mpv, which plays through them', async () => {
+    const ir = path.join(FIX, "room o'k [1], test.wav");
+    {
+      const n = 4800, d = Buffer.alloc(n * 4); d.writeFloatLE(0.5, 96 * 4);
+      const h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(1, 22);
+      h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(32, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+      fs.writeFileSync(ir, Buffer.concat([h, d]));
+    }
+    // a 5.1 film's sound, 4 s: a tone on the front left, a lower one on the right surround
+    const film = path.join(FIX, 'surround 5.1 test.wav');
+    {
+      const n = 48000 * 4, d = Buffer.alloc(n * 6 * 2);
+      for (let i = 0; i < n; i++) { d.writeInt16LE(Math.round(6000 * Math.sin(2 * Math.PI * 440 * i / 48000)), i * 12); d.writeInt16LE(Math.round(4000 * Math.sin(2 * Math.PI * 220 * i / 48000)), i * 12 + 10); }
+      const h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(6, 22);
+      h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 12, 28); h.writeUInt16LE(12, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+      fs.writeFileSync(film, Buffer.concat([h, d]));
+    }
+    const r = await page.evaluate(async ({ ir, song }) => {
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const graph = async () => JSON.stringify(await get('af'));
+      const pause = ms => new Promise(z => setTimeout(z, ms));
+      const out = {};
+      for (let i = 0; i < 50 && !bmApp._ffmpeg; i++) await pause(100);
+      out.ff = bmApp._ffmpeg || '';
+      bmApp.peq.load('# AutoEq\nPreamp: -6.4 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70\nFilter 2: ON PK Fc 3049 Hz Gain 4.2 dB Q 2.02\nFilter 3: ON NO Fc 60 Hz Q 8\nGraphicEQ: 20 -1; 30 -2\n', 'Test headphones');
+      await pause(300);
+      out.peqAf = await graph();
+      out.rows = document.querySelectorAll('#peq .peq-band').length;
+      out.name = document.querySelector('[data-peq-name]')?.textContent;
+      out.msg = document.querySelector('[data-peq-msg]')?.textContent;
+      bmApp.peq.saveFile = async (n, t) => { window.__peqSaved = { n, t }; };
+      document.querySelector('[data-peq-save]').click(); await pause(100);
+      out.saved = window.__peqSaved;
+      out.room = await bmApp.hifi.loadRoom(ir);
+      await pause(300);
+      out.roomAf = await graph();
+      out.roomCur = document.querySelector('[data-room-cur]')?.textContent;
+      out.bad = await window.api.sound.room(song + '.not-there');
+      await bmApp.hifi.setSurround(true);
+      return out;
+    }, { ir, song: GOOD[0], film });
+    // the panel with all three, for a look (the parametric equaliser, then the room and the surround)
+    await page.evaluate(() => { bmApp.openPanel('eq'); document.getElementById('peq')?.scrollIntoView({ block: 'start' }); });
+    await page.waitForTimeout(500); await shot('sound-peq');
+    await page.evaluate(() => document.querySelector('[data-room-cur]')?.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(300); await shot('sound-room');
+    Object.assign(r, await page.evaluate(async ({ film }) => {
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const graph = async () => JSON.stringify(await get('af'));
+      const pause = ms => new Promise(z => setTimeout(z, ms));
+      const out = {};
+      bmApp.closePanels?.(); document.querySelectorAll('.side-panel.open').forEach(p => p.classList.remove('open'));
+      bmApp._audioCh = 2; bmApp._applyEQ(); await pause(300); out.sur2 = await graph();
+      bmApp._audioCh = 6; bmApp._applyEQ(); await pause(300); out.sur6 = await graph();
+      // mpv plays a 5.1 film's sound with all of them on: its six channels seen, the surround put in by itself
+      bmApp._audioCh = 0;
+      await mpv.cmd('loadfile', film); await pause(400); await mpv.cmd('set_property', 'pause', false);
+      for (let i = 0; i < 50 && !((await get('time-pos')) > 1.2); i++) await pause(100);
+      out.played = { ch: bmApp._audioCh, af: await graph(), aout: await get('audio-out-params'), t: await get('time-pos') };
+      await mpv.cmd('stop');
+      await bmApp.hifi.setSurround(false); await bmApp.hifi.setRoom(null); bmApp.peq.clear(); bmApp._audioCh = 0; bmApp._applyEQ();
+      await pause(300); out.after = await graph();
+      return out;
+    }, { film }));
+    const norm = /^n?([0-9]+)\./.test(r.ff) && +/^n?([0-9]+)\./.exec(r.ff)[1] < 7 ? 'gtype=none' : 'irnorm=-1';
+    if (!r.ff) throw new Error('mpv\'s FFmpeg version was not read');
+    if (!/lowshelf=f=105:width_type=q:width=0\.7:g=6/.test(r.peqAf) || !/equalizer=f=3049/.test(r.peqAf) || !/bandreject=f=60/.test(r.peqAf) || !/volume=-6\.4dB/.test(r.peqAf)) throw new Error('the parametric equaliser in mpv: ' + r.peqAf.slice(0, 400));
+    if (r.rows !== 3 || !/Test headphones/.test(r.name || '') || !/GraphicEQ/.test(r.msg || '')) throw new Error('the panel: ' + JSON.stringify([r.rows, r.name, r.msg]));
+    if (!/Filter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0\.7/.test(r.saved?.t || '') || !/Preamp: -6\.4 dB/.test(r.saved?.t || '')) throw new Error('the file saved: ' + JSON.stringify(r.saved));
+    if (!r.room || !/[\\/]sound[\\/]room-[0-9a-f]{12}\.wav$/.test(r.room.path) || Math.abs(r.room.peak + 6.02) > 0.1 || r.room.channels !== 1) throw new Error('the room correction kept: ' + JSON.stringify(r.room));
+    if (!/afir=/.test(r.roomAf) || !r.roomAf.includes(norm) || !/amovie=filename=/.test(r.roomAf) || !/irfmt=mono/.test(r.roomAf)) throw new Error('the room correction in mpv (' + norm + '): ' + r.roomAf.slice(0, 500));
+    if (!/one for both speakers/.test(r.roomCur || '') || !/only cuts/.test(r.roomCur || '')) throw new Error('the panel says of the room: ' + r.roomCur);
+    if (r.bad?.ok || !r.bad?.error) throw new Error('a file that is not there was taken: ' + JSON.stringify(r.bad));
+    if (/headphone=/.test(r.sur2) || !/headphone=map=FL\|FR\|FC\|LFE\|BL\|BR\|SL\|SR:hrir=multich/.test(r.sur6)) throw new Error('the surround for 2 and 6 channels: ' + JSON.stringify([r.sur2.slice(0, 200), r.sur6.slice(0, 300)]));
+    if (r.played.ch !== 6 || !/headphone=/.test(r.played.af) || !/afir=/.test(r.played.af)) throw new Error('the 5.1 film\'s graph: ' + JSON.stringify({ ch: r.played.ch, af: r.played.af.slice(0, 300) }));
+    if (!r.played.aout || r.played.aout['channel-count'] !== 2 || !(r.played.t > 1)) throw new Error('mpv did not play through them: ' + JSON.stringify(r.played).slice(0, 400));
+    if (/afir|headphone|bandreject/.test(r.after || '')) throw new Error('not all off after: ' + r.after);
+    console.log(`      (FFmpeg ${r.ff}, so ${norm}; a 5.1 film played ${r.played.t.toFixed(1)} s as two channels through the equaliser, the room and the surround)`);
+  });
+
   const HR = path.join(FIX, 'Hi-res');
   fs.mkdirSync(HR);
   const pcmWav = (file, rate, bits, secs, hz, amp) => {

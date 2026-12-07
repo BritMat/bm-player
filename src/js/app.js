@@ -29,6 +29,7 @@ import { Output } from './modules/output.js';
 import { FilmMemory } from './modules/film-memory.js';
 import { MusicFlowPanel } from './modules/music-flow.js';   // v3.59.0
 import { HiFi } from './modules/hifi.js';                     // v3.59.0
+import { PEQ } from './modules/peq.js';                       // v3.68.0: the parametric equaliser
 import { FromAudio } from './modules/from-audio.js';         // v3.59.0
 import { Sound } from './modules/sound.js';
 import { SleepTimer } from './modules/sleep-timer.js';
@@ -169,6 +170,9 @@ class BMPlayer {
     // v3.59.0: hi-fi sound, its settings going into the sound chain with the rest (panels.js _applyEQ)
     this.hifi = new HiFi({ mpv: () => this.api?.mpv, music: () => window.bmMusic, sound: () => this.sound?.fx, output: () => this.output, osd: m => this.showOSD(m), apply: () => this._applyEQ() });
     this.sound = new Sound({ apply: () => this._applyEQ(), osd: m => this.showOSD(m) });
+    // v3.68.0: the parametric equaliser, saved as an Equalizer APO file through the Tools tab's save
+    this.peq = new PEQ({ apply: () => this._applyEQ(), osd: m => this.showOSD(m),
+      save: async (name, text) => { const r = await this.api?.tools?.save?.(name, new TextEncoder().encode(text), [{ name: 'Equalizer APO / AutoEq', extensions: ['txt'] }]); if (r?.path) this.showOSD('Saved ' + r.path.split(/[\\/]/).pop()); else if (r?.error) this.showOSD('Not saved: ' + r.error); } });
     this.sleep = new SleepTimer({
       playing: () => !!this.isPlaying, pause: () => this.togglePlay(),
       volume: () => +(el('volume-slider')?.value ?? 100), setVolume: v => this.setVolume(v),
@@ -183,7 +187,7 @@ class BMPlayer {
     this.wireTitlebar();this.wireThemes();this.wireSidebar();this.wireMenu();
     this.wireWelcome();this.wireTransport();this.wireSeek();this.wireVolume();
     this.wirePanels();this.wireEQ();this.wirePlaylistPanel();this.wireCtxPanel();
-    this.picture.wire(el('panel-picture'));this.quality.wire(el('panel-picture'));this.output.wire(el('snd-output'));this.hifi.wire(el('snd-hifi'));
+    this.picture.wire(el('panel-picture'));this.quality.wire(el('panel-picture'));this.output.wire(el('snd-output'));this.hifi.wire(el('snd-hifi'));this.peq.wire(el('peq'));
     // v3.59.0: subtitles from the audio
     this.fromAudio=new FromAudio({ api: this.api, app: this, osd: m => this.showOSD(m) });this.fromAudio.wire(el('fromaudio-body'));this.sound.wire(el('snd-section'));this.wireSleep();
     this.wireDialogs();this.wireOverlayKeys();this.wireKeyboard();this.wireDragDrop();this.wireControlsHide();

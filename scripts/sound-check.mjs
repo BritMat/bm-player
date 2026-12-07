@@ -53,7 +53,10 @@ const chrome = (() => {
 })();
 if (!chrome) { console.log('sound-check: no Chromium or Chrome found (set BM_CHROME): skipped'); process.exit(0); }
 
-const { lavfi, settings } = await import(pathToFileURL(path.join(ROOT, 'src/js/sound-chain.js')).href);
+const { lavfi, settings, setFFmpeg } = await import(pathToFileURL(path.join(ROOT, 'src/js/sound-chain.js')).href);
+// v3.68.0: how this ffmpeg takes a room correction's response as it is (afir's irnorm from 7, gtype before)
+const FFV = (/ffmpeg version (\S+)/.exec(execFileSync('ffmpeg', ['-version']).toString()) || [])[1] || '';
+console.log('sound-check: ffmpeg ' + FFV + ', afir with ' + setFFmpeg(FFV));
 
 // ── the test sounds ─────────────────────────────────────────────────────
 const RATE = 48000;
@@ -114,6 +117,17 @@ const CASES = [
   // In order, one after another. Clear voice and night mode are left out: each is measured alone above, and
   // the ways they differ (what counts as a voice, how a peak is measured) add up through the rest.
   ['everything at once', { preamp: 2, channels: 'mono', mode: 'hall', boost: 1.5 }, 'noise', 1.5],
+  // v3.68.0: the parametric equalizer (every kind of band), room correction by convolution (a mono and a
+  // stereo response, one at another rate, one in a folder whose name has a quote, brackets, a comma and a
+  // semicolon), and its headroom
+  ['parametric equalizer, every kind of band over noise', { peq: { name: 'test', gain: -2.5, bands: [['peak', 105, -3.1, 0.7], ['lowshelf', 120, 4.5, 0.7], ['highshelf', 9000, -3, 0.6], ['peak', 2800, 5, 3], ['lowpass', 16000, 0, 0.707], ['highpass', 30, 0, 0.5], ['notch', 1000, 0, 8]] } }, 'noise', 0.3],
+  ['parametric equalizer, a high pass at 90 Hz on 60 Hz', { peq: { name: 'test', gain: 0, bands: [['highpass', 90, 0, 0.9]] } }, 'bass', 0.3],
+  // (with headroom, as the app starts: without it the limiter comes in, which FFmpeg 5.1 and later raise)
+  ['room correction, a mono response over noise', { room: 'mono', headroom: true }, 'noise', 0.3],
+  ['room correction, a mono response at 44.1 kHz on 48 kHz', { room: 'mono441', headroom: true }, 'noise', 0.3],
+  ['room correction, a stereo response, a tone on the left', { room: 'stereo', headroom: true }, 'left', 0.3],
+  ['room correction, its file in an awkward folder', { room: 'odd', headroom: true }, 'noise', 0.3],
+  ['room correction with no headroom (and the limiter)', { room: 'mono' }, 'noise', 0.7],
 ];
 
 // ── FFmpeg ─────────────────────────────────────────────────────────────
@@ -137,12 +151,41 @@ function readF32 (file) {
 }
 const rms = ([L, R], from = 0.5) => [L, R].map(x => { const a = Math.floor(x.length * from); let s = 0; for (let i = a; i < x.length; i++) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, x.length - a)); });
 for (const [k, v] of Object.entries(SOUNDS)) wavF32(path.join(TMP, k + '.wav'), v);
+
+// v3.68.0: room corrections' responses, as a room tool exports one: a spike 2 ms in, then a few reflections
+// taken back out and a slow tail. Written as 32-bit float WAVs of one or two channels at their own rate.
+function wavIR (file, chans, rate) {
+  const n = chans[0].length, c = chans.length, d = Buffer.alloc(n * 4 * c);
+  for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) d.writeFloatLE(chans[k][i], (i * c + k) * 4);
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(c, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 4 * c, 28); h.writeUInt16LE(4 * c, 32); h.writeUInt16LE(32, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, Buffer.concat([h, d]));
+}
+const response = (rate, k = 1) => { const n = Math.round(rate * 0.25), h = new Float32Array(n), at = s => Math.round(rate * (0.002 + s)); h[at(0)] = 0.9 * k; h[at(0.0031)] = -0.35 * k; h[at(0.0072)] = 0.2 * k; for (let i = at(0.01); i < n; i++) h[i] += rand() * 0.02 * k * Math.exp(-i / (rate * 0.05)); return h; };
+const IRS = {
+  mono: { file: 'ir/mono.wav', ch: [response(RATE)], rate: RATE },
+  mono441: { file: 'ir/mono441.wav', ch: [response(44100)], rate: 44100 },
+  stereo: { file: 'ir/stereo.wav', ch: [response(RATE, 1), response(RATE, 0.6)], rate: RATE },
+  odd: { file: "ir/it's [odd], a;b/room (1).wav", ch: [response(RATE)], rate: RATE },
+};
+for (const ir of Object.values(IRS)) wavIR(path.join(TMP, ir.file), ir.ch, ir.rate);
+// the most a response lifts any frequency, in dB, as main/sound-files.js works it out for the headroom
+const { irPeakDb } = await import(pathToFileURL(path.join(ROOT, 'main/ir.js')).href);
+// a case's room as the settings have it: its file for mpv, its address for the engine
+let BASE = '';
+const roomOf = k => { const ir = IRS[k]; return { name: k, path: path.join(TMP, ir.file), url: BASE + '/tmp/' + ir.file.split('/').map(encodeURIComponent).join('/'), channels: ir.ch.length, peak: Math.max(...ir.ch.map(c => irPeakDb(c, ir.rate))) }; };
+const withRoom = s => s.room && typeof s.room === 'string' ? { ...s, room: roomOf(s.room) } : s;
 function viaFfmpeg (s, sound) {
   const af = lavfi(s);
   if (!af) return SOUNDS[sound];
   const out = path.join(TMP, 'out.wav');
+  // the graph out of mpv's lavfi=[...], or lavfi=graph=%n%... for one that reads a file (v3.68.0)
+  const graph = af.startsWith('lavfi=[') ? af.slice('lavfi=['.length, -1) : af.replace(/^lavfi=graph=%\d+%/, '');
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(TMP, sound + '.wav'),
-    '-af', af.slice('lavfi=['.length, -1) + ',aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=' + RATE, '-c:a', 'pcm_f32le', out]);
+    '-af', graph + ',aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=' + RATE, '-c:a', 'pcm_f32le', out]);
   // as long as the sound went in, as the engine's is (v3.59.0): FFmpeg goes on with the echoes' tail after
   // the end, which only echoes, quieter, and the longer the echo the more of the half measured it was
   const n = SOUNDS[sound][0].length;
@@ -153,12 +196,15 @@ function viaFfmpeg (s, sound) {
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]);
   if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>sound</title>'); return; }
+  // v3.68.0: the room corrections' responses, for the engine's ConvolverNode
+  if (u.startsWith('/tmp/')) { const f = path.join(TMP, path.normalize(u.slice(5))); if (!f.startsWith(TMP) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': 'audio/wav' }); res.end(fs.readFileSync(f)); return; }
   const f = path.join(ROOT, 'src', path.normalize(u).replace(/^([/\\])+/, ''));
   if (!f.startsWith(path.join(ROOT, 'src')) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(fs.readFileSync(f));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
+BASE = base;
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-first-run', '--mute-audio'] });
 const page = await browser.newPage();
 await page.goto(base + '/');
@@ -174,7 +220,8 @@ async function viaWeb (s, sound) {
     to.connect(ctx.destination);
     const chain = new WebChain(ctx, { from: src, heard, to });
     chain.set(s);
-    await chain.ready?.();   // the key's pitch shifter, loaded (v3.59.0)
+    await chain.ready?.();   // the key's pitch shifter, loaded (v3.59.0), and a room's response (v3.68.0)
+
     src.start();
     const r = await ctx.startRendering();
     return { L: Array.from(r.getChannelData(0)), R: Array.from(r.getChannelData(1)), live: chain.live.join(',') };
@@ -187,7 +234,7 @@ const dB = x => 20 * Math.log10(Math.max(x, 1e-7));
 console.log('sound-check: each effect in mpv\'s form (ffmpeg) and the engine\'s (Web Audio), ear by ear\n');
 try {
   for (const [name, s, sound, tol] of CASES) {
-    const full = settings(s);
+    const full = settings(withRoom(s));
     const a = rms(viaFfmpeg(full, sound)), w = await viaWeb(full, sound), b = rms(w), input = rms(SOUNDS[sound]);
     // an ear the effect leaves (nearly) silent in both is compared as silence, not in dB
     const quiet = x => x < Math.max(...input) * 0.03;
@@ -235,6 +282,21 @@ try {
   }, { url: base + '/js/worklets/limiter.js', rate: RATE });
   ok(lim.loud.truePeak <= 0.9 && lim.loud.truePeak > 0.85, `the peak limiter holds a 1.0 true peak (samples at 0.71) to ${lim.loud.truePeak.toFixed(3)}, under -1 dB (0.891)`);
   ok(Math.abs(lim.quiet.samplePeak - 0.5 * Math.SQRT1_2) < 1e-4 && lim.quiet.lag >= 90 && lim.quiet.lag <= 100, `the peak limiter leaves a quiet sound as it was (${lim.quiet.samplePeak.toFixed(4)}), ${lim.quiet.lag} samples later`);
+  // v3.68.0: headphone surround (mpv only): a 5.1 film's speakers heard where they stand. A tone on one
+  // speaker at a time, through ffmpeg, the head's measurements read from the app's own file.
+  const HRIR = path.join(ROOT, 'src/vendor/kemar/kemar-7.1.wav');
+  const sur = ch => {
+    const f51 = path.join(TMP, 'sur-' + ch + '.wav'), out = path.join(TMP, 'sur-out.wav');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=700:d=2:r=48000', '-filter_complex', `[0]volume=0.25,pan=5.1(side)|${ch}=c0[o]`, '-map', '[o]', '-c:a', 'pcm_f32le', f51]);
+    const graph = lavfi(settings({ surround: { path: HRIR } })).replace(/^lavfi=graph=%\d+%/, '');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', f51, '-af', graph + ',aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=' + RATE, '-c:a', 'pcm_f32le', out]);
+    return rms(readF32(out)).map(dB);
+  };
+  const tone = dB(0.125 * 0.25 * Math.SQRT1_2);   // FFmpeg's sine is at an eighth of full
+  const fl = sur('FL'), fc = sur('FC'), sr = sur('SR');
+  ok(fl[0] - fl[1] > 2, `surround: the front left speaker is heard on the left (${fl.map(x => x.toFixed(1)).join(' / ')} dB)`);
+  ok(sr[1] - sr[0] > 3, `surround: the right surround speaker is heard on the right, more so (${sr.map(x => x.toFixed(1)).join(' / ')} dB)`);
+  ok(Math.abs(fc[0] - fc[1]) < 0.5 && Math.abs(fc[0] - (tone - 3)) < 3, `surround: the centre in both ears alike, about 3 dB under the tone (${fc.map(x => x.toFixed(1)).join(' / ')} dB, the tone ${tone.toFixed(1)})`);
   const [vl] = await lvl({ voice: true }, 'centre');
   ok(vl > rms(SOUNDS.centre)[0] * 1.6, `clear voice lifts a voice in the middle (${(vl / rms(SOUNDS.centre)[0]).toFixed(2)} times)`);
 } finally {
