@@ -409,6 +409,7 @@
     .pdf-thumbs-list{padding:8px;display:flex;flex-direction:column;gap:8px}
     .pdf-main{flex:1;overflow:auto;display:flex;justify-content:center;padding:16px;background:var(--bg)}
     .pdf-canvas-scroller{display:inline-block}
+    .pdf-main:not(.has-doc) .pdf-canvas-scroller{display:none}
     .pdf-canvas-wrap{position:relative;display:inline-block;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
     #pdf-canvas{display:block;background:white}
     .pdf-annotate-canvas{
@@ -435,7 +436,7 @@
     
     /* ═══ UTILITY ═══ */
     .hidden{display:none!important}
-    .toolbar-sep{width:1px;height:18px;background:rgba(255,255,255,0.08);margin:0 8px}
+    .toolbar-sep{flex:1;height:18px;margin:0 8px}
     
     /* Scrollbar styling */
     ::-webkit-scrollbar{width:6px;height:6px}
@@ -862,6 +863,7 @@
   <div class="dash-header">
     <h2 class="dash-title">Gallery</h2>
     <button class="dash-action-btn" id="btn-gallery-open">Open folder</button>
+    <button class="dash-action-btn st-quiet" id="btn-gallery-edit" aria-haspopup="menu" aria-expanded="false" title="The image tools, for the pictures shown or one picture">Edit…</button>
     <div class="gallery-toolbar">
       <div class="view-mode-group">
         <button class="vm-btn active" data-mode="masonry" title="Masonry" aria-label="Masonry" data-icon="masonry"></button>
@@ -1041,6 +1043,7 @@
     </div>
     <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-merge">Merge PDF…</button>
     <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-annotate">Add text or stamp</button>
+    <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-tools" aria-haspopup="menu" aria-expanded="false" title="Split, make lighter, text, pictures and more, for this PDF">PDF tools…</button>
     <span class="pdf-edit-hint" id="pdf-edit-hint">Drag thumbnails to reorder pages</span>
     <span class="toolbar-sep"></span>
     <button class="dash-action-btn pdf-save-btn" id="btn-pdf-save">Save as…</button>
@@ -1098,6 +1101,7 @@
       <button class="lb-ctrl" id="lb-slideshow" title="Slideshow (S)" aria-label="Slideshow (S)" data-icon="play"></button>
       <button class="lb-ctrl" id="lb-info" title="Image info (I)" aria-label="Image info (I)">ⓘ</button>
       <button class="lb-ctrl" id="lb-fit" aria-label="Fit to screen">⊡</button>
+      <button class="lb-ctrl lb-edit" id="lb-edit" aria-haspopup="menu" aria-expanded="false" title="Edit this picture: resize, crop, adjust and more">Edit</button>
     </div>
   </div>
 </div>

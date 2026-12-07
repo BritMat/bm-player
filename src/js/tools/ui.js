@@ -61,7 +61,8 @@ export function drop ({ accept = '', multiple = false, label = 'Drop a file here
   const name = h('span', { class: 'tl-drop-name' });
   const zone = h('div', { class: 'tl-drop', tabindex: '0', role: 'button', 'aria-label': label + ', or press to choose' },
     h('span', { class: 'tl-drop-lbl', text: label }), h('span', { class: 'tl-drop-or', text: 'or press to choose' }), name, inp);
-  const take = list => { const fs = [...(list || [])]; if (!fs.length) return; name.textContent = fs.length === 1 ? fs[0].name + ' · ' + fmtBytes(fs[0].size) : fs.length + ' files · ' + fmtBytes(fs.reduce((a, f) => a + f.size, 0)); zone.classList.add('has'); onFiles(multiple ? fs : [fs[0]]); };
+  const take = list => { const fs = [...(list || [])]; if (!fs.length) return; const all = fs.reduce((a, f) => a + (+f.size || 0), 0), sz = all ? ' · ' + fmtBytes(all) : '';   // v3.68.0: a file from disk may not know its size until read
+    name.textContent = (fs.length === 1 ? fs[0].name : fs.length + ' files') + sz; zone.classList.add('has'); onFiles(multiple ? fs : [fs[0]]); };
   zone.addEventListener('click', e => { if (e.target !== inp) inp.click(); });
   zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
   inp.addEventListener('change', () => { take(inp.files); inp.value = ''; });
@@ -128,8 +129,11 @@ export function textOut ({ name = 'result.txt', rows = 10, placeholder = '' } = 
 /** Reads a File as bytes, text or an image. */
 export const bytesOf = f => f.arrayBuffer().then(b => new Uint8Array(b));
 export const textOf = f => f.text();
-export function imageOf (f) {
-  return new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => ok(Object.assign(i, { _url: u })); i.onerror = () => { URL.revokeObjectURL(u); no(new Error(f.name + ' is not a picture this app can read')); }; i.src = u; });
+export async function imageOf (f) {
+  // v3.68.0: a file on disk from the Gallery (sheet.js PathFile) is read now, at its turn
+  const name = f?.name;
+  if (!(f instanceof Blob) && typeof f?.blob === 'function') f = await f.blob();
+  return new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => ok(Object.assign(i, { _url: u })); i.onerror = () => { URL.revokeObjectURL(u); no(new Error(name + ' is not a picture this app can read')); }; i.src = u; });
 }
 export function canvasBlob (c, type = 'image/png', q = 0.9) { return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('the picture could not be made')), type, q)); }
 export const baseName = n => String(n || 'file').replace(/\.[^.]+$/, '');

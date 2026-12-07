@@ -383,7 +383,10 @@ if (PART === 'a') {
       const before = { reader: !!window.pdfjsLib, editor: !!window.PDFLib };
       bmApp.switchDest('pdf');
       const v = await bmApp.part('pdf');
+      // v3.68.0: no empty white page before a PDF is open
+      const page0 = getComputedStyle(document.getElementById('pdf-canvas-scroller')).display;
       await v.load(src);
+      const page1 = getComputedStyle(document.getElementById('pdf-canvas-scroller')).display;
       await wait(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '3');
       const read = { pages: v.pdfDoc?.numPages, shown: document.getElementById('pdf-total')?.textContent,
         worker: window.pdfjsLib?.GlobalWorkerOptions?.workerSrc, editor: !!window.PDFLib };
@@ -394,8 +397,10 @@ if (PART === 'a') {
       await wait(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '2');
       const p1 = await v.pdfDoc?.getPage(1), p2 = await v.pdfDoc?.getPage(2);
       const text = async p => (await p?.getTextContent())?.items?.map(i => i.str).join(' ').trim();
-      return { before, read, saved, back: { pages: v.pdfDoc?.numPages, turned: p1?.rotate, first: await text(p1), second: await text(p2) } };
+      return { before, read, saved, page0, page1, back: { pages: v.pdfDoc?.numPages, turned: p1?.rotate, first: await text(p1), second: await text(p2) } };
     }, { src, out });
+    if (r.page0 !== 'none') throw new Error('the PDF tab shows a page before a PDF is open: ' + r.page0);
+    if (r.page1 === 'none') throw new Error('the PDF tab hides the page of an open PDF');
     if (r.before.reader || r.before.editor) throw new Error('a PDF library was loaded before any PDF was opened: ' + JSON.stringify(r.before));
     if (r.read.pages !== 3 || r.read.shown !== '3') throw new Error('the PDF was not read: ' + JSON.stringify(r.read));
     if (r.read.worker !== 'vendor/pdf.worker.min.js') throw new Error('pdf.js has no worker set: ' + r.read.worker);
@@ -403,6 +408,87 @@ if (PART === 'a') {
     if (!r.saved.editor || !fs.existsSync(out)) throw new Error('the PDF was not saved: ' + JSON.stringify(r.saved));
     if (r.back.pages !== 2 || r.back.turned !== 90 || r.back.first !== 'One' || r.back.second !== 'Three') throw new Error('the saved PDF is not the edited one: ' + JSON.stringify(r.back));
     console.log(`      (read 3 pages, turned the first, took out the second, saved and read back: ${JSON.stringify(r.back)})`);
+  });
+
+  // v3.68.0: the Tools tab's PDF tools in the PDF tab, starting with the open
+  // PDF, its edits included, and the image tools under Edit in the Images
+  // tab, for the picture shown and for the pictures of the folder, each read
+  // only at its turn.
+  await step('the PDF tab\'s PDF tools start with the open PDF, edits and all, and the Images tab\'s Edit with its pictures', async () => {
+    const src = path.join(FIX, 'tools four pages.pdf'), pics = [path.join(FIX, 'red square.png'), path.join(FIX, 'blue square.png')];
+    writePdf(src, ['Alpha', 'Beta', 'Gamma', 'Delta']);
+    writePng(pics[0], 64, 64, () => [220, 30, 40]);
+    writePng(pics[1], 80, 48, () => [30, 60, 210]);
+    const HELP = `window.__w = async (f, ms = 10000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await new Promise(z => setTimeout(z, 50)); return f(); };
+      window.__sheet = () => document.querySelector('.tl-sheet:not([hidden])');
+      window.__pick = id => [...document.querySelectorAll('.tl-menu .tl-menu-it')].find(b => b.dataset.tool === id).click();`;
+    await page.evaluate(HELP);
+    // the PDF tab: an edit not saved, then the text tool from its PDF tools
+    const r = await page.evaluate(async src => {
+      const out = {};
+      bmApp.switchDest('pdf');
+      const v = await bmApp.part('pdf');
+      await v.load(src);
+      await __w(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '4');
+      v.pageNum = 2; v._deletePage();                      // the tool must get this edit
+      document.getElementById('btn-pdf-tools').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.pdfMenu = [...document.querySelectorAll('.tl-menu .tl-menu-name')].map(e => e.textContent);
+      out.expanded = document.getElementById('btn-pdf-tools').getAttribute('aria-expanded');
+      __pick('pdfText');
+      await __w(() => __sheet()?.querySelector('textarea')?.value);
+      out.title = __sheet()?.querySelector('.tl-sheet-title')?.textContent;
+      out.text = __sheet()?.querySelector('textarea')?.value;
+      out.dropName = __sheet()?.querySelector('.tl-drop-name')?.textContent;
+      return out;
+    }, src);
+    await shot('pdf-tools');
+    // Escape closes it; the Images tab: Edit for the folder's pictures, and Edit in the viewer for one
+    Object.assign(r, await page.evaluate(async pics => {
+      const out = {};
+      __sheet().querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.closed = !__sheet();
+      bmApp.switchDest('images');
+      const g = await bmApp.part('gallery');
+      g.images = pics.map((p, i) => ({ path: p, name: p.split(/[\\/]/).pop(), dir: '', size: 0, mtime: i, added: i }));
+      g._render();
+      document.getElementById('btn-gallery-edit').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.galleryMenu = [...document.querySelectorAll('.tl-menu .tl-menu-h, .tl-menu .tl-menu-name')].map(e => e.textContent);
+      __pick('imageConvert');
+      await __w(() => __sheet()?.querySelector('.tl-drop-name')?.textContent);
+      out.convertDrop = __sheet()?.querySelector('.tl-drop-name')?.textContent;
+      __sheet().querySelector('.tl-sheet-x').click();
+      g._openLB(g._sorted().findIndex(i => /blue/.test(i.name)));
+      document.getElementById('lb-edit').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.viewerMenu = [...document.querySelectorAll('.tl-menu .tl-menu-name')].map(e => e.textContent);
+      __pick('imageColours');
+      await __w(() => __sheet()?.querySelectorAll('.tl-swatch').length);
+      out.swatches = [...(__sheet()?.querySelectorAll('.tl-swatch b') || [])].map(e => e.textContent);
+      return out;
+    }, pics));
+    await shot('images-edit');
+    Object.assign(r, await page.evaluate(() => {
+      // keys in the sheet are its own: an "s" typed there does not start the viewer's slideshow
+      const g = window.bmGallery;
+      (__sheet()?.querySelector('select, input') || __sheet())?.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+      const out = { slideshow: !!g._slideshow };
+      __sheet()?.querySelector('.tl-sheet-x')?.click();
+      g._closeLB();
+      return out;
+    }));
+    if (r.pdfMenu.length !== 7 || r.pdfMenu[0] !== 'Split this PDF' || r.expanded !== 'true') throw new Error('the PDF tools menu: ' + JSON.stringify([r.pdfMenu, r.expanded]));
+    if (r.title !== 'This PDF as text') throw new Error('the sheet is called ' + r.title);
+    if (!/Alpha/.test(r.text) || /Beta/.test(r.text) || !/Delta/.test(r.text)) throw new Error('the text tool did not get the edited PDF: ' + JSON.stringify(r.text));
+    if (!/edited/.test(r.dropName || '')) throw new Error('the tool\'s file is not named as edited: ' + r.dropName);
+    if (!r.closed) throw new Error('Escape did not close the tool');
+    if (r.galleryMenu[0] !== 'The 2 pictures shown' || !r.galleryMenu.includes('Convert or compress them') || !r.galleryMenu.includes('Make a PDF of them')) throw new Error('the Gallery\'s Edit menu: ' + JSON.stringify(r.galleryMenu));
+    if (!/^2 files/.test(r.convertDrop || '')) throw new Error('Convert did not get the two pictures: ' + r.convertDrop);
+    if (!r.viewerMenu.includes('Resize it') || !r.viewerMenu.includes('Its colours')) throw new Error('the viewer\'s Edit menu: ' + JSON.stringify(r.viewerMenu));
+    if (!r.swatches.some(t => /#1e3cd2/i.test(t))) throw new Error('the colours tool did not read the blue picture from disk: ' + JSON.stringify(r.swatches));
+    if (r.slideshow) throw new Error('a key typed in the tool reached the picture viewer');
+    console.log(`      (PDF: ${r.pdfMenu.length} tools, its text with the deleted page left out; Gallery: ${r.galleryMenu.length - 2} tools; the blue picture's colour read from disk)`);
   });
 
   await step('every theme in the picker changes the chrome, not just a token', async () => {

@@ -14,7 +14,7 @@ import { el, fileURL, fmtBytes, pickFolder } from '../util.js';
 import { setPlaying } from '../icons.js';
 
 export class GalleryDash{constructor(api){this.api=api;this.images=[];this.lbIdx=-1;this.lbScale=1;this.lbOffset={x:0,y:0};this.viewMode='masonry';this.thumbSize=190;this.sortMode='name';this._dragStart=null;this._filter='';this._wire();this._wireGalleryExtras();}
-_wire(){el('btn-gallery-open')?.addEventListener('click',()=>this._browse());el('gallery-sort')?.addEventListener('change',e=>{this.sortMode=e.target.value;this._render();});el('thumb-size')?.addEventListener('input',e=>{this.thumbSize=+e.target.value;const g=el('gallery-grid');if(g)g.style.setProperty('--thumb-size',this.thumbSize+'px');});document.querySelectorAll('.vm-btn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vm-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');this.viewMode=b.dataset.mode;this._render();}));el('lightbox-close')?.addEventListener('click',()=>this._closeLB());el('lb-backdrop')?.addEventListener('click',()=>this._closeLB());el('lightbox-prev')?.addEventListener('click',()=>this._nav(-1));el('lightbox-next')?.addEventListener('click',()=>this._nav(+1));el('lb-zoom-in')?.addEventListener('click',()=>this._zoom(.25));el('lb-zoom-out')?.addEventListener('click',()=>this._zoom(-.25));el('lb-fit')?.addEventListener('click',()=>this._resetZoom());el('lightbox')?.addEventListener('wheel',e=>{e.preventDefault();this._zoom(e.deltaY<0?.15:-.15);},{passive:false});document.addEventListener('keydown',e=>{if(!el('lightbox')?.classList.contains('open'))return;if(e.key==='Escape')this._closeLB();if(e.key==='ArrowLeft')this._nav(-1);if(e.key==='ArrowRight')this._nav(+1);if(e.key==='s'||e.key==='S')this._toggleSlideshow();if(e.key==='i'||e.key==='I')el('lb-info-drawer')?.classList.toggle('hidden');});const f=document.querySelector('.lb-frame');if(f){f.addEventListener('mousedown',e=>{this._dragStart={x:e.clientX-this.lbOffset.x,y:e.clientY-this.lbOffset.y};});f.addEventListener('mousemove',e=>{if(!this._dragStart)return;this.lbOffset={x:e.clientX-this._dragStart.x,y:e.clientY-this._dragStart.y};this._applyT();});f.addEventListener('mouseup',()=>{this._dragStart=null;});f.addEventListener('mouseleave',()=>{this._dragStart=null;});}}
+_wire(){el('btn-gallery-open')?.addEventListener('click',()=>this._browse());el('btn-gallery-edit')?.addEventListener('click',e=>this._editMenu(e.currentTarget,false));el('lb-edit')?.addEventListener('click',e=>this._editMenu(e.currentTarget,true));el('gallery-sort')?.addEventListener('change',e=>{this.sortMode=e.target.value;this._render();});el('thumb-size')?.addEventListener('input',e=>{this.thumbSize=+e.target.value;const g=el('gallery-grid');if(g)g.style.setProperty('--thumb-size',this.thumbSize+'px');});document.querySelectorAll('.vm-btn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vm-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');this.viewMode=b.dataset.mode;this._render();}));el('lightbox-close')?.addEventListener('click',()=>this._closeLB());el('lb-backdrop')?.addEventListener('click',()=>this._closeLB());el('lightbox-prev')?.addEventListener('click',()=>this._nav(-1));el('lightbox-next')?.addEventListener('click',()=>this._nav(+1));el('lb-zoom-in')?.addEventListener('click',()=>this._zoom(.25));el('lb-zoom-out')?.addEventListener('click',()=>this._zoom(-.25));el('lb-fit')?.addEventListener('click',()=>this._resetZoom());el('lightbox')?.addEventListener('wheel',e=>{e.preventDefault();this._zoom(e.deltaY<0?.15:-.15);},{passive:false});document.addEventListener('keydown',e=>{if(!el('lightbox')?.classList.contains('open')||document.querySelector('.tl-sheet:not([hidden]), .tl-menu'))return;if(e.key==='Escape')this._closeLB();if(e.key==='ArrowLeft')this._nav(-1);if(e.key==='ArrowRight')this._nav(+1);if(e.key==='s'||e.key==='S')this._toggleSlideshow();if(e.key==='i'||e.key==='I')el('lb-info-drawer')?.classList.toggle('hidden');});const f=document.querySelector('.lb-frame');if(f){f.addEventListener('mousedown',e=>{this._dragStart={x:e.clientX-this.lbOffset.x,y:e.clientY-this.lbOffset.y};});f.addEventListener('mousemove',e=>{if(!this._dragStart)return;this.lbOffset={x:e.clientX-this._dragStart.x,y:e.clientY-this._dragStart.y};this._applyT();});f.addEventListener('mouseup',()=>{this._dragStart=null;});f.addEventListener('mouseleave',()=>{this._dragStart=null;});}}
 async _browse(){
   const folder = await pickFolder(this.api);
   if(!folder) return;
@@ -255,6 +255,43 @@ _openLB(idx){this.lbIdx=idx;this._sortedCache=this._sortedCache||this._sorted();
     i.addEventListener('load',()=>this._renderImageInfo(img),{once:true});
     this._renderFilmstrip();
     this._renderImageInfo(img);if(cap)cap.textContent=img.name;if(ct)ct.textContent=(idx+1)+' / '+s.length;lb.classList.add('open');}
+/**
+ * The image tools under Edit (v3.68.0): the Tools tab's own, in a sheet at
+ * the side. In the viewer, for the picture shown. In the Gallery, for the
+ * pictures the filter shows (the first 200), or one picture chosen in the
+ * tool. Each picture is read only at its turn (tools/sheet.js PathFile).
+ */
+async _editMenu(btn,one){
+  const { menu, PathFile }=await import('../tools/sheet.js');
+  const pf=i=>new PathFile(i.path,i.size,i.name);
+  const STRIP=/\.(jpe?g|png|webp)$/i, MAX=200;
+  if(one){
+    const img=this._sorted()[this.lbIdx];if(!img)return;
+    const it=()=>[pf(img)];
+    menu(btn,[
+      {id:'imageResize',label:'Resize it',files:it},
+      {id:'imageCrop',label:'Crop, turn or flip it',files:it},
+      {id:'imageAdjust',label:'Adjust it',note:'Brightness, contrast, saturation, warmth and blur.',files:it},
+      ...(STRIP.test(img.name)?[{id:'imageExif',label:'Take its details out',note:'The place, camera and date stored in it, removed. The picture is untouched.',files:it}]:[]),
+      {id:'imageSocial',label:'Fit it to a social size',files:it},
+      {id:'imageColours',label:'Its colours',note:'The main colours of this picture, to copy.',files:it},
+      {id:'imageConvert',label:'Convert or compress it',note:'To WebP, JPG or PNG, no wider than you say.',files:it},
+      {id:'pdfImages',label:'Make it a PDF',files:it},
+    ]);
+    return;
+  }
+  const shown=this._sorted(),n=shown.length,some=list=>list.slice(0,MAX).map(pf);
+  const of=()=>n>MAX?'The first '+MAX+' of the '+n.toLocaleString()+' shown. ':'';
+  const items=n?[
+    {heading:n===1?'The picture shown':'The '+n.toLocaleString()+' pictures shown'},
+    {id:'imageConvert',label:n===1?'Convert or compress it':'Convert or compress them',note:of()+'To WebP, JPG or PNG, no wider than you say.',files:()=>some(shown)},
+    {id:'imageExif',label:'Take the details out of the photos',note:of()+'The place, camera and date stored in JPG, PNG and WebP files, removed.',files:()=>some(shown.filter(i=>STRIP.test(i.name)))},
+    {id:'pdfImages',label:n===1?'Make it a PDF':'Make a PDF of them',note:of()+'A page each, in the order shown.',files:()=>some(shown)},
+    {heading:'One picture, chosen in the tool'},
+  ]:[{heading:'Open a folder first, or choose a picture in the tool'}];
+  items.push({id:'imageResize'},{id:'imageCrop'},{id:'imageAdjust'},{id:'imageSocial'},{id:'imageColours'});
+  menu(btn,items);
+}
 _closeLB(){this._toggleSlideshow(false);el('lightbox')?.classList.remove('open');this._resetZoom();}
 _nav(d){const s=this._sorted();this.lbIdx=(this.lbIdx+d+s.length)%s.length;this._openLB(this.lbIdx);}
 _zoom(d){this.lbScale=Math.max(.15,Math.min(8,this.lbScale+d));this._applyT();const l=el('lb-zoom-label');if(l)l.textContent=Math.round(this.lbScale*100)+'%';}
