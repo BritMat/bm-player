@@ -127,6 +127,19 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Your room and your headphones (3.68.0). A parametric equaliser over the
+  fifteen bands, on the PC and the phone: peaks, shelves, low and high
+  passes and notches at any frequency and width, with AutoEq's
+  ParametricEQ.txt and Equalizer APO files loaded and saved as they are.
+  Room and speaker correction: a correction filter's impulse response, a
+  WAV as REW and other room tools export it, applied to films and songs by
+  convolution, with the sound lowered by as much as it lifts, kept for the
+  output it is chosen on. Headphone surround for films: a 5.1 or 7.1 film's
+  speakers placed around your head through measurements of a dummy head,
+  in place of a flat mix to two. The PDF tab has PDF tools for the PDF that
+  is open, edits included, and the Images tab has the image tools under
+  Edit, for the picture shown or the folder's pictures. They stay in the
+  Tools tab too.
 - Tools, and the fox's friends (3.67.0). A Tools tab with 68 small tools,
   all done on your computer: convert, compress, cut or mute a video, take
   the sound out of it, convert, trim or even out a song, make a GIF, save
@@ -620,6 +633,15 @@ Its passphrases use the EFF's large word list, by the
 [Electronic Frontier Foundation](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases),
 under CC BY 3.0 US (src/vendor/eff-wordlist/NOTICE.txt). "QR Code" is a
 registered trademark of DENSO WAVE INCORPORATED.
+
+Headphone surround hears each speaker through MIT's KEMAR dummy head:
+HRTF Measurements of a KEMAR Dummy-Head Microphone, Bill Gardner and Keith
+Martin, MIT Media Lab, 1994, provided free with no restrictions on use
+provided the authors are cited. The measurements were read from Aristotel
+Digenis's MIT HRTF C Library (MIT licence), as
+[libspatialaudio](https://github.com/videolabs/libspatialaudio) carries them,
+and made into src/vendor/kemar/kemar-7.1.wav by tools/hrtf/build-hrir.py (see
+src/vendor/kemar/README.md).
 
 Online lyrics come from [LRCLIB](https://lrclib.net), a free and open
 collection of lyrics. YouTube captions, when turned on, are fetched with
