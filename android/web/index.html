@@ -53,6 +53,13 @@
         <div class="home-hero">
           <div class="fox-stage" id="fox-stage"><canvas id="fox-canvas"></canvas><div class="fox-fx" id="fox-fx"></div></div>
           <button class="home-talk" id="home-talk" type="button" aria-label="Talk to the fox"><span class="ht-ico" data-icon="mic"></span><span class="ht-lbl" id="home-talk-label">Talk</span></button>
+          <div class="pet-bar m-pet-bar" id="pet-bar" role="group" aria-label="Your friend">
+            <button class="pet-nav" id="pet-prev" type="button" data-icon="left" aria-label="The friend before"></button>
+            <button class="pet-name" id="pet-name" type="button">Fox</button>
+            <button class="pet-nav" id="pet-next" type="button" data-icon="right" aria-label="The next friend"></button>
+            <button class="pet-box" id="pet-box" type="button"><span data-icon="gift"></span><span>Blind box</span></button>
+          </div>
+          <p class="pet-say hidden" id="pet-say" role="status" aria-live="polite"></p>
           <h1 class="welcome-title home-title"><span class="wm-bm">BM</span> <span class="wm-player">Player</span></h1>
           <p class="home-hint" id="home-hint"></p>
           <!-- v3.61.0: Modern's song over the clouds, in place of the music bar on Home -->

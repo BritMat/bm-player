@@ -133,9 +133,12 @@ await step('crossfade: two seconds of both, and as loud all through', async () =
   if (process.env.FLOW_DEBUG) console.log(segs(r.rec), r.flowed, r.ended);
   if (!r.flowed) throw new Error('the next song did not come in');
   const loud = r.rec.map(v => v > 0.02), first = loud.indexOf(true), last = loud.lastIndexOf(true);
-  const mid = r.rec.slice(first + 50, last - 50);
-  const steady = mid.reduce((a, b) => a + b, 0) / mid.length, low = Math.min(...mid);
-  const dip = 20 * Math.log10(steady / low);
+  // v3.67.0: the level over 20 ms, not 2: a 2 ms step is shorter than one period of 440 Hz, so its level
+  // swung with the phase alone, and the lowest of them landed anywhere from 1.7 to 3.0 dB down
+  const mid = r.rec.slice(first + 50, last - 50), win = [];
+  for (let i = 0; i + 10 <= mid.length; i += 10) win.push(mid.slice(i, i + 10).reduce((a, v) => a + v * v, 0) / 10);
+  const steady = win.reduce((a, b) => a + b, 0) / win.length, low = Math.min(...win);
+  const dip = 10 * Math.log10(steady / low);
   if (gapOf(r.rec) > 0) throw new Error('a silence in a crossfade');
   if (dip > 3) throw new Error(`the sound dipped by ${dip.toFixed(1)} dB`);
   return `the lowest point ${dip.toFixed(1)} dB under the rest`;

@@ -565,6 +565,145 @@ if (PART === 'a') {
     console.log(`      (${r.flakes} flakes; hat ${r.redSnow} red pixels in Snow, ${r.redDark} in Dark)`);
   });
 
+  // v3.67.0: the fox's friends. Each drawn in 3D in its own colours (a picture of each kept), the
+  // picker under the flat fox (this part runs Lite) changes the friend, and a blind box gives one and keeps it.
+  await step('the fox\'s friends: each drawn in 3D in its own colours, the picker changes the friend, a blind box gives one and keeps it', async () => {
+    const r = await page.evaluate(async () => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      const { Fox3D } = await import('./js/fox3d.js');
+      const P = await import('./js/pets/index.js');
+      const fc = document.createElement('canvas'); fc.style.cssText = 'position:fixed;left:0;top:0;width:260px;height:260px;z-index:99999;background:#14171c';
+      document.body.appendChild(fc);
+      const fox = new Fox3D(fc); fox.pause();
+      const out = { pets: {} };
+      const look = () => {
+        fox.renderAt(-12, 4);
+        const g = fox.gl, px = new Uint8Array(fc.width * fc.height * 4); g.readPixels(0, 0, fc.width, fc.height, g.RGBA, g.UNSIGNED_BYTE, px);
+        const c = { drawn: 0, white: 0, black: 0, grey: 0, orange: 0, tan: 0, pink: 0, green: 0 };
+        for (let i = 0; i < px.length; i += 4) {
+          const [R, G, B, A] = [px[i], px[i + 1], px[i + 2], px[i + 3]]; if (A < 200) continue; c.drawn++;
+          const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+          if (mn > 225) c.white++; else if (mx < 55) c.black++;
+          else if (mx - mn < 22 && mx > 120) c.grey++;
+          else if (R > 200 && G > 90 && G < 170 && B < 90) c.orange++;
+          else if (R > 170 && G > 120 && B > 70 && R - B > 50 && R - B < 140 && G < R - 15) c.tan++;
+          if (R > 200 && G > 130 && G < 200 && B > 150 && R - G > 35) c.pink++;
+          if (G > 120 && G > R + 40 && G > B + 20) c.green++;
+        }
+        return { c, url: fc.toDataURL('image/png') };
+      };
+      for (const p of P.PETS) { await P.show(fox, p.id, 'classic'); out.pets[p.id] = look(); }
+      await P.show(fox, 'panda', 'golden'); out.golden = look().c;
+      fox.destroy(); fc.remove();
+      // the picker, under the flat fox
+      localStorage.removeItem('bm_pet');
+      const svgName = () => document.querySelector('#fox-stage svg.geofox')?.getAttribute('aria-label');
+      out.flat0 = svgName();
+      document.getElementById('pet-next').click(); await wait(400);
+      out.flat1 = svgName(); out.label1 = document.getElementById('pet-name').textContent;
+      const box = await bmApp.petPicker.openBox((() => { const seq = [0.7, 0.995]; return () => seq.shift() ?? 0.1; })());
+      out.box = box; out.label2 = document.getElementById('pet-name').textContent; out.flat2 = svgName();
+      out.kept = JSON.parse(localStorage.getItem('bm_pet') || 'null');
+      out.say = document.getElementById('pet-say').textContent;
+      out.modes = [...document.querySelectorAll('#welcome-modes button span')].map(e => e.textContent);
+      out.stroke = typeof bmApp.fox.pet === 'function' && (bmApp.fox.pet(1), true);   // not hidden by the animal's name
+      await P.show(bmApp.fox, 'fox', 'classic'); localStorage.removeItem('bm_pet'); bmApp.petPicker.pet = 'fox'; bmApp.petPicker.way = 'classic';
+      return out;
+    });
+    for (const [id, v] of Object.entries(r.pets)) fs.writeFileSync(path.join(SHOTS, 'a-pet-' + id + '.png'), Buffer.from(v.url.split(',')[1], 'base64'));
+    const c = id => r.pets[id].c, share = (id, k) => c(id)[k] / Math.max(1, c(id).drawn);
+    for (const id of Object.keys(r.pets)) if (c(id).drawn < 6000) throw new Error(id + ' drew only ' + c(id).drawn + ' pixels');
+    if (share('fox', 'orange') < 0.15) throw new Error('the fox is not orange: ' + JSON.stringify(c('fox')));
+    if (share('panda', 'white') < 0.2 || share('panda', 'black') < 0.08) throw new Error('the panda is not black and white: ' + JSON.stringify(c('panda')));
+    if (share('kitten', 'grey') < 0.15 || c('kitten').green < 20) throw new Error('the kitten is not grey with green eyes: ' + JSON.stringify(c('kitten')));
+    if (share('puppy', 'tan') < 0.15) throw new Error('the puppy is not golden: ' + JSON.stringify(c('puppy')));
+    if (c('bunny').pink < 300) throw new Error('the bunny has no pink in its ears: ' + JSON.stringify(c('bunny')));
+    if (r.golden.white > c('panda').white * 0.3) throw new Error('the golden panda is still white: ' + JSON.stringify(r.golden));
+    if (r.flat0 !== 'BM Player fox' || r.flat1 !== 'BM Player puppy' || r.label1 !== 'Puppy') throw new Error(`the picker: ${r.flat0} then ${r.flat1} (${r.label1})`);
+    if (!r.box || r.box.pet !== 'bunny' || r.box.way !== 'aurora' || !r.box.secret) throw new Error('the box gave ' + JSON.stringify(r.box));
+    if (r.label2 !== 'Bunny · Aurora' || r.flat2 !== 'BM Player bunny' || !/secret/.test(r.say)) throw new Error(`after the box: ${r.label2}, ${r.flat2}, said "${r.say}"`);
+    if (!r.kept || r.kept.pet !== 'bunny' || !r.kept.found.includes('bunny:aurora') || r.kept.boxes !== 1) throw new Error('kept: ' + JSON.stringify(r.kept));
+    if (!r.stroke) throw new Error('the friend cannot be stroked');
+    console.log(`      (${Object.entries(r.pets).map(([k, v]) => k + ' ' + v.c.drawn).join(', ')} pixels; the box: ${r.box.pet}, ${r.box.way}; modes ${r.modes.join('/')})`);
+  });
+
+  // v3.67.0: the Tools tab. Its list and search, tools that run in the page (JSON, checksums, a QR code,
+  // a ZIP made and read back, a file locked and unlocked), and the media tools for real in mpv.
+  await step('the Tools tab: the list and search, page tools that work, and mpv converting a song and making a GIF', async () => {
+    const r = await page.evaluate(async ({ tone, video }) => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      bmApp.switchDest('tools');
+      for (let i = 0; i < 50 && !window.bmTools; i++) await wait(100);
+      const T = window.bmTools, out = {};
+      out.tiles = document.querySelectorAll('#tools-list .tl-tile').length;
+      out.groups = [...document.querySelectorAll('#tools-list .tl-sec-h')].map(e => e.textContent);
+      const search = document.getElementById('tools-search');
+      search.value = 'gif'; search.dispatchEvent(new Event('input')); out.gif = document.querySelector('#tools-list .tl-tile .tl-tile-name')?.textContent;
+      search.value = 'zzqqxx'; search.dispatchEvent(new Event('input')); out.none = !!document.querySelector('#tools-list .gm-none');
+      search.value = ''; search.dispatchEvent(new Event('input'));
+      // JSON
+      await T.show('json'); let ta = document.querySelector('#tools-panel textarea');
+      ta.value = '{"b":1,"a":[true,null]}'; ta.dispatchEvent(new Event('input')); await wait(150);
+      out.json = document.querySelector('#tools-panel .tl-status').textContent; out.jsonOut = document.querySelectorAll('#tools-panel textarea')[1].value;
+      // checksums of a text
+      await T.show('hash'); const mode = document.querySelector('#tools-panel select'); mode.value = 'text'; mode.dispatchEvent(new Event('change'));
+      ta = document.querySelector('#tools-panel textarea'); ta.value = 'abc'; ta.dispatchEvent(new Event('input')); await wait(400);
+      out.sums = Object.fromEntries([...document.querySelectorAll('#tools-panel .tl-sum')].map(e => [e.querySelector('b').textContent, e.querySelector('code').textContent]));
+      // a QR code
+      await T.show('qr'); ta = document.querySelector('#tools-panel textarea'); ta.value = 'https://github.com/BritMat/bm-player'; ta.dispatchEvent(new Event('input')); await wait(400);
+      out.qr = document.querySelectorAll('#tools-panel .tl-qr svg path').length;
+      // ZIP and lock round trips, with the tools' own code
+      const F = await import('./js/tools/files.js');
+      const zip = await F.makeZip([{ name: 'a.txt', data: new TextEncoder().encode('hello hello hello hello') }, { name: 'é/b.bin', data: new Uint8Array([1, 2, 3]) }]);
+      const back = F.readZip(new Uint8Array(await zip.arrayBuffer()));
+      out.zip = [back.map(e => e.name).join(','), new TextDecoder().decode(await back[0].read())];
+      const locked = await F.lock('secret.txt', new TextEncoder().encode('top secret'), 'correct horse');
+      const un = await F.unlock(locked, 'correct horse'); out.lock = [un.name, new TextDecoder().decode(un.data)];
+      try { await F.unlock(locked, 'wrong one!'); out.wrongPass = 'opened'; } catch (e) { out.wrongPass = e.message; }
+      // media, in mpv: a song to MP3, and a GIF from the video
+      out.caps = await window.api.tools.caps();
+      const runJob = job => new Promise(async res => {
+        const prog = [];
+        const r = await window.api.tools.run(job);
+        if (r.error) return res({ error: r.error });
+        const iv = setInterval(async () => {}, 1000);
+        window.__toolsDone = window.__toolsDone || new Map();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 60000) { const d = window.__toolsSeen?.get(r.id); if (d) { clearInterval(iv); return res({ ...d, prog: (window.__toolsProg?.get(r.id) || []).length }); } await wait(200); }
+        clearInterval(iv); res({ error: 'no answer in 60 s' });
+      });
+      if (!window.__toolsSeen) { window.__toolsSeen = new Map(); window.__toolsProg = new Map(); window.api.tools.onDone(d => window.__toolsSeen.set(d.id, d)); window.api.tools.onProgress(d => { const l = window.__toolsProg.get(d.id) || []; l.push(d.pct); window.__toolsProg.set(d.id, l); }); }
+      out.mp3 = await runJob({ kind: 'audio', file: tone, format: 'mp3', bitrate: 128, label: 'converted' });
+      if (out.mp3.out) out.mp3info = await window.api.tools.probe(out.mp3.out);
+      if (video) { out.gif2 = await runJob({ kind: 'gif', file: video, start: 0, end: 1.5, fps: 10, width: 240 }); if (out.gif2.out) out.gifinfo = await window.api.tools.probe(out.gif2.out); }
+      out.subs = await runJob({ kind: 'subs', file: tone, model: 'tiny', lang: 'en' });   // whisper's stand-in on Linux (BM_WHISPER_CLI)
+      out.bad = await window.api.tools.run({ kind: 'video', file: '/no/such/file.mp4' });
+      // the media tool's page: a file chosen in it
+      await T.show('convertVideo'); out.convertPage = !!document.querySelector('#tools-panel .tl-drop');
+      T.back();
+      bmApp.switchDest('video');
+      return out;
+    }, { tone: TONE, video: VIDEO });
+    if (r.tiles < 60) throw new Error('only ' + r.tiles + ' tools listed');
+    if (r.groups.join() !== 'Video and sound,Images,PDF,Files,Text and code,Colour,Make,Numbers') throw new Error('groups: ' + r.groups.join());
+    if (r.gif !== 'Make a GIF' || !r.none) throw new Error(`search: "gif" found ${r.gif}, nonsense found ${r.none ? 'nothing' : 'something'}`);
+    if (!/^Valid JSON/.test(r.json) || !r.jsonOut.includes('"a": [')) throw new Error('JSON: ' + r.json + ' / ' + r.jsonOut);
+    if (r.sums['SHA-256'] !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' || r.sums.MD5 !== '900150983cd24fb0d6963f7d28e17f72') throw new Error('checksums of abc: ' + JSON.stringify(r.sums));
+    if (r.qr !== 1) throw new Error('no QR code drawn');
+    if (r.zip[0] !== 'a.txt,é/b.bin' || r.zip[1] !== 'hello hello hello hello') throw new Error('ZIP: ' + JSON.stringify(r.zip));
+    if (r.lock.join() !== 'secret.txt,top secret' || !/password/.test(r.wrongPass)) throw new Error('lock: ' + JSON.stringify(r.lock) + ' / ' + r.wrongPass);
+    if (!r.caps.oac?.includes('libmp3lame')) throw new Error('mpv has no MP3 encoder: ' + JSON.stringify(r.caps).slice(0, 120));
+    if (!r.mp3.ok || !(r.mp3info?.duration > 29 && r.mp3info.duration < 31) || r.mp3info.acodec !== 'mp3') throw new Error('MP3: ' + JSON.stringify(r.mp3) + ' ' + JSON.stringify(r.mp3info));
+    if (r.mp3.prog < 1) throw new Error('no progress reported');   // a 30 s song takes well under a second here
+    if (VIDEO && (!r.gif2?.ok || r.gifinfo?.w !== 240)) throw new Error('GIF: ' + JSON.stringify(r.gif2) + ' ' + JSON.stringify(r.gifinfo));
+    if (!r.bad?.error) throw new Error('a file that is not there was taken: ' + JSON.stringify(r.bad));
+    if (process.platform !== 'win32') {
+      if (!r.subs?.ok || !/\.en\.srt$/.test(r.subs.out) || !fs.readFileSync(r.subs.out, 'utf8').includes('Words from the stand-in')) throw new Error('subtitles to a file: ' + JSON.stringify(r.subs));
+    }
+    if (!r.convertPage) throw new Error('the converter has no place to drop a file');
+    console.log(`      (${r.tiles} tools; MP3 ${(r.mp3.size / 1024).toFixed(0)} KB in ${r.mp3.prog} steps${VIDEO ? ', GIF ' + (r.gif2.size / 1024).toFixed(0) + ' KB' : ''})`);
+  });
+
   // Control icons (v3.25.0): the music player, mini player, PiP bar, prompts
   // and close buttons showed emoji, which every system draws differently (the
   // shuffle was an orange square). Every control must now hold a drawn icon,
@@ -1409,6 +1548,12 @@ if (PART === 'b') {
       await page.evaluate(() => { bmApp.switchDest('tv'); });
       await page.waitForFunction(() => !document.getElementById('tv-grid').hidden, null, { timeout: 5000 });
       await page.evaluate(() => { const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = Math.max(0, sc.scrollLeft - 900); });
+      // v3.67.0: in the first half hour after midnight nothing on today's grid has ended yet: the day before has the past programmes
+      await page.evaluate(async () => {
+        if (document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can')) return;
+        const days = [...document.querySelectorAll('.tv-grid-day')], on = days.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+        if (on > 0) { days[on - 1].click(); await new Promise(z => setTimeout(z, 400)); const sc = document.getElementById('tv-grid-scroll'); sc.scrollLeft = sc.scrollWidth; }
+      });
       await page.waitForFunction(() => document.querySelector('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can'), null, { timeout: 5000 });
       await page.click('.tv-grid-row[data-i="1"] .tv-grid-prog.past.can');
       await page.waitForFunction(() => !document.getElementById('tv-pop').classList.contains('hidden'), null, { timeout: 5000 });

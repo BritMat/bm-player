@@ -1493,6 +1493,36 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     for (const id of ['e1', 'e2', 'none']) if (JSON.stringify(desk.curve(a, id)) !== JSON.stringify(phone.curve(b, id))) throw new Error('curve ' + id + ' differs');
   });
 
+  /* ── 7f. Tools (v3.67.0): mpv's commands made from a job, every value checked, and where a result may go ── */
+  await step('7f. the Tools service: mpv commands from checked jobs, names that do not overwrite, and no writing where the page alone says', async () => {
+    const T = require(path.join(ROOT, 'main/tools-service.js'));
+    const caps = { ovc: ['libx264', 'libvpx-vp9', 'gif'], oac: ['aac', 'libmp3lame', 'libopus', 'flac'] };
+    const a = T.argsFor({ kind: 'video', codec: 'h264', quality: 'smaller', height: 720, fps: 30, start: 2, end: 9, audio: 'aac', abitrate: 99999 }, caps, '/x/out.mp4');
+    for (const want of ['--ovc=libx264', '--ovcopts=crf=28,preset=medium', '--start=2', '--end=9', '--oacopts=b=320k', '--o=/x/out.mp4']) if (!a.includes(want)) throw new Error('missing ' + want + ' in ' + a.join(' '));
+    if (!a.some(x => x.startsWith('--vf=') && x.includes('min(ih\\,720)') && x.includes('fps=30'))) throw new Error('the picture size: ' + a.join(' '));
+    // a value the page made up is not passed on
+    const b = T.argsFor({ kind: 'video', codec: 'h264', height: 1234, fps: '30;rm -rf', quality: '--evil' }, caps, '/x/o.mp4');
+    if (b.join(' ').includes('1234') || b.join(' ').includes('rm -rf') || b.join(' ').includes('evil')) throw new Error('unchecked values: ' + b.join(' '));
+    let threw = ''; try { T.argsFor({ kind: 'video', codec: 'h265' }, caps, '/x/o.mp4'); } catch (e) { threw = e.message; }
+    if (!/H265/.test(threw)) throw new Error('an encoder mpv lacks: ' + threw);
+    try { T.argsFor({ kind: 'nope' }, caps, '/x'); throw new Error('an unknown kind ran'); } catch (e) { if (!/no tool/.test(e.message)) throw e; }
+    const g = T.argsFor({ kind: 'gif', fps: 99, width: 5000, start: 0, end: 3 }, caps, '/x/o.gif').join(' ');
+    if (!g.includes('fps=15') || !g.includes('scale=1280:-2')) throw new Error('GIF limits: ' + g);
+    const dir = fs.mkdtempSync(path.join(TMP, 'tools-'));
+    fs.writeFileSync(path.join(dir, 'song (converted).mp3'), 'x');
+    if (path.basename(T.freeName(dir, 'song (converted)', 'mp3')) !== 'song (converted) 2.mp3') throw new Error('a name taken');
+    if (T.outFor({ kind: 'subs', lang: 'en' }, '/a/Film.mkv').base !== 'Film.en' || T.outFor({ kind: 'video', codec: 'vp9', format: 'mp4' }, '/a/b.mov').ext !== 'webm') throw new Error('names');
+    const sent = [];
+    const tools = T.makeTools({ getMpv: () => 'mpv', userData: dir, send: (e, d) => sent.push([e, d]) });
+    let r = await tools.run({ kind: 'video', file: path.join(dir, 'missing.mp4') }).catch(e => ({ error: e.message }));
+    if (!r.error) throw new Error('a missing file was taken');
+    r = await tools.run({ kind: 'video', file: 'relative/path.mp4' }).catch(e => ({ error: e.message }));
+    if (!r.error) throw new Error('a relative path was taken');
+    // with no dialog there is nothing to save to: the page cannot name a place
+    if (await tools.save({ name: '../../evil.txt', data: [1] }) !== null || await tools.pickOut('x.mp4', 'video') !== null) throw new Error('saved without a dialog');
+    if (tools.reveal('/etc/passwd')) throw new Error('showed a file the tools did not make');
+  });
+
   await step('every invoked preload channel has a handler', () => {
     const preload = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
     const invoked = [...preload.matchAll(/inv\(\s*'([^']+)'/g)].map(m => m[1]);

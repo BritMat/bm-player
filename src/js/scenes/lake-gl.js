@@ -16,7 +16,7 @@
  * whether the picture is ready. tap(x, y) in CSS pixels: a star in the sky,
  * or rings on the water.
  */
-import { programs, bandPacer } from './gl-build.js';
+import { programs, bandPacer, gpuGate } from './gl-build.js';
 import { isShared } from './gl-shared.js';
 
 export function make (canvas, opt) {
@@ -332,8 +332,10 @@ void main(){
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, aurT, 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const BANDS = 16, perFrame = bandPacer(Math.max(1, opt.bandsPerStep * 2));   // v3.65.0: paced by how quickly frames come
-  let band = 0, lost = false;
+  // v3.67.0: paced by the graphics card (gpuGate), in bands of about 60 000 pixels, so no one draw holds the card long
+  const BANDS = Math.max(16, Math.min(48, Math.ceil(CW * CH / 60000)));
+  const gate = gpuGate(gl), perFrame = bandPacer(Math.max(1, opt.bandsPerStep * 2), gate);
+  let band = 0, landDone = false, lost = false;
   const ripples = [], starsMine = [];
   let shoot = { x: 0, y: 0, len: 0, at: -99, next: 6 + Math.random() * 10 };
   let lean = 0;
@@ -347,19 +349,23 @@ void main(){
     t *= opt.speed;
     const level = typeof opt.level === 'function' ? Math.max(0, Math.min(1, opt.level() || 0)) : 0;
     gl.bindVertexArray(vao);
-    // the land, a few bands a frame until it is all there
-    if (band < BANDS) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, landFB);
-      gl.viewport(0, 0, CW, CH);
-      gl.useProgram(P.land.p); common(P.land.u, t); gl.uniform2f(P.land.u.uOff, 0, 0);
-      gl.enable(gl.SCISSOR_TEST);
-      for (let k = 0, n = perFrame(); k < n && band < BANDS; k++, band++) {
-        const y0 = Math.floor(band * CH / BANDS), y1 = Math.floor((band + 1) * CH / BANDS);
-        gl.scissor(0, y0, CW, y1 - y0);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      gl.disable(gl.SCISSOR_TEST);
-      if (band < BANDS) return false;
+    // the land, a few bands a frame until it is all there, and the card has drawn them (v3.67.0)
+    if (!landDone) {
+      const n = perFrame();   // 0 while the card is still on the last bands
+      if (n && band < BANDS) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, landFB);
+        gl.viewport(0, 0, CW, CH);
+        gl.useProgram(P.land.p); common(P.land.u, t); gl.uniform2f(P.land.u.uOff, 0, 0);
+        gl.enable(gl.SCISSOR_TEST);
+        for (let k = 0; k < n && band < BANDS; k++, band++) {
+          const y0 = Math.floor(band * CH / BANDS), y1 = Math.floor((band + 1) * CH / BANDS);
+          gl.scissor(0, y0, CW, y1 - y0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.disable(gl.SCISSOR_TEST);
+        gate.mark();
+      } else if (n) landDone = true;
+      if (!landDone) return false;
     }
     // the aurora
     gl.bindFramebuffer(gl.FRAMEBUFFER, aurFB);
@@ -404,12 +410,12 @@ void main(){
   }
 
   return {
-    ready: () => band >= BANDS,
+    ready: () => landDone,
     render,
     tap,
     lean (v) { lean = Math.max(-1, Math.min(1, v)); },
     set (o) { if ('colour' in o) opt.colour = o.colour; if ('shoot' in o) opt.shoot = !!o.shoot; },
     // v3.65.0: on the shared canvas the context stays, with its programs, for the next scene (gl-shared.js frees the rest)
-    stop () { canvas.removeEventListener('webglcontextlost', onLost); if (isShared(canvas)) return; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    stop () { canvas.removeEventListener('webglcontextlost', onLost); gate.stop(); if (isShared(canvas)) return; const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
   };
 }

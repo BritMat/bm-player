@@ -2480,7 +2480,7 @@ async function main() {
     // panel beside the songs, and the folder's albums as tiles.
     await step('Studio: the rail names its sections, themes open from one button, the side panel opens and closes and is remembered, album tiles show one album', async () => {
       const labels = [...doc.querySelectorAll('.sidebar-btn[data-dest] .sb-label')].map(x => x.textContent);
-      if (labels.join() !== 'Video,Music,Images,PDF,TV,Games') throw new Error('the rail: ' + labels);
+      if (labels.join() !== 'Video,Music,Images,PDF,TV,Games,Tools') throw new Error('the rail: ' + labels);   // v3.67.0: Tools
       const tb = doc.getElementById('theme-menu-btn'), list = doc.getElementById('theme-selector');
       if (list.classList.contains('open')) throw new Error('the themes list is open at the start');
       click(tb);

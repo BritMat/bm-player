@@ -130,6 +130,23 @@ contextBridge.exposeInMainWorld('api',{
     loudnessStatus: ()=>inv('music:loudnessStatus'),
     onLoudness: cb=>on('music:loudness',cb),
   },
+  // v3.67.0: the Tools tab. The media tools run in mpv (main/tools-service.js); files the page makes are saved through a dialog.
+  tools:{
+    caps: ()=>inv('tools:caps'),
+    probe: f=>inv('tools:probe',String(f||'')),
+    run: job=>inv('tools:run',job&&typeof job==='object'?JSON.parse(JSON.stringify(job)):null),
+    cancel: id=>inv('tools:cancel',+id),
+    pickOut: (name,kind)=>inv('tools:pickOut',String(name||''),String(kind||'')),
+    pickDir: ()=>inv('tools:pickDir'),
+    save: (name,data,filters)=>inv('tools:save',{ name:String(name||'file'), data:data instanceof Uint8Array?data:new Uint8Array(data||[]), filters:Array.isArray(filters)?filters:undefined }),
+    saveAll: files=>inv('tools:saveAll',{ files:(Array.isArray(files)?files:[]).map(f=>({ name:String(f?.name||'file'), data:f?.data instanceof Uint8Array?f.data:new Uint8Array(f?.data||[]) })) }),
+    reveal: p=>inv('tools:reveal',String(p||'')),
+    made: p=>inv('tools:made',String(p||'')),
+    screenSources: ()=>inv('tools:screenSources'),
+    screenPick: id=>inv('tools:screenPick',String(id||'')),
+    onProgress: cb=>on('tools:progress',cb),
+    onDone: cb=>on('tools:done',cb),
+  },
   // A dropped file's place on disk (v3.39.0). File.path is gone from Electron
   // (since 32), and dropping files on the player did nothing without this.
   files:{

@@ -87,6 +87,11 @@ export const ICONS = {
   grid:       S(`<rect x="3" y="3" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="13" y="3" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="3" y="13" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="13" y="13" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
   list:       S(`<path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/>`),
   group:      S(`<rect x="3" y="7.5" width="13.5" height="13.5" rx="2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M7.5 3.5H18.5a2 2 0 0 1 2 2V16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="9.75" cy="14.25" r="2.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.7"/>`),
+  // v3.67.0: the friend picker and the blind box, and the Tools tab
+  left:       S(`<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
+  right:      S(`<path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
+  gift:       S(`<rect x="3.5" y="9" width="17" height="11" rx="1.6" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M2.5 9h19M12 9v11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 9c-1.4-3.2-5.6-4.4-5.6-1.6C6.4 9 12 9 12 9zM12 9c1.4-3.2 5.6-4.4 5.6-1.6C17.6 9 12 9 12 9z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/>`),
+  tools:      S(`<path d="M14.7 6.3a4 4 0 0 0-5.3 5L3.8 17a1.9 1.9 0 0 0 2.7 2.7l5.7-5.6a4 4 0 0 0 5-5.3l-2.4 2.4-2.2-.5-.5-2.2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/>`),
   resume:     S(`<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 4v4.5h4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M10.5 9.3v5.4l4.3-2.7-4.3-2.7z" fill="currentColor"/>`),
 };
 
@@ -109,7 +114,7 @@ export function applyIcons() {
   const mu = document.getElementById('btn-mute');
   if (mu) mu.innerHTML = pair('volHigh','volMuted','ico-vol-on','ico-vol-off');
   // Sidebar icons
-  const dest2icon = { video:'video', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games' };
+  const dest2icon = { video:'video', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games', tools:'tools' };
   document.querySelectorAll('.sidebar-btn[data-dest]').forEach(btn => {
     const ico = ICONS[dest2icon[btn.dataset.dest]];
     // v3.51.0 (Studio): the section's name under its icon

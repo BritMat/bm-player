@@ -10,6 +10,8 @@ import { setIcon } from '../icons.js';
 import { perf } from '../perf.js';
 import { power } from '../power.js';
 import { FoxPlay } from '../play/fox-play.js';
+import { PetPicker } from '../play/pet-picker.js';   // v3.67.0
+import { PETS } from '../pets/index.js';
 import { el, fileURL } from '../util.js';
 import liteMode from '../modules/lite-mode.js';
 import { once } from '../lazy.js';
@@ -330,11 +332,19 @@ export default class EffectsFeature {
     this._playMode='fox';
     const fox=this.fox;
     if(fox) this.foxPlay=new FoxPlay({ stage: el('fox-stage'), fox, fx: el('fox-fx') });
+    // v3.67.0: the friend shown (fox, puppy, kitten, bunny, panda) and the blind box
+    const petWord=()=>(PETS.find(p=>p.id===(this.petPicker?.pet||'fox'))?.name||'Fox').toLowerCase();
+    const talkLabel=()=>{ const l=el('welcome-talk-label'); if(l&&!el('welcome-talk')?.classList.contains('on')) l.textContent='Talk to the '+petWord(); };
+    if(fox){
+      this.petPicker=new PetPicker({ fox, stage: el('fox-stage'), els: { prev: el('pet-prev'), next: el('pet-next'), name: el('pet-name'), box: el('pet-box'), say: el('pet-say') },
+        onChange: () => { talkLabel(); this._buildModes?.(); } });
+      this.petPicker.start().then(talkLabel).catch(()=>{});
+    } else el('pet-bar')?.classList.add('hidden');
     // The fox's voice, made the first time Talk is pressed (v3.47.0).
     const voice=()=>playPart('voice').then(({ FoxVoice })=>this.foxVoice||(this.foxVoice=new FoxVoice({ fox, onState: (st, detail) => {
       const b=el('welcome-talk'), lbl=el('welcome-talk-label'); if(!b||!lbl)return;
       b.classList.toggle('on',['starting','listening','hearing','talking'].includes(st));
-      lbl.textContent={starting:'Asking for the microphone…',listening:'Listening: say something',hearing:'Listening…',talking:'The fox is talking'}[st]||'Talk to the fox';
+      lbl.textContent={starting:'Asking for the microphone…',listening:'Listening: say something',hearing:'Listening…',talking:'The '+petWord()+' is talking'}[st]||'Talk to the '+petWord();
       if(st==='denied') this.showOSD('The microphone is not allowed. On Windows: Settings, Privacy, Microphone, let desktop apps use it.',4200);
       else if(st==='error') this.showOSD('The microphone could not be used: '+detail,3600);
       if(st==='listening'||st==='hearing'||st==='talking') this.foxPlay?.poke();
@@ -355,7 +365,8 @@ export default class EffectsFeature {
     // v3.60.0: with a scene on, the first button is the scene, and the fox is a mode of its own
     this._buildModes=()=>{
       const picked=!!this._sceneOn, cur=this._playMode||'fox';
-      const list=(picked?[['fox','Scene','scene'],['pet','Fox','pet']]:[['fox','Fox','fox']]).concat(can?[['flow','Flow','flow'],['fruit','Fruit','fruit']]:[]);
+      const pn=PETS.find(p=>p.id===(this.petPicker?.pet||'fox'))?.name||'Fox';   // v3.67.0: the friend's own name
+      const list=(picked?[['fox','Scene','scene'],['pet',pn,'pet']]:[['fox',pn,'fox']]).concat(can?[['flow','Flow','flow'],['fruit','Fruit','fruit']]:[]);
       modes.innerHTML=list.map(([k,l,ic])=>`<button type="button" data-m="${k}" class="${k===cur?'on':''}" aria-pressed="${k===cur}">${icon[ic]}<span>${l}</span></button>`).join('');
       modes.classList.toggle('hidden',list.length<2);
     };

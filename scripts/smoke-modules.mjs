@@ -806,6 +806,115 @@ async function main() {
     if (f.resamplerOpts({ soxr: true }) !== 'resampler=soxr,precision=28,cheby=1,dither_method=triangular_hp') throw new Error('SoX: ' + f.resamplerOpts({ soxr: true }));
     if (f.resamplerOpts(null) !== f.SWR + ',dither_method=triangular_hp') throw new Error('no SoX: ' + f.resamplerOpts(null));
     if (!/SoX/.test(f.resamplerName({ soxr: true })) || /SoX/.test(f.resamplerName({}))) throw new Error('the resampler named');
+    // v3.67.0: newer mpv writes Windows' own message and the code in brackets (the 3.66.0 laptop check read every answer as refused)
+    const win = f.triedFormats([
+      'Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> AUDCLNT_E_UNSUPPORTED_FORMAT (0x88890008)',
+      'Trying stereo s16 (16/16 bits) @ 48000hz (exclusive) -> Le format n\u2019est pas pris en charge. (0x88890008)',
+      'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> The operation completed successfully. (0x0)',
+    ]);
+    if (win.map(x => x.ok).join() !== 'false,false,true') throw new Error('Windows\' words: ' + JSON.stringify(win));
+    if (f.answerOk('S_OK (0x0)') !== true || f.answerOk('S_FALSE (0x1)') !== true || f.answerOk('E_FAIL (0x80004005)') !== false) throw new Error('the codes');
+    const guess = f.takenLast(f.triedFormats(['Trying stereo s32 (32/24 bits) @ 44100hz (exclusive) -> ???', 'Trying stereo s16 (16/16 bits) @ 44100hz (exclusive) -> ???']));
+    if (!guess[1].ok || guess[0].ok || !guess[1].guessed) throw new Error('the last tried taken when nothing read as taken: ' + JSON.stringify(guess));
+  });
+
+  await step('3D scenes: the first picture paced by the graphics card, nothing more sent while it is busy, more when it kept up, one when it was late (v3.67.0)', async () => {
+    const g = await load('src/js/scenes/gl-build.js');
+    // a pretend card: each fence is done after "need" polls
+    let need = 0, polled = 0;
+    const gl = { TIMEOUT_EXPIRED: 1, ALREADY_SIGNALED: 2, WAIT_FAILED: 3, SYNC_GPU_COMMANDS_COMPLETE: 9,
+      fenceSync () { polled = 0; return {}; }, flush () {}, deleteSync () {}, clientWaitSync () { return polled++ < need ? 1 : 2; } };
+    const gate = g.gpuGate(gl), pace = g.bandPacer(4, gate), seq = [];
+    const step = () => { const n = pace(); seq.push(n); if (n) gate.mark(); };
+    for (let i = 0; i < 5; i++) step();
+    need = 3; for (let i = 0; i < 4; i++) step();
+    if (seq.join() !== '1,2,3,4,4,0,0,0,1') throw new Error('the bands each frame: ' + seq.join());
+  });
+
+  await step('the fox\'s friends: every mesh has the parts the renderer moves, a box gives each colourway by its odds, a colourway leaves the eyes and nose alone (v3.67.0)', async () => {
+    globalThis.localStorage = globalThis.localStorage || (() => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+    const P = await load('src/js/pets/index.js');
+    for (const p of P.PETS) {
+      const m = await P.loadPet(p.id);
+      if (!m.TRIANGLES?.length || m.TRIANGLES.length < 700) throw new Error(p.id + ': ' + m.TRIANGLES?.length + ' triangles');
+      const parts = new Set(m.TRIANGLES.map(t => t[16]));
+      for (const k of [0, 1, 2, 3, 4, 5]) if (!parts.has(k)) throw new Error(p.id + ' has no part ' + k);
+      for (const k of ['PIVOTS', 'SPOTS', 'MOUTH', 'HAT', 'NECK', 'SKIN']) if (!m[k]) throw new Error(p.id + ' has no ' + k);
+      if (p.id !== 'fox' && m.NAME !== p.id) throw new Error(p.id + ' is called ' + m.NAME);
+    }
+    let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const n = {}; for (let i = 0; i < 20000; i++) { const b = P.drawBox(rand); n[b.way] = (n[b.way] || 0) + 1; n[b.pet] = (n[b.pet] || 0) + 1; }
+    if (Math.abs(n.classic / 20000 - 0.8) > 0.02 || Math.abs(n.aurora / 20000 - 0.01) > 0.004) throw new Error('the odds: ' + JSON.stringify(n));
+    for (const p of P.PETS) if (Math.abs(n[p.id] / 20000 - 0.2) > 0.02) throw new Error(p.id + ' came ' + n[p.id] + ' times');
+    const t = P.tintOf('golden');
+    const fur = t([1, 1, 1], 0, 1, 0), eye = t([0.3, 0.2, 0.1], 4, 1, 0), glint = t([1, 1, 1], 0, 0, 0);
+    if (fur[2] > 0.7 || eye[0] !== 0.3 || glint[2] !== 1) throw new Error('golden: ' + JSON.stringify({ fur, eye, glint }));
+    if (P.tintOf('classic') !== null) throw new Error('classic is a tint');
+    localStorage.removeItem('bm_pet');
+    P.choice.opened({ pet: 'panda', way: 'mint' });
+    const c = P.choice.get();
+    if (c.pet !== 'panda' || c.way !== 'mint' || c.boxes !== 1 || P.choice.waysFor('panda').map(w => w.id).join() !== 'classic,mint') throw new Error('kept: ' + JSON.stringify(c));
+    P.choice.set({ pet: 'kitten', way: 'golden' });
+    if (P.choice.get().way !== 'classic') throw new Error('a colourway never found is shown');
+  });
+
+  await step('Tools: CSV, diff, Markdown (escaped), SQL, cron, base64, the catalogue\'s search (v3.67.0)', async () => {
+    const T = await load('src/js/tools/text.js');
+    const rows = T.parseCsv('name;age\n"Ann ""A"" B";30\n"x\ny";-0.5\n');
+    if (rows.length !== 3 || rows[1][0] !== 'Ann "A" B' || rows[2][0] !== 'x\ny') throw new Error('CSV: ' + JSON.stringify(rows));
+    const j = T.csvToJson('a,b,c\n1,true,007\n'); if (j[0].a !== 1 || j[0].b !== true || j[0].c !== '007') throw new Error('CSV to JSON: ' + JSON.stringify(j));
+    if (T.jsonToCsv([{ a: 1, b: 'x,y' }, { a: 2, c: { d: 1 } }]) !== 'a,b,c\n1,"x,y",\n2,,"{""d"":1}"') throw new Error('JSON to CSV: ' + T.jsonToCsv([{ a: 1, b: 'x,y' }, { a: 2, c: { d: 1 } }]));
+    const d = T.diffLines('a\nb\nc', 'a\nB\nc\nd');
+    if (d.map(x => x[0]).join('') !== ' -+ +') throw new Error('diff: ' + JSON.stringify(d));
+    const patch = T.unified(d); if (!patch.includes('@@ -1,3 +1,4 @@') || !patch.includes('-b\n+B')) throw new Error('patch: ' + patch);
+    const md = T.markdown2html('# Hi\n\n**b** <script>x</script> [l](javascript:alert(1)) [ok](https://a.b)\n\n- one\n- two');
+    if (!md.includes('<h1>Hi</h1>') || md.includes('<script>') || md.includes('href="javascript') || !md.includes('href="https://a.b"') || !md.includes('<ul><li>one</li>')) throw new Error('markdown: ' + md);
+    const q = T.formatSql("select a, b from t where x = 'and' and y > 2 order by a");
+    if (q !== "SELECT a,\n  b\nFROM t\nWHERE x = 'and'\n  AND y > 2\nORDER BY a") throw new Error('SQL: ' + JSON.stringify(q));
+    const c = T.cronRead('*/15 9-17 * * mon-fri', new Date(2026, 11, 5, 18, 0));   // a Saturday at 18:00
+    if (c.next[0].getDay() !== 1 || c.next[0].getHours() !== 9 || c.next[0].getMinutes() !== 0 || c.next[1].getMinutes() !== 15) throw new Error('cron next: ' + c.next.map(String));
+    if (!/Every 15 minutes/.test(T.cronRead('*/15 * * * *').words) || !/At 14:30/.test(T.cronRead('30 14 * * *').words)) throw new Error('cron words');
+    if (T.base64Encode('héllo') !== 'aMOpbGxv' || new TextDecoder().decode(T.base64Bytes('aMOpbGxv')) !== 'héllo') throw new Error('base64');
+    if (T.CASES.snake('Hello WorldWide test') !== 'hello_world_wide_test' || T.CASES.camel('make a tone') !== 'makeATone') throw new Error('case');
+    if (T.countWords('One two. Three four five!').words !== 5) throw new Error('words');
+    const C = await load('src/js/tools/catalogue.js');
+    if (!['compressVideo', 'imageConvert', 'pdfCompress'].every(id => C.find('compress').slice(0, 4).some(t => t.id === id)) || !C.find('qr').some(t => t.id === 'qr') || C.find('nonsenseword').length) throw new Error('search');
+    const ids = new Set(); for (const t of C.TOOLS) { if (ids.has(t.id)) throw new Error('two tools called ' + t.id); ids.add(t.id); }
+    for (const g of C.GROUPS) { const m = await g.mod(); for (const t of C.TOOLS.filter(x => x.group === g.id)) if (typeof m[t.id] !== 'function') throw new Error(g.id + ' has no tool ' + t.id); }
+  });
+
+  await step('Tools: MD5 and CRC-32, a file\'s kind from its bytes, photo details taken out and the turn kept, PDF page lists, colours and sums (v3.67.0)', async () => {
+    const F = await load('src/js/tools/files.js');
+    if (F.md5(new TextEncoder().encode('')) !== 'd41d8cd98f00b204e9800998ecf8427e' || F.md5(new TextEncoder().encode('The quick brown fox jumps over the lazy dog')) !== '9e107d9d372bb6826bd81d3542a419d6') throw new Error('MD5');
+    if (F.md5(new Uint8Array(1000).fill(97)) !== 'cabe45dcc9ae5b66ba86600cca6b8ba8') throw new Error('MD5 of a long input');
+    if (F.crc32(new TextEncoder().encode('123456789')) !== 0xcbf43926) throw new Error('CRC-32');
+    if (F.kindOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])).name !== 'PNG image' || F.kindOf(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])).name !== 'PDF document' || !/Matroska/.test(F.kindOf(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1])).name)) throw new Error('kinds');
+    const I = await load('src/js/tools/images.js');
+    // a JPEG with an EXIF block (camera, GPS, turned) and a comment, then the picture's bytes
+    const tiff = [0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 3, 0, 0x0f, 0x01, 2, 0, 4, 0, 0, 0, 0x41, 0x43, 0x4d, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0x25, 0x88, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const app1 = [0xff, 0xe1, 0, 2 + 6 + tiff.length, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0x4a, 0x46, ...app1, 0xff, 0xfe, 0, 5, 104, 105, 33, 0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);
+    const r = I.stripJpeg(jpg);
+    if (!r.found.gps || r.found.make !== 'ACM' || r.found.orientation !== 6 || !r.found.comment) throw new Error('found: ' + JSON.stringify(r.found));
+    const again = I.stripJpeg(r.bytes);
+    if (again.found.gps || again.found.make || again.found.comment || again.found.orientation !== 6) throw new Error('after: ' + JSON.stringify(again.found));
+    if (r.bytes[r.bytes.length - 1] !== 0xd9 || r.bytes.length >= jpg.length) throw new Error('the picture\'s bytes');
+    const cols = I.mainColours(new Uint8ClampedArray([255, 0, 0, 255, 250, 5, 0, 255, 0, 0, 255, 255, 0, 0, 250, 255]), 2);
+    if (cols.length !== 2 || cols.some(x => Math.abs(x.share - 0.5) > 0.01)) throw new Error('colours: ' + JSON.stringify(cols));
+    const P = await load('src/js/tools/pdf.js');
+    if (JSON.stringify(P.ranges('1-3, 5, 8-', 9)) !== '[[1,2,3],[5],[8,9]]' || P.ranges('x, 20', 9).length) throw new Error('ranges');
+    const N = await load('src/js/tools/numbers.js');
+    if (Math.abs(N.convert('temperature', 100, '°C', '°F') - 212) > 1e-9 || Math.abs(N.convert('length', 1, 'mile', 'km') - 1.609344) > 1e-9) throw new Error('units');
+    if (Math.abs(N.loanPlan(100000, 6, 360).pay - 599.55) > 0.01) throw new Error('loan: ' + N.loanPlan(100000, 6, 360).pay);
+    const net = N.cidrInfo('192.168.1.77/26'); if (net.network !== '192.168.1.64' || net.broadcast !== '192.168.1.127' || net.hosts !== 62 || net.kind !== 'private') throw new Error('CIDR: ' + JSON.stringify(net));
+    if (N.between('2026-12-01', '2026-12-08').work !== 5) throw new Error('working days');
+    const K = await load('src/js/tools/colour.js');
+    if (Math.abs(K.contrastRatio([0, 0, 0], [255, 255, 255]) - 21) > 1e-9 || K.toHex([232, 144, 122]) !== '#e8907a') throw new Error('colour sums');
+    const ok = K.toOklch([255, 0, 0]); if (Math.abs(ok[0] - 62.8) > 0.2 || Math.abs(ok[2] - 29.2) > 0.5) throw new Error('OKLCH of red: ' + ok);
+    const M = await load('src/js/tools/make.js');
+    if (M.wifiText({ ssid: 'a;b', pass: 'p', sec: 'WPA' }) !== 'WIFI:T:WPA;S:a\\;b;P:p;;') throw new Error('wifi: ' + M.wifiText({ ssid: 'a;b', pass: 'p', sec: 'WPA' }));
+    const pw = M.makePassword(24, { symbols: false, plain: true }); if (pw.length !== 24 || /[^A-Za-z0-9]/.test(pw) || /[Il1O0o]/.test(pw)) throw new Error('password: ' + pw);
+    const k = new TextEncoder().encode('12345678901234567890'); if (await M.totpAt(k, 59000, { digits: 8 }) !== '94287082') throw new Error('TOTP');
   });
 
   await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {

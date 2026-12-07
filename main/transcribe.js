@@ -102,12 +102,12 @@ function addPiece (cues, piece, start, end) {
 }
 function writeSrt (cues) { return cues.map((c, i) => `${i + 1}\n${s2t(c.a)} --> ${s2t(c.b)}\n${c.text}\n`).join('\n'); }
 /** Where the next piece starts: the first second from the film's place not written yet, or null when far enough ahead. */
-function nextPiece (done, at, duration) {
+function nextPiece (done, at, duration, ahead = AHEAD) {
   let t = Math.max(0, Math.floor(at) - 2);
   const covered = s => done.some(([a, b]) => s >= a && s < b);
   while (covered(t)) t = done.find(([a, b]) => t >= a && t < b)[1];
   if (duration > 0 && t >= duration - 0.5) return null;
-  if (t > at + AHEAD) return null;
+  if (t > at + ahead) return null;
   return t;
 }
 /** Pieces done, joined where they touch. */
@@ -216,7 +216,7 @@ function makeService ({ userData, mpvBin, send, ua, env = process.env } = {}) {
   }
 
   let job = null;
-  function key (o) { let st = {}; try { st = fs.statSync(o.file); } catch (_) {} return crypto.createHash('sha1').update([o.file, st.size, st.mtimeMs, o.aid, o.lang, o.translate, o.model].join('|')).digest('hex').slice(0, 20); }
+  function key (o) { let st = {}; try { st = fs.statSync(o.file); } catch (_) {} return crypto.createHash('sha1').update([o.file, st.size, st.mtimeMs, o.aid, o.lang, o.translate, o.model].concat(o.whole ? ['whole'] : []).join('|')).digest('hex').slice(0, 20); }
   async function loop (j) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-whisper-'));
     try {
@@ -231,7 +231,9 @@ function makeService ({ userData, mpvBin, send, ua, env = process.env } = {}) {
           if (text) say('transcribe:live', { text, behind: Math.round((Date.now() - t0) / 1000) });
           continue;
         }
-        const start = nextPiece(j.done, j.at, j.duration);
+        const start = nextPiece(j.done, j.at, j.duration, j.whole ? Infinity : AHEAD);
+        // v3.67.0: a whole film written out (the Tools tab): done when every piece is
+        if (start == null && j.whole) { job = null; say('transcribe:done', { srt: j.srt, lines: j.cues.length }); break; }
         if (start == null) { await new Promise(z => { j.wake = z; setTimeout(z, 1500); }); continue; }
         const len = j.duration > 0 ? Math.min(PIECE, j.duration - start) : PIECE;
         const wav = path.join(tmp, 'piece.wav'), t0 = Date.now();
@@ -244,7 +246,7 @@ function makeService ({ userData, mpvBin, send, ua, env = process.env } = {}) {
         fs.writeFileSync(j.srt + '.part', writeSrt(j.cues)); fs.renameSync(j.srt + '.part', j.srt);
         fs.writeFileSync(j.srt + '.json', JSON.stringify({ done: j.done }));
         j.speed = Math.round(len / ((Date.now() - t0) / 1000) * 10) / 10;
-        say('transcribe:update', { srt: j.srt, upTo: j.done.find(([a, b]) => j.at >= a - 2 && j.at < b)?.[1] || start + len, speed: j.speed, lines: j.cues.length });
+        say('transcribe:update', { srt: j.srt, upTo: j.done.find(([a, b]) => j.at >= a - 2 && j.at < b)?.[1] || start + len, speed: j.speed, lines: j.cues.length, of: j.whole ? j.duration : undefined });
       }
     } catch (e) {
       if (job === j) { say('transcribe:error', { error: String(e?.message || e) }); job = null; }
@@ -252,8 +254,9 @@ function makeService ({ userData, mpvBin, send, ua, env = process.env } = {}) {
   }
   async function start (o = {}) {
     stop();
-    const j = { file: String(o.file || ''), aid: o.aid ? String(o.aid) : '', at: +o.at || 0, duration: +o.duration || 0, lang: /^[a-z]{2,3}$|^auto$/.test(o.lang) ? o.lang : 'auto', translate: !!o.translate, model: MODELS[o.model] ? o.model : 'base', live: !!o.live, done: [], cues: [] };
+    const j = { file: String(o.file || ''), aid: o.aid ? String(o.aid) : '', at: +o.at || 0, duration: +o.duration || 0, lang: /^[a-z]{2,3}$|^auto$/.test(o.lang) ? o.lang : 'auto', translate: !!o.translate, model: MODELS[o.model] ? o.model : 'base', live: !!o.live, whole: !!o.whole && !o.live, done: [], cues: [] };
     if (!j.file) throw new Error('nothing is playing');
+    if (j.whole) { j.at = 0; if (!(j.duration > 0)) throw new Error('how long it is is not known'); }
     job = j;
     j.cli = await ensureCli();
     j.modelFile = await ensureModel(j.model);

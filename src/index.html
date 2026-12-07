@@ -77,6 +77,8 @@
   <link rel="modulepreload" href="js/app/mpv-events.js">
   <link rel="modulepreload" href="js/diagnostics.js">
   <link rel="modulepreload" href="js/play/fox-play.js">
+  <link rel="modulepreload" href="js/play/pet-picker.js">
+  <link rel="modulepreload" href="js/pets/index.js">
   <link rel="modulepreload" href="js/viz-beat.js">
   <link rel="modulepreload" href="js/app/tv-tab.js">
   <link rel="modulepreload" href="js/neon-gl.js">
@@ -714,6 +716,7 @@
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M17 7l5-2.5v11L17 13V7z" fill="currentColor" opacity=".7"/><line x1="7" y1="18" x2="17" y2="18"/><line x1="12" y1="16" x2="12" y2="18"/></svg><span class="sb-label">TV</span>
   </button>
   <button class="sidebar-btn"        data-dest="games"  title="Games" aria-label="Games"></button>
+  <button class="sidebar-btn"        data-dest="tools"  title="Tools" aria-label="Tools"></button>
   <div class="sidebar-spacer"></div>
   <button class="sidebar-btn sidebar-mini" id="sidebar-mini-btn" title="Mini Player" aria-label="Mini Player" data-icon="miniPlayer"></button>
 </nav>
@@ -738,7 +741,15 @@
   <div class="sg-stage" id="slice-stage"><canvas class="sg-canvas" id="slice-canvas"></canvas><div class="sg-ui hidden" id="slice-ui"></div></div>
   <div class="welcome-center">
     <div class="fox-stage" id="fox-stage"><canvas id="fox-canvas"></canvas><div class="fox-fx" id="fox-fx"></div></div>
-    <button class="welcome-talk" id="welcome-talk" type="button" title="The fox repeats what you say" aria-label="Talk to the fox"><span class="wt-ico" data-icon="mic"></span><span id="welcome-talk-label">Talk to the fox</span></button>
+    <button class="welcome-talk" id="welcome-talk" type="button" title="Your friend repeats what you say" aria-label="Talk to your friend"><span class="wt-ico" data-icon="mic"></span><span id="welcome-talk-label">Talk to the fox</span></button>
+    <!-- v3.67.0: the friend shown, and the blind box (play/pet-picker.js) -->
+    <div class="pet-bar" id="pet-bar" role="group" aria-label="Your friend">
+      <button class="pet-nav" id="pet-prev" type="button" data-icon="left" title="The friend before" aria-label="The friend before"></button>
+      <button class="pet-name" id="pet-name" type="button" title="Choose a friend and its colours">Fox</button>
+      <button class="pet-nav" id="pet-next" type="button" data-icon="right" title="The next friend" aria-label="The next friend"></button>
+      <button class="pet-box" id="pet-box" type="button" title="A blind box: a friend at random, now and then in a rare colour"><span data-icon="gift"></span><span>Blind box</span></button>
+    </div>
+    <p class="pet-say hidden" id="pet-say" role="status" aria-live="polite"></p>
     <h1 class="welcome-title"><span class="wm-bm">BM</span> <span class="wm-player">Player</span></h1>
     <p class="welcome-sub">Professional media player · Powered by mpv</p>
     <div class="welcome-actions">
@@ -1649,6 +1660,28 @@
 <!-- ══ GAMES (v3.53.0) ════════════════════════════════════════════
      Filled in by js/dash/games.js the first time the tab opens. A game
      runs in a frame put into #games-frame-box, from bmgame://. -->
+<!-- v3.67.0: the Tools tab. Filled in by js/dash/tools.js the first time it opens; each tool by tools/*.js. -->
+<div id="tools-view" class="dashboard-view">
+  <div class="tools-home" id="tools-home">
+    <div class="dash-header">
+      <h2 class="dash-title">Tools</h2>
+      <span class="dash-count">Done on this computer. Nothing is uploaded.</span>
+    </div>
+    <div class="tools-bar">
+      <input class="tl-in tools-search" id="tools-search" type="search" placeholder="Find a tool: compress, gif, pdf, qr…" aria-label="Find a tool" autocomplete="off" spellcheck="false">
+      <div class="tools-cats" id="tools-cats" role="tablist" aria-label="Groups"></div>
+    </div>
+    <div class="tools-scroll" id="tools-list"></div>
+  </div>
+  <div class="tools-open" id="tools-open" hidden>
+    <div class="tools-open-bar">
+      <button class="dash-action-btn st-quiet tools-back" id="tools-back" type="button" title="All tools (Esc)"><span data-icon="left"></span><span>All tools</span></button>
+      <div class="tools-open-t"><h3 id="tools-open-title"></h3><span id="tools-open-sub"></span></div>
+    </div>
+    <div class="tools-scroll"><div class="tools-panel" id="tools-panel"></div></div>
+  </div>
+</div>
+
 <div id="games-view" class="dashboard-view">
   <div class="games-lobby" id="games-lobby">
     <div class="dash-header">
