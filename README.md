@@ -139,7 +139,8 @@ read by BM Player's built-in updater. You don't need to download them.
   in place of a flat mix to two. The PDF tab has PDF tools for the PDF that
   is open, edits included, and the Images tab has the image tools under
   Edit, for the picture shown or the folder's pictures. They stay in the
-  Tools tab too.
+  Tools tab too. The fox's friends are cuter: rounder faces, bigger eyes,
+  pink cheeks, and the panda's patches round and soft.
 - Tools, and the fox's friends (3.67.0). A Tools tab with 68 small tools,
   all done on your computer: convert, compress, cut or mute a video, take
   the sound out of it, convert, trim or even out a song, make a GIF, save

@@ -22,3 +22,17 @@ Needs numpy, scikit-image and pyfqmr. Regenerate the mesh the app draws
 Always look at it from the side as well as the front, drawn by fox3d.js. The fox
 this replaced was never looked at from any angle: its head floated above
 its body and its facets had cracked apart.
+
+# The fox's friends
+
+`pets.py` makes the puppy, kitten, bunny and panda (v3.67.0) the same way,
+on the fox's own chest, and writes `src/js/pets/<animal>-mesh.js`:
+
+    python3 pets.py            # all four
+    python3 pets.py kitten     # one
+
+v3.68.0 made them cuter: rounder heads, bigger eyes set lower and flush
+in the face, pink cheeks, and eye patches and stripes drawn as smooth
+layers of their own. Look at each from the front, turned and from the
+side, drawn by fox3d.js, and in each colourway, since a patch or stripe
+made from facet colours alone comes out jagged.
