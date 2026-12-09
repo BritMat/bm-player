@@ -978,7 +978,7 @@ html.is-fs.lite-window body.playing:not(.pip-mode):has(#controls-bar.faded) #pla
 .scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .6s; }
 #welcome-screen.has-scene .scene-canvas { opacity: 1; }
 /* v3.60.0: with a scene on, Home shows the scene alone, and the fox has a mode of its own on a plain background */
-#welcome-screen.scene-picked[data-play="fox"] :is(.fox-stage, .welcome-talk) { display: none; }
+#welcome-screen.scene-picked[data-play="fox"] :is(.fox-stage, .welcome-talk, .pet-bar, .pet-say) { display: none; }   /* v3.68.0: the friend's picker goes with the friend */
 #welcome-screen[data-play="pet"] :is(.scene-canvas, .mh-shade, .mh-clock, .scene-pick) { visibility: hidden; }
 #welcome-screen.scene-picked #theme-fx-canvas, #welcome-screen.scene-picked .aurora-canvas { visibility: hidden; }
 #welcome-screen.scene-picked[data-play="flow"] .aurora-canvas, #welcome-screen.scene-picked[data-play="fruit"] .aurora-canvas { visibility: visible; }

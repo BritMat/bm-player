@@ -552,18 +552,23 @@ async function main() {
   });
 
   // v3.51.0: the graphics card's name is kept between starts, so a start does not make a WebGL context only to ask it.
-  await step('performance info: the graphics card asked once and kept, not asked again at the next start', async () => {
+  // v3.68.0: not during the first start either, where the one question took a quarter of a second.
+  await step('performance info: the graphics card asked after the start, kept, and given at the next start', async () => {
     const { liteMode } = await load('src/js/modules/lite-mode.js');
     const L = liteMode.constructor, realCreate = document.createElement.bind(document);
+    const realIdle = window.requestIdleCallback, later = [];
     let made = 0;
     document.createElement = t => { if (t === 'canvas') { made++; return { getContext: () => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => 'Test Card 9000' }) }; } return realCreate(t); };
+    window.requestIdleCallback = f => later.push(f);
     try {
       localStorage.removeItem('bm_gl_renderer');
-      const first = new L().detectPerfInfo();
-      if (first.webglRenderer !== 'Test Card 9000' || made !== 1 || localStorage.getItem('bm_gl_renderer') !== 'Test Card 9000') throw new Error(`the first start: ${first.webglRenderer}, ${made} contexts`);
+      const a = new L(), first = a.detectPerfInfo();
+      if (first.webglRenderer !== null || made !== 0) throw new Error(`the first start asked at once: ${first.webglRenderer}, ${made} contexts`);
+      later.splice(0).forEach(f => f()); await new Promise(r => setTimeout(r, 1700));   // asked 1.5 s after the app is idle
+      if (made !== 1 || localStorage.getItem('bm_gl_renderer') !== 'Test Card 9000' || a.detectPerfInfo().webglRenderer !== 'Test Card 9000') throw new Error(`after the start: ${made} contexts, kept ${localStorage.getItem('bm_gl_renderer')}`);
       const next = new L().detectPerfInfo();
-      if (next.webglRenderer !== 'Test Card 9000' || made !== 1) throw new Error(`the next start asked again: ${made} contexts`);
-    } finally { document.createElement = realCreate; localStorage.removeItem('bm_gl_renderer'); }
+      if (next.webglRenderer !== 'Test Card 9000' || made !== 1) throw new Error(`the next start: ${next.webglRenderer}, ${made} contexts`);
+    } finally { document.createElement = realCreate; window.requestIdleCallback = realIdle; localStorage.removeItem('bm_gl_renderer'); }
   });
 
   // ── v3.59.0: picture quality, where the sound goes, what each film keeps ──

@@ -187,7 +187,7 @@ class BMPlayer {
     this.wireTitlebar();this.wireThemes();this.wireSidebar();this.wireMenu();
     this.wireWelcome();this.wireTransport();this.wireSeek();this.wireVolume();
     this.wirePanels();this.wireEQ();this.wirePlaylistPanel();this.wireCtxPanel();
-    this.picture.wire(el('panel-picture'));this.quality.wire(el('panel-picture'));this.output.wire(el('snd-output'));this.hifi.wire(el('snd-hifi'));this.peq.wire(el('peq'));
+    this.picture.wire(el('panel-picture'));this.quality.wire(el('panel-picture'));this.output.wire(el('snd-output'));this.hifi.wire(el('snd-hifi'));   // v3.68.0: the parametric equaliser is wired when the EQ panel first opens (panels.js openPanel)
     // v3.59.0: subtitles from the audio
     this.fromAudio=new FromAudio({ api: this.api, app: this, osd: m => this.showOSD(m) });this.fromAudio.wire(el('fromaudio-body'));this.sound.wire(el('snd-section'));this.wireSleep();
     this.wireDialogs();this.wireOverlayKeys();this.wireKeyboard();this.wireDragDrop();this.wireControlsHide();

@@ -34,7 +34,7 @@ export class EqCurve {
     this._ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.draw()) : null;
     this._ro?.observe(canvas);
   }
-  set (gains) { this.g = gains.slice(); this.draw(); }
+  set (gains) { this.g = gains.slice(); this.draw(); }   // draws only while shown (draw)
   /** Live while shown and the music plays; one picture otherwise. */
   start () { if (this._raf) return; const tick = () => { this.draw(); this._raf = this._live() ? requestAnimationFrame(tick) : 0; }; tick(); }
   stop () { cancelAnimationFrame(this._raf); this._raf = 0; }
@@ -81,6 +81,9 @@ export class EqCurve {
 
   draw () {
     const c = this.cv; if (!c || !c.isConnected) return;
+    // v3.68.0: nothing to draw while the panel is closed. At start this measured and styled a
+    // canvas no one could see. openPanel draws it when the panel opens.
+    if (!this.shown()) return;
     const { w, h, d } = this._size(), g = c.getContext('2d');
     const css = getComputedStyle(c), accent = css.getPropertyValue('--accent').trim() || '#7c6cff', muted = css.getPropertyValue('--text-muted').trim() || '#888';
     g.clearRect(0, 0, w, h);

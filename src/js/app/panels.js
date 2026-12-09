@@ -15,7 +15,7 @@ import { EqCurve } from '../eq-curve.js';       // v3.59.0
 
 export default class PanelsFeature {
   wirePanels(){document.querySelectorAll('.panel-close').forEach(b=>b.addEventListener('click',()=>el('panel-'+b.dataset.panel)?.classList.remove('open')));}
-  openPanel(name){document.querySelectorAll('.side-panel').forEach(p=>p.classList.remove('open'));const p=el('panel-'+name);if(!p)return;p.classList.add('open');if(name==='info')this.populateInfo();if(name==='playlist')this.renderPlaylistPanel();if(name==='fluid')this._refreshFluidPanel();if(name==='bookmarks')this._renderBookmarksPanel();if(name==='history')this._renderHistoryPanel();if(name==='settings')this._syncSettingsPanel();if(name==='eq'){this._eqShow();this.eqCurve?.start();this.hifi?.startPath();}}
+  openPanel(name){document.querySelectorAll('.side-panel').forEach(p=>p.classList.remove('open'));const p=el('panel-'+name);if(!p)return;p.classList.add('open');if(name==='info')this.populateInfo();if(name==='playlist')this.renderPlaylistPanel();if(name==='fluid')this._refreshFluidPanel();if(name==='bookmarks')this._renderBookmarksPanel();if(name==='history')this._renderHistoryPanel();if(name==='settings')this._syncSettingsPanel();if(name==='eq'){if(this.peq&&!this.peq.root)this.peq.wire(el('peq'));this._eqShow();this.eqCurve?.start();this.peq?.draw();this.hifi?.startPath();}}
   populateInfo(){
     const body=el('info-body');if(!body)return;
     this.api?.mpv.cmd('get_property','media-title').catch(()=>null).then(title=>{

@@ -75,9 +75,11 @@ class LiteMode {
   _probeWebGLRenderer() {
     let kept = null;
     try { kept = localStorage.getItem('bm_gl_renderer'); } catch (_) {}
-    if (!kept) return this._askWebGLRenderer(true);
     const later = () => { const now = this._askWebGLRenderer(true); if (this._perfInfo && now) this._perfInfo.webglRenderer = now; };
-    try { (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => setTimeout(later, 4000), { timeout: 8000 }); } catch (_) {}
+    // v3.68.0: the very first start asked at once too, and that one question took a quarter of a
+    // second of the start here. Now it is asked once the app is up, and kept for the next start:
+    // the first start decides Lite from the memory and the cores, as it does when WebGL says nothing.
+    try { (window.requestIdleCallback || (f => setTimeout(f, 1)))(() => setTimeout(later, kept ? 4000 : 1500), { timeout: 8000 }); } catch (_) {}
     return kept;
   }
 

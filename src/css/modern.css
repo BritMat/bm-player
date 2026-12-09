@@ -71,9 +71,12 @@
   column-gap: 56px; align-items: end; justify-content: stretch; text-align: left;
   padding: 0 var(--mh-pad) 64px; gap: 0 56px; overflow: hidden;
 }
-:root[data-theme^="modern"] #welcome-screen.scene-picked:not([data-play="pet"]) :is(.fox-stage, .welcome-talk) { display: none; }
+:root[data-theme^="modern"] #welcome-screen.scene-picked:not([data-play="pet"]) :is(.fox-stage, .welcome-talk, .pet-bar, .pet-say) { display: none; }   /* v3.68.0: the friend's picker goes with the friend */
 :root[data-theme^="modern"] #welcome-screen .fox-stage { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: center; }
-:root[data-theme^="modern"] #welcome-screen .welcome-talk { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: end; }
+:root[data-theme^="modern"] #welcome-screen .welcome-talk { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: end; margin-bottom: 48px; }
+/* v3.68.0: the friend's picker and what it says under the friend, not under the buttons */
+:root[data-theme^="modern"] #welcome-screen .pet-bar { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: end; margin: 0 0 6px; }
+:root[data-theme^="modern"] #welcome-screen .pet-say { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: end; margin: 0 0 96px; }
 :root[data-theme^="modern"] .drop-hint { display: none; }
 :root[data-theme^="modern"] .welcome-title {
   grid-column: 1; grid-row: 2; margin: 0; font: 300 66px/1.02 var(--font-display); letter-spacing: -0.01em; color: var(--text);

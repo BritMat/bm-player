@@ -556,8 +556,11 @@ if (PART === 'a') {
       const time = document.getElementById('mh-time');
       const out = { scene: window.__bmScene?.def?.id, cost: window.__bmScene?.cost?.(), num, icoHidden: !shown(ico), font: getComputedStyle(document.body).fontFamily,
         clock: shown(time) && /^\d\d:\d\d$/.test(time.textContent), foxAtHome: shown(fox), modes: [...document.querySelectorAll('#welcome-modes button')].map(b => b.dataset.m) };
+      const bar = document.getElementById('pet-bar'), box = e => e.getBoundingClientRect();
+      out.barAtHome = shown(bar);   // v3.68.0: the friend's picker went on showing with the friend hidden
       await window.bmApp.setPlayMode('pet'); await wait(400);
       out.foxInPet = shown(fox); out.skyInPet = shown(document.getElementById('scene-canvas')); out.restInPet = !!window.__bmScene?.resting;
+      { const f = box(fox), b = box(bar); out.barInPet = { shown: shown(bar), under: b.top >= f.top + f.height * 0.5 && b.top < f.bottom + 120, centred: Math.abs((b.left + b.width / 2) - (f.left + f.width / 2)) < 30 }; }
       await window.bmApp.setPlayMode('fox'); await wait(400);
       window.bmApp.applyTheme('modern-dawn'); await wait(900);
       const c = document.getElementById('scene-canvas').getBoundingClientRect(), w = ws.getBoundingClientRect();
@@ -573,6 +576,8 @@ if (PART === 'a') {
     if (r.foxAtHome) throw new Error('the fox is in front of the scene');
     if (r.modes.join() !== 'fox,pet' && !r.modes.join().startsWith('fox,pet,')) throw new Error('the modes are ' + r.modes.join());
     if (!r.foxInPet || r.skyInPet || !r.restInPet) throw new Error('Fox mode does not show the fox alone with the sky resting: ' + JSON.stringify(r));
+    if (r.barAtHome) throw new Error('the friend\'s picker shows on Modern\'s Home with no friend there');
+    if (!r.barInPet.shown || !r.barInPet.under || !r.barInPet.centred) throw new Error('in the friend\'s mode its picker is not under it: ' + JSON.stringify(r.barInPet));
     if (r.dawn.l < 20 || r.dawn.t < 20 || r.dawn.w > r.dawn.ww - 40 || r.dawn.clock) throw new Error('Modern Dawn\'s print is not in a mount: ' + JSON.stringify(r.dawn));
     if (r.after.scene && r.after.scene !== null && /has-scene/.test(r.after.cls)) throw new Error('Dark kept the sky: ' + JSON.stringify(r.after));
     console.log(`      (the sky drew ${r.cost?.frames ?? 0} frames)`);
@@ -3107,6 +3112,10 @@ if (PART === 'd') {
       const out = {};
       for (let i = 0; i < 50 && !bmApp._ffmpeg; i++) await pause(100);
       out.ff = bmApp._ffmpeg || '';
+      // v3.68.0: wired when the EQ panel first opens, so it is not built at start
+      out.wiredAtStart = !!bmApp.peq.root;
+      bmApp.openPanel('eq'); out.wiredOnOpen = !!bmApp.peq.root;
+      out.curveDrawn = (() => { const c = document.querySelector('[data-peq-curve]'); return !!c && c.width > 1; })();
       bmApp.peq.load('# AutoEq\nPreamp: -6.4 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70\nFilter 2: ON PK Fc 3049 Hz Gain 4.2 dB Q 2.02\nFilter 3: ON NO Fc 60 Hz Q 8\nGraphicEQ: 20 -1; 30 -2\n', 'Test headphones');
       await pause(300);
       out.peqAf = await graph();
@@ -3149,6 +3158,7 @@ if (PART === 'd') {
     }, { film }));
     const norm = /^n?([0-9]+)\./.test(r.ff) && +/^n?([0-9]+)\./.exec(r.ff)[1] < 7 ? 'gtype=none' : 'irnorm=-1';
     if (!r.ff) throw new Error('mpv\'s FFmpeg version was not read');
+    if (r.wiredAtStart || !r.wiredOnOpen || !r.curveDrawn) throw new Error('the parametric equaliser should be wired and drawn when the EQ panel first opens, not at start: ' + JSON.stringify({ atStart: r.wiredAtStart, onOpen: r.wiredOnOpen, drawn: r.curveDrawn }));
     if (!/lowshelf=f=105:width_type=q:width=0\.7:g=6/.test(r.peqAf) || !/equalizer=f=3049/.test(r.peqAf) || !/bandreject=f=60/.test(r.peqAf) || !/volume=-6\.4dB/.test(r.peqAf)) throw new Error('the parametric equaliser in mpv: ' + r.peqAf.slice(0, 400));
     if (r.rows !== 3 || !/Test headphones/.test(r.name || '') || !/GraphicEQ/.test(r.msg || '')) throw new Error('the panel: ' + JSON.stringify([r.rows, r.name, r.msg]));
     if (!/Filter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0\.7/.test(r.saved?.t || '') || !/Preamp: -6\.4 dB/.test(r.saved?.t || '')) throw new Error('the file saved: ' + JSON.stringify(r.saved));
