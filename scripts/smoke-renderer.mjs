@@ -58,7 +58,7 @@ function makeApi() {
     // setProp and tracks, which don't exist, so a test could pass against them.
     mpv: { ...group('cmd', 'open'), thumbAt: async () => null,
            onProp: cb => { bridge.prop.push(cb); }, onEvent: cb => { bridge.ev.push(cb); }, onStatus: cb => { bridge.status.push(cb); }, onOpened: cb => { bridge.opened.push(cb); },
-           onMediaProps: noop, onTrackList: noop },
+           onMediaProps: noop },
     win: { ...group('minimize', 'maximize', 'close', 'fullscreen', 'theatre', 'alwaysOnTop'),
            isFs: async () => false,
            pip: async v => { bridge.pipCalls.push(v); },

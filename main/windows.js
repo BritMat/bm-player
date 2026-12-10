@@ -282,7 +282,6 @@ function register(ipcMain) {
   ipcMain.handle('win:fullscreen',()=>setFull(!S.fullOn));
   ipcMain.handle('win:close',()=>{mpv().killMpv();app.exit(0);});
   ipcMain.handle('win:alwaysTop',(_, v)=>{try{S.alwaysOnTopFlag=!!v;if(S.pipActive)return;applyOnTop(v);}catch(_){}});
-  ipcMain.handle('win:isMax',()=>S.win?.isMaximized());
   ipcMain.handle('win:isFs',()=>S.fullOn);
   ipcMain.handle('win:snap',(_,zone)=>{
     const win=S.win;

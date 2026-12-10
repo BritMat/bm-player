@@ -189,7 +189,6 @@ function register (ipcMain) {
   });
   ipcMain.handle('music:loudnessScan', (_, paths) => scanner.scan(paths));
   ipcMain.handle('music:loudnessAll', () => scanner.all());
-  ipcMain.handle('music:loudnessStatus', () => scanner.status());
   app.on('before-quit', () => { try { scanner.cancel(); scanner._test.stop(); } catch (_) {} });
 }
 

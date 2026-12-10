@@ -199,7 +199,6 @@ export default class PanelsFeature {
       if(m?.currentPath && !this._hasVideo) m.advance(true);
     });
     this.api?.mpv.onProp(p=>{if(p.name==='volume'){const e=el('ctx-vol');if(e){e.value=p.data;const l=el('ctx-vol-val');if(l)l.textContent=Math.round(p.data)+'%';}}if(p.name==='mute'){const e=el('ctx-mute');if(e)e.checked=!!p.data;}});
-    this.api?.mpv.onTrackList?.(tl=>{this._lastTracks=tl;});
   }
   _openCtxPanel(x,y){
     const p=el('ctx-panel');if(!p)return;

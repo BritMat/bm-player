@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld('api',{
     fullscreen:()=>inv('win:fullscreen'),
     alwaysTop: v=>inv('win:alwaysTop',v),
     onHidden:  cb=>on('win:hidden',cb),   // minimised or hidden (v3.30.0)
-    isMax:     ()=>inv('win:isMax'),
     isFs:      ()=>inv('win:isFs'),
     snap:      zone=>inv('win:snap',zone),
     theatre:   ()=>inv('win:theatre'),
@@ -77,7 +76,6 @@ contextBridge.exposeInMainWorld('api',{
     onProp:      cb=>on('mpv:prop',cb),
     onOpened:    cb=>on('mpv:opened',cb),
     onMediaProps:cb=>on('mpv:mediaProps',cb),
-    onTrackList: cb=>on('mpv:trackList',cb),
   },
   adj:{
     subDelay:   d=>inv('adj:subDelay',d),
@@ -122,12 +120,10 @@ contextBridge.exposeInMainWorld('api',{
     // v3.59.0: headphone correction, from OPRA's database (main/opra.js)
     opraSearch: q=>inv('opra:search',String(q||'')),
     opraEq: id=>inv('opra:eq',String(id||'')),
-    opraStatus: ()=>inv('opra:status'),
     ytdlp: ()=>inv('lyrics:ytdlp'),
     // v3.66.0: loudness measured ahead (main/loudness-scan.js)
     loudnessScan: paths=>inv('music:loudnessScan',Array.isArray(paths)?paths.filter(p=>typeof p==='string').slice(0,100000):[]),
     loudnessAll: ()=>inv('music:loudnessAll'),
-    loudnessStatus: ()=>inv('music:loudnessStatus'),
     onLoudness: cb=>on('music:loudness',cb),
   },
   // v3.67.0: the Tools tab. The media tools run in mpv (main/tools-service.js); files the page makes are saved through a dialog.
@@ -162,5 +158,4 @@ contextBridge.exposeInMainWorld('api',{
     battery: ()=>inv('power:battery'),
     onBattery: cb=>on('power:battery',cb),
   },
-  showContextMenu:()=>inv('show-context-menu'),
 });

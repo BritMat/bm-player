@@ -13,7 +13,6 @@
  *   opra:eq (id)         one curve: its gain and bands, ready for
  *                        sound-chain.js (peaks and shelves; a band of a kind
  *                        it does not have is left out, and counted)
- *   opra:status          whether the database is here, and how old
  */
 const { app, net: electronNet } = require('electron');
 const fs = require('fs');
@@ -119,9 +118,6 @@ function register (ipcMain) {
   });
   ipcMain.handle('opra:eq', async (_, id) => {
     try { return { ok: true, eq: curve(await load(ua), String(id || '')) }; } catch (e) { return { ok: false, error: String(e?.message || e) }; }
-  });
-  ipcMain.handle('opra:status', () => {
-    try { const st = fs.statSync(file()); return { here: true, age: Date.now() - st.mtimeMs }; } catch (_) { return { here: false }; }
   });
 }
 

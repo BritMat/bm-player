@@ -414,8 +414,8 @@ class BMPlayer {
     this._maybePromptResume(files[0]);
     // ── v1.7.0: notify history store about new playback ──
     if(this._currentFilePath){
-      // isVideo is best-guess here — track-list property from mpv
-      // will refine it later via onTrackList
+      // isVideo is a best guess here: the track-list property from mpv
+      // refines it later (mpv-events.js)
       history.onOpened({ path: this._currentFilePath, isVideo: this._hasVideo ?? true });
     }
     // Re-render bookmark markers on the seekbar (empty for new file until duration is known)
