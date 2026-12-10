@@ -751,7 +751,7 @@ html.bm-layered.playing body:not(.audio-viz) #player-view { background: transpar
 /* Keyboard focus, the same everywhere (v3.30.0): a clear ring on whatever the
    keyboard is on, and none for the mouse. :where() has no specificity, so the
    app's own focus styles still win where they exist. */
-:where(button, a, input, select, textarea, [role="button"], [role="slider"], [tabindex], .mr, .ctx-item, .ctx-label, .tp, .sidebar-btn, .track-item):focus-visible {
+:where(button, a, input, select, textarea, [role="button"], [role="slider"], [tabindex], .mr, .ctx-item, .ctx-label, .tp, .sidebar-btn):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 
