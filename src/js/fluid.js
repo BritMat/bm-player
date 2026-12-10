@@ -36,6 +36,7 @@
 
 import { perf } from './perf.js';
 import { frameGap } from './power.js';   // v3.39.0
+import { noteGL } from './util.js';
 
 /* ─── Per-theme dye colours (0–1 range, matched to the CSS accents) ─── */
 export const PALETTES = {
@@ -465,6 +466,7 @@ export class FluidFX {
     this.isWebGL2 = !!gl;
     if (!gl) gl = canvas.getContext('webgl', params) || canvas.getContext('experimental-webgl', params);
     if (!gl) throw new Error('WebGL unavailable');
+    noteGL(gl);
     this.gl = gl;
 
     this._initFormats();

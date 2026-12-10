@@ -39,6 +39,7 @@
 import * as FOX_MESH from './fox3d-mesh.js';
 import { GeoFox } from './geofox.js';
 import { frameGap } from './power.js';   // v3.39.0
+import { noteGL } from './util.js';
 
 /* ── a few 4x4 matrix helpers, column-major ─────────────────────── */
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -213,6 +214,7 @@ export class Fox3D {
     const opts = { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false };
     const gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
     if (!gl || typeof gl.createShader !== 'function') throw new Error('WebGL unavailable');
+    noteGL(gl);
     this.gl = gl;
     this.renderer = gl;                        // diagnostics and tests read this
     this._build();
