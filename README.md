@@ -14,7 +14,8 @@ hi-res and bit-perfect output, a parametric equaliser, room correction and
 headphone surround for films. There are 18 themes, scenes for the home
 screen, a 3D fox with four friends, and a plugin system. There is an
 Android app too (a preview): the phone's music with the same visualiser,
-lyrics and themes, and its videos, played by mpv as on the desktop.
+lyrics and themes, its videos played by mpv as on the desktop, TV with
+a guide, and the Tools tab.
 
 [![CI](https://github.com/BritMat/bm-player/actions/workflows/ci.yml/badge.svg)](https://github.com/BritMat/bm-player/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -132,6 +133,22 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- TV and Tools on the phone (3.69.0). The phone has a TV tab, off until
+  you switch it on in Settings, Tabs. It reads M3U playlists from your TV
+  provider's address or a file on the phone, keeps more than one, and has
+  the one shown last there at the next start with no network. The
+  playlist's XMLTV guide is read on the phone and kept there: each channel
+  says what is on now, how far through it is and what comes next, and its
+  ⓘ opens the channel's day, any day the guide has, where a programme
+  plays live, from its start, or after it has ended where the playlist
+  offers catch-up. Channels play in mpv with the user agent and referrer
+  the playlist gives them, and their logos can be shown, kept on the phone
+  once fetched. The Tools tab comes to the phone too, with the tools that
+  work there (pictures, PDFs, files, text, colours and numbers), saving
+  into Download/BM Player. Settings, Tabs chooses which tabs the bottom
+  bar shows, and with more than six the bar is compact: icons, the name
+  only under the tab that is open, and it slides sideways, faded at an
+  edge where more tabs wait.
 - Your room and your headphones (3.68.0). A parametric equaliser over the
   fifteen bands, on the PC and the phone: peaks, shelves, low and high
   passes and notches at any frequency and width, with AutoEq's

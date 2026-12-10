@@ -186,6 +186,15 @@ final class Bridge {
         onUi(new Runnable() { public void run() { a.mpv.open(src, start, paused); } });
     }
 
+    /** v3.69.0: a TV channel: { url, ua, ref, paused } (MpvPlayer.openStream). */
+    @JavascriptInterface
+    public void mpvOpenStream(final String json) {
+        onUi(new Runnable() { public void run() {
+            try { JSONObject o = new JSONObject(json); a.mpv.openStream(o.optString("url"), o.optString("ua"), o.optString("ref"), o.optBoolean("paused")); }
+            catch (Exception e) { BMLog.w("mpvOpenStream: " + e); }
+        } });
+    }
+
     /** A command in mpv's own words, as a JSON list of strings: ["seek","10","relative"]. */
     @JavascriptInterface
     public void mpvCommand(String json) {

@@ -265,6 +265,7 @@ const MOCK = {
   mpvState: () => JSON.stringify(ls('mock_mpv') === '1' ? { available: true, off: false, release: 'test' } : { available: false, reason: 'This is a desktop browser.' }),
   mpvEnable () {},
   mpvOpen (src, start, paused) { fakeMpv.open(src, start, paused); },
+  mpvOpenStream (json) { const o = JSON.parse(json); window.__bmStream = o; fakeMpv.open(o.url, 0, !!o.paused); },   // v3.69.0: a TV channel
   mpvCommand (json) { fakeMpv.command(JSON.parse(json)); },
   mpvClose () { fakeMpv.close(); },
   mpvSubAdd (name, text) { fakeMpv.subAdd(name, text); },

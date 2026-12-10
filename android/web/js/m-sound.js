@@ -79,7 +79,7 @@ export function soundSheet ({ film = false } = {}) {
     '<canvas class="peq-curve" data-peq-curve aria-hidden="true"></canvas>' +
     '<label class="peq-pre">Preamp <input type="number" data-peq-gain min="-24" max="12" step="0.1" value="0" aria-label="The parametric equaliser\'s preamp, in decibels"> dB</label>' +
     '<div class="peq-bands" data-peq-bands></div>' +
-    '<div class="peq-btns"><button type="button" class="chip" data-peq-add>Add a filter</button><button type="button" class="chip" data-peq-load>Load a file</button><button type="button" class="chip" data-peq-clear>Clear</button></div>' +
+    '<div class="peq-btns"><button type="button" class="chip" data-peq-add>Add a filter</button><button type="button" class="chip" data-peq-load>Load a file</button><button type="button" class="chip" data-peq-save>Save</button><button type="button" class="chip" data-peq-clear>Clear</button></div>' +
     '<p class="snd-note" data-peq-msg hidden></p>' +
     '<p class="snd-note">Filters at any frequency and width. AutoEq\'s ParametricEQ.txt and Equalizer APO files load as they are.</p>' +
     '<input type="file" accept=".txt,.cfg,text/plain" data-peq-file hidden></div>' +
@@ -138,7 +138,9 @@ export function soundSheet ({ film = false } = {}) {
   }, true);
   // v3.68.0: the parametric equaliser's part, the sound set again after each change
   import('./modules/peq.js').then(({ PEQ }) => {
-    const peq = new PEQ({ apply: () => { player.setSound({}); const p = body.querySelector('[data-path]'); if (p) setTimeout(() => { p.textContent = player.signal(); }, 300); }, osd: t => toast(t) });
+    const peq = new PEQ({ apply: () => { player.setSound({}); const p = body.querySelector('[data-path]'); if (p) setTimeout(() => { p.textContent = player.signal(); }, 300); }, osd: t => toast(t),
+      // v3.69.0: saved into Downloads, as the Tools tab saves (m-tools.js)
+      save: async (name, text) => { const { saveToDownloads } = await import('./m-tools.js'); const r = await saveToDownloads(name, new TextEncoder().encode(text)); if (r?.error) toast('Not saved: ' + r.error); } });
     peq.wire(body.querySelector('[data-peq-box]'));
     body.__peq = peq;
   }).catch(e => console.warn('[sound] the parametric equaliser did not load:', e && e.message));

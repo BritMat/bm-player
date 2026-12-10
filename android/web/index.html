@@ -158,6 +158,29 @@
     </div>
   </section>
 
+  <!-- v3.69.0: the TV tab (m-tv.js), off until switched on in Settings, Tabs -->
+  <section class="m-view hidden" id="v-tv" data-tab="tv">
+    <header class="m-top tv-top">
+      <h1 class="m-h1">TV</h1>
+      <button class="tv-pl" id="tv-pl" type="button" aria-label="Playlists"><span id="tv-pl-name">Playlists</span><span class="tv-caret" aria-hidden="true"></span></button>
+      <button class="m-ib" id="tv-more" type="button" data-icon="settings" aria-label="TV settings"></button>
+    </header>
+    <div class="tv-bar" id="tv-bar" hidden>
+      <input class="tv-q" id="tv-q" type="search" placeholder="Find a channel" aria-label="Find a channel" autocomplete="off" spellcheck="false">
+      <div class="tv-groups" id="tv-groups" role="tablist" aria-label="Groups"></div>
+      <p class="tv-line" id="tv-line" aria-live="polite"></p>
+    </div>
+    <div class="m-body tv-body">
+      <div class="m-scroll tv-list" id="tv-list" hidden></div>
+      <div class="tv-empty" id="tv-empty">
+        <p class="tv-empty-h">Live channels from an M3U playlist</p>
+        <p class="tv-dim">A web address from your TV provider, or a playlist file on the phone. Its TV guide comes with it when the playlist names one.</p>
+        <div class="tv-add-row"><input class="tl-in" id="tv-url" type="url" placeholder="https://…/playlist.m3u" aria-label="The playlist's web address" autocomplete="off"><button type="button" class="chip" id="tv-url-go">Add</button></div>
+        <button type="button" class="chip" id="tv-file">Choose a file</button>
+      </div>
+    </div>
+  </section>
+
   <!-- v3.69.0: the Tools tab, the desktop's (dash/tools.js, tools/*.js), the tools that work in the page (m-tools.js) -->
   <section class="m-view hidden" id="v-tools" data-tab="tools">
     <div id="tools-view" class="m-tools">
@@ -276,7 +299,7 @@
           <label class="st-row st-switch"><span class="st-text"><span class="st-label">Look for updates by itself</span><span class="st-note">Once a day, on GitHub. Nothing is downloaded until you choose Update, and Android asks before it installs.</span></span><input type="checkbox" id="st-upd-auto"></label>
         </div>
         <div class="st-row"><span class="st-text"><span class="st-label">Source code</span><span class="st-note">github.com/BritMat/bm-player</span></span><button class="st-btn" type="button" id="st-github">Open</button></div>
-        <div class="st-row"><span class="st-text"><span class="st-label">Licences</span><span class="st-note">BM Player (MIT), mpv and FFmpeg (GPL 3), butterchurn (MIT), WebGL Fluid (MIT), pdf.js (Apache 2.0), Outfit and Unbounded (SIL OFL 1.1).</span></span><button class="st-btn" type="button" id="st-licences">Show</button></div>
+        <div class="st-row"><span class="st-text"><span class="st-label">Licences</span><span class="st-note">BM Player (MIT), mpv and FFmpeg (GPL 3), butterchurn (MIT), WebGL Fluid (MIT), pdf.js (Apache 2.0), pdf-lib, js-yaml and QR Code Generator (MIT), the EFF's word list (CC BY 3.0 US), OPRA's EQ data (CC BY-SA 4.0), Outfit and Unbounded (SIL OFL 1.1).</span></span><button class="st-btn" type="button" id="st-licences">Show</button></div>
       </div>
       <div class="st-foot"></div>
     </div></div>

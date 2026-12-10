@@ -49,7 +49,7 @@ const markSeen = key => { if (seen.has(key)) return; seen.add(key); try { localS
 const autoNext = () => { try { return localStorage.getItem('bm_m_vnext') !== '0'; } catch (_) { return true; } };
 
 /** Files Java can hand to mpv or another app: the phone's videos, and files opened or chosen through Android. */
-const hasAddress = item => /^\/(media|opened)\//.test(item?.url || '');
+const hasAddress = item => /^\/(media|opened)\//.test(item?.url || '') || (!!item?.stream && /^https?:\/\//i.test(item?.url || ''));   // v3.69.0: and a TV channel
 const extOf = item => { const e = (item?.file || item?.path || '').split('.').pop().toUpperCase(); return e && e.length <= 4 ? e : ''; };
 
 // ── the two engines, behind one set of controls ──────────────────────
@@ -102,7 +102,7 @@ const web = {
 };
 const mp = {
   name: 'mpv',
-  open (item, start = 0) { mpv.open(item.url, { start }); },
+  open (item, start = 0) { if (item.stream) mpv.openStream(item); else mpv.open(item.url, { start }); },
   close () { mpv.close(); },
   get paused () { return mpv.st.pause || mpv.st.eof; },
   get time () { return mpv.st.t; },
@@ -314,6 +314,7 @@ function wirePlayer () {
 
 /** The player for a video: mpv, unless it cannot play it here. */
 function engineFor (item) {
+  if (item?.stream) return mpv.canStream ? mp : web;   // v3.69.0: a TV channel plays in mpv, which reads its streams, whichever player is chosen
   if (!mpv.ready || !hasAddress(item)) return web;
   if (mpv.info.crashed && mpv.info.crashed === item.url) {
     // The app closed the last time mpv opened this one: the web engine, this once.
@@ -372,8 +373,8 @@ export function openVideo (item, { engine = null, start = null, list = null, ind
   if (item.id && eng === web) besideSubs(item);
   if (start == null && saved && saved.t > 5) chip(`Carrying on from ${fmtTime(saved.t)}`, 'Start over', () => { eng.seek(0); hideChip(); });
   // remembered, for Home's Resume and its recent row
-  markSeen(key);
-  remember({ kind: 'video', key, title: item.title || 'Video', sub: item.folder || '', url: item.url, id: item.id, thumb: item.thumb || '', docKey: item.docKey || null,
+  if (!item.stream) markSeen(key);
+  if (!item.stream) remember({ kind: 'video', key, title: item.title || 'Video', sub: item.folder || '', url: item.url, id: item.id, thumb: item.thumb || '', docKey: item.docKey || null,
     file: item.file, size: item.size });
   clearInterval(v.saveT); v.saveT = setInterval(savePos, 5000);
 }
@@ -403,7 +404,7 @@ export function closeVideo () {
 export const videoOpen = () => v.open;
 
 function savePos () {
-  if (!v.open || !v.item) return;
+  if (!v.open || !v.item || v.item.stream) return;   // a TV channel has no place to come back to
   const d = eng.duration, t = eng.time;
   if (!(d > 0)) return;
   const key = videoKey(v.item);

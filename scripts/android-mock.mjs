@@ -14,6 +14,7 @@
  */
 import http from 'node:http';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -104,6 +105,24 @@ const LRCLIB = [
   { id: 9002, trackName: 'Slow Morning (Live)', artistName: 'Quiet Hours', albumName: 'Live', duration: 260, instrumental: false, plainLyrics: 'Live words', syncedLyrics: null },
 ];
 
+// v3.69.0: TV. Three channels: one in the guide by its id, one by its name, one not at all, with catch-up and its own user agent.
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+export const TV_T0 = () => Math.floor(Date.now() / 1000 / 1800) * 1800;   // the half hour it is now
+function tvList () {
+  return ['#EXTM3U url-tvg="https://tv.example/guide.xml.gz" catchup="shift" catchup-days="3"', '#PLAYLIST:Test TV',
+    '#EXTINF:-1 tvg-id="news.one" tvg-logo="https://logo.example/n1.png" group-title="News",News One', '#EXTVLCOPT:http-user-agent=TestAgent/1.0', 'https://tv.example/news/index.m3u8',
+    '#EXTINF:-1 group-title="Films",Films & More', 'https://tv.example/films/index.m3u8',
+    '#EXTINF:-1 group-title="News",No Guide Here', 'https://tv.example/plain.ts|Referer=https://ref.example/'].join('\n') + '\n';
+}
+function tvGuide () {
+  const t0 = TV_T0(), p2 = n => String(n).padStart(2, '0');
+  const ts = t => { const d = new Date(t * 1000); return `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}00 +0000`; };
+  const x = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv>', '<channel id="news.one"><display-name>News One</display-name></channel>', '<channel id="films.x"><display-name>Films &amp; More</display-name></channel>'];
+  for (let k = -8; k < 8; k++) x.push(`<programme start="${ts(t0 + k * 1800)}" stop="${ts(t0 + (k + 1) * 1800)}" channel="news.one"><title>News at ${k}</title>${k === 0 ? '<sub-title>The main stories</sub-title><desc>Headlines and the weather.</desc>' : ''}</programme>`);
+  for (let k = -2; k < 3; k++) x.push(`<programme start="${ts(t0 + k * 5400)}" stop="${ts(t0 + (k + 1) * 5400)}" channel="films.x"><title>Film ${k}</title></programme>`);
+  return x.concat('</tv>').join('\n');
+}
+
 export function startMock ({ www = path.join(ROOT, 'dist', 'android-build', 'assets', 'www'), media = null, big = 0, port = 0 } = {}) {
   const lib = makeLibrary(media, big);
   const hits = { lrclib: [], ranges: 0, art: 0 };
@@ -158,6 +177,16 @@ export function startMock ({ www = path.join(ROOT, 'dist', 'android-build', 'ass
           { type: 'product', id: 'wh1000xm4', data: { name: 'WH-1000XM4', vendor_id: 'sony' } },
           { type: 'eq', id: 'xm4-a', data: { type: 'parametric_eq', product_id: 'wh1000xm4', author: 'Test maker', details: 'test target', parameters: { gain_db: -4, bands: [{ type: 'low_shelf', frequency: 105, gain_db: -3, q: 0.7 }, { type: 'peak_dip', frequency: 3000, gain_db: 2.5, q: 1.4 }] } } },
         ].map(x => JSON.stringify(x)).join('\n'));
+      }
+      // v3.69.0: TV through the app (TvNet.java): a playlist, its gzipped guide, and logos
+      if (p === '/net/tv/list' || p === '/net/tv/guide' || p === '/net/tv/logo') {
+        const at = u.searchParams.get('u') || '';
+        (hits.tv = hits.tv || []).push(p + ' ' + at);
+        if (p === '/net/tv/logo') return at.includes('logo.example') ? send(200, 'image/png', PNG1) : send(404, 'text/plain', 'No logo.');
+        if (p === '/net/tv/list' && at === 'https://tv.example/list.m3u') return send(200, 'text/plain', tvList());
+        if (p === '/net/tv/list' && at === 'https://tv.example/second.m3u') return send(200, 'text/plain', '#EXTM3U\n#PLAYLIST:Second list\n#EXTINF:-1 group-title="Other",Only One\nhttps://tv.example/only.m3u8\n');
+        if (p === '/net/tv/guide' && at === 'https://tv.example/guide.xml.gz') return send(200, 'application/octet-stream', zlib.gzipSync(Buffer.from(tvGuide())));
+        return send(502, 'text/plain', 'The server answered 404.');
       }
       if (p.startsWith('/api/')) return send(404, 'text/plain', 'Not found.');
       // the page

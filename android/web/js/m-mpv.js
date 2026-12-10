@@ -41,6 +41,10 @@ export const mpv = {
   /** mpv can play here, and is the player chosen. */
   get ready () { return !!info.available && !info.off && choice() === 'mpv'; },
   open (src, { start = 0, paused = false } = {}) { this.st = fresh(); this.st.pause = !!paused; call('mpvOpen', src, +start || 0, !!paused); },
+  /** v3.69.0: a TV channel from the web, with its own user agent and referrer (MpvPlayer.openStream). */
+  openStream (item, { paused = false } = {}) { this.st = fresh(); this.st.pause = !!paused; call('mpvOpenStream', JSON.stringify({ url: item.url, ua: item.ua || '', ref: item.ref || '', paused: !!paused })); },
+  /** mpv can play here, whichever player is chosen for videos: TV plays in it. */
+  get canStream () { return !!info.available && !info.off; },
   close () { call('mpvClose'); this.st = fresh(); },
   cmd (...args) { call('mpvCommand', JSON.stringify(args.map(String))); },
   set (name, value) { this.cmd('set', name, value === true ? 'yes' : value === false ? 'no' : String(value)); },

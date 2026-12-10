@@ -50,6 +50,7 @@ function showTab (t) {
   if (t === 'videos') loadVideos();
   if (t === 'photos') loadPhotos();
   if (t === 'games') loadGames();
+  if (t === 'tv') import('./m-tv.js').then(m => m.openTv()).catch(e => { console.error('[BM Player] TV:', e); toast('TV could not be opened'); });
   if (t === 'tools') openTools().catch(e => { console.error('[BM Player] Tools:', e); toast('The tools could not be loaded'); });
   if (t === 'settings') { refreshSettings(); refreshUpdate(); }
 }

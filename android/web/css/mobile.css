@@ -817,7 +817,7 @@ body.home-full .m-home { bottom: 0; z-index: 20; }
 .m-tools .tools-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; width: calc(100% + 28px); }
 .m-tools .tools-cats::-webkit-scrollbar { display: none; }
 .m-tools .tools-cats button { flex: 0 0 auto; height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13.5px; }
-.m-tools .tools-scroll { padding: 4px 14px calc(var(--chrome-b) + 16px); -webkit-overflow-scrolling: touch; }
+.m-tools .tools-scroll { padding: 4px 14px 16px; -webkit-overflow-scrolling: touch; }
 .m-tools .tl-grid { grid-template-columns: 1fr; gap: 8px; }
 .m-tools .tl-tile { padding: 13px 15px; border-radius: 14px; }
 .m-tools .tools-open-bar { padding: 8px 12px 10px 4px; gap: 6px; min-height: var(--top-h, 56px); }
@@ -828,3 +828,55 @@ body.home-full .m-home { bottom: 0; z-index: 20; }
 .m-tools .dash-action-btn { min-height: 42px; padding: 0 16px; border-radius: 21px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; }
 .m-tools .dash-action-btn.tl-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 .m-tools .tl-drop { min-height: 120px; }
+
+/* ── v3.69.0: the TV tab (m-tv.js) ── */
+.tv-top { gap: 6px; }
+.tv-pl { display: inline-flex; align-items: center; gap: 6px; max-width: 52vw; margin-left: auto; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); color: var(--text); font-size: 13.5px; font-weight: 600; }
+.tv-pl > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-caret { width: 0; height: 0; border-left: 4.5px solid transparent; border-right: 4.5px solid transparent; border-top: 5.5px solid var(--text-muted); flex: 0 0 auto; }
+.tv-body .tv-empty { position: absolute; inset: 0; overflow-y: auto; }
+.tv-bar { padding: 2px 14px 4px; display: flex; flex-direction: column; gap: 8px; }
+.tv-bar[hidden], .tv-list[hidden], .tv-empty[hidden] { display: none; }
+.tv-q { width: 100%; height: 42px; border-radius: 21px; padding: 0 16px; font-size: 15px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.tv-groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
+.tv-groups::-webkit-scrollbar { display: none; }
+.tv-groups button { flex: 0 0 auto; height: 32px; padding: 0 13px; border-radius: 16px; border: 1px solid transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tv-groups button.on { color: var(--text); border-color: var(--border); background: var(--surface); }
+.tv-line { margin: 0; font-size: 12px; color: var(--text-muted); min-height: 1.2em; }
+.tv-list { padding-bottom: 10px; }
+.tv-row { display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px; height: 76px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.tv-logo { position: relative; flex: 0 0 48px; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; color: #fff; font-size: 15px; }
+.tv-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--surface); }
+.tv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tv-name { font-size: 15px; font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-now, .tv-next { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-now { color: var(--text); }
+.tv-next, .tv-dim { color: var(--text-muted); }
+.tv-prog { display: block; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; margin: 2px 0 1px; }
+.tv-prog i { display: block; height: 100%; background: var(--accent); }
+.tv-star { flex: 0 0 40px; height: 44px; font-size: 21px; color: var(--text-muted); }
+.tv-star.on { color: var(--accent); }
+.tv-info { flex: 0 0 40px; color: var(--text-muted); }
+.tv-empty { padding: 26px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.tv-empty-h { margin: 0; font-size: 17px; font-weight: 650; }
+.tv-empty .tv-dim { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.tv-add-row { display: flex; gap: 8px; width: 100%; }
+.tv-add-row .tl-in, .tv-add .tl-in { flex: 1; min-width: 0; height: 44px; border-radius: 12px; padding: 0 12px; font-size: 15px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.tv-add { padding: 4px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.tv-add-btns { display: flex; gap: 8px; }
+.tv-day { padding: 0 0 12px; }
+.tv-days { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 10px; }
+.tv-days::-webkit-scrollbar { display: none; }
+.tv-days button { flex: 0 0 auto; height: 32px; padding: 0 13px; border-radius: 16px; border: 1px solid var(--border); color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.tv-days button.on { color: var(--on-accent, #fff); background: var(--accent); border-color: var(--accent); }
+.tv-progs { max-height: 56vh; overflow-y: auto; }
+.tv-p { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 11px 16px; text-align: left; border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.tv-p.past { opacity: .62; }
+.tv-p.live { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tv-p-t { flex: 0 0 46px; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 13.5px; padding-top: 1px; }
+.tv-p-x { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; }
+.tv-p-x span { font-size: 12.5px; color: var(--text-muted); }
+.tv-p-live { flex: 0 0 auto; font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; padding-top: 3px; }
+.tv-detail { padding: 2px 18px 16px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.tv-detail p { margin: 0 0 8px; }
+.tv-when { color: var(--text-muted); font-size: 13px; }

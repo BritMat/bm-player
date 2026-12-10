@@ -256,6 +256,7 @@ export class TVModule {
         const r = await this._api.load(source);
         if (!r || r.error) throw new Error(r?.error || 'no answer');
         text = r.text; at = r.at || at; meta = { id: r.id, name: r.name, guide: r.guide };
+        if (typeof source !== 'string' && r.source) source = r.source;   // v3.69.0: a file chosen on the phone, kept by its name
       } else {
         // no app behind the page (a browser, a test): the page's own fetch
         const web = /^https?:/i.test(source);
