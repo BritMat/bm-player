@@ -16,8 +16,9 @@ Needs numpy, scikit-image and pyfqmr. Regenerate the mesh the app draws
 
 `python3 lowpoly.py --stats` prints the counts and pivots without writing.
 
-`fox3d.py` and `flat-fox-design.py` are the sources of the fox before it
-(v3.16.0 to v3.62.3, 211 hand-placed triangles), kept for reference.
+The fox before it (v3.16.0 to v3.62.3, 211 hand-placed triangles) came
+from `fox3d.py` and `flat-fox-design.py`, taken out in 3.69.0. Git has them
+in any release before that.
 
 Always look at it from the side as well as the front, drawn by fox3d.js. The fox
 this replaced was never looked at from any angle: its head floated above

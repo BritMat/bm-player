@@ -13,7 +13,7 @@
  * rim in the theme's accent colour. Where it bends at the neck, where its
  * mouth opens, where the Snow hat sits and where its parts are for play
  * come with the mesh. (Until v3.62 the fox was a hand-placed design of 211
- * triangles, tools/fox3d/fox3d.py.)
+ * triangles, whose sources are in git before 3.69.0.)
  *
  * Its head turns from the neck: it looks around on its own, follows the
  * pointer, blinks, flicks an ear, perks up when media starts, squints when
