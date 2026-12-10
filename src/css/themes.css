@@ -102,7 +102,6 @@
   color:var(--text-muted); font-size:12px; cursor:pointer; transition:.12s;
 }
 .ctx-mini-btn:hover{ background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-.ctx-section.hidden{ display:none; }
 
 /* ═══ LITE MODE ═══════════════════════════════════════════════════ */
 /* .lite-mode was set on <html> but had no rules anywhere, so enabling it

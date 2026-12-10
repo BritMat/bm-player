@@ -281,7 +281,7 @@
 
 /* ── History panel ──────────────────────────────────────────────── */
 .history-list, .bookmarks-list { display: flex; flex-direction: column; gap: 2px; }
-.history-empty, .hist-empty, .bookmarks-empty, .subs-empty, .subs-loading {
+.history-empty, .hist-empty, .bookmarks-empty {
   padding: 22px 8px; text-align: center; font-size: 12px; color: var(--text-muted);
 }
 .hist-item {
@@ -329,23 +329,6 @@
 .bm-jump:hover { color: var(--accent); background: var(--hover); }
 .bm-del:hover  { color: var(--danger); background: var(--hover); }
 
-/* ── Subtitle search results ────────────────────────────────────── */
-.subs-result {
-  padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
-  margin-bottom: 6px; background: var(--bar-bg);
-}
-.subs-result-top { display: flex; align-items: center; gap: 8px; }
-.subs-result-lang {
-  flex-shrink: 0; padding: 1px 6px; border-radius: 4px;
-  font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
-  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text);
-}
-.subs-result-name {
-  flex: 1; min-width: 0; font-size: 12px; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.subs-result-rating { flex-shrink: 0; font-size: 11px; color: var(--text-muted); }
-.subs-result-actions { display: flex; gap: 6px; margin-top: 7px; }
 
 /* ── Speed menu parts ───────────────────────────────────────────── */
 .speed-menu-title {
