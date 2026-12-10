@@ -5,11 +5,16 @@
 # BM Player
 
 A desktop media player built on [Electron](https://www.electronjs.org), with
-[mpv](https://mpv.io) doing the playback. It plays video and music, and has an
-image gallery, PDF tools, IPTV, 16 themes, a music visualiser in nine styles
-and a plugin system. There is an Android app too (a preview): the phone's
-music with the same visualiser, lyrics and themes, and its videos, played
-by mpv as on the desktop.
+[mpv](https://mpv.io) doing the playback. It plays video and music, with
+lyrics that follow the song and a music visualiser in ten styles, MilkDrop
+among them. It has an image gallery with image tools, PDF tools, TV
+(IPTV), a few games, and a Tools tab with 68 small tools for video, sound,
+pictures and files, all done on your computer. The sound goes as far as
+hi-res and bit-perfect output, a parametric equaliser, room correction and
+headphone surround for films. There are 18 themes, scenes for the home
+screen, a 3D fox with four friends, and a plugin system. There is an
+Android app too (a preview): the phone's music with the same visualiser,
+lyrics and themes, and its videos, played by mpv as on the desktop.
 
 [![CI](https://github.com/BritMat/bm-player/actions/workflows/ci.yml/badge.svg)](https://github.com/BritMat/bm-player/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -30,7 +35,7 @@ by mpv as on the desktop.
     <td><img src="docs/media/smoke.jpg" alt="The Smoke visualiser"><br><sub>Smoke</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 16 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
+    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 18 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
   </tr>
 </table>
 
@@ -140,7 +145,8 @@ read by BM Player's built-in updater. You don't need to download them.
   is open, edits included, and the Images tab has the image tools under
   Edit, for the picture shown or the folder's pictures. They stay in the
   Tools tab too. The fox's friends are cuter: rounder faces, bigger eyes,
-  pink cheeks, and the panda's patches round and soft.
+  pink cheeks, and the panda's patches round and soft. The app starts
+  quicker, and the friend's picker shows only with the friend.
 - Tools, and the fox's friends (3.67.0). A Tools tab with 68 small tools,
   all done on your computer: convert, compress, cut or mute a video, take
   the sound out of it, convert, trim or even out a song, make a GIF, save
@@ -346,18 +352,18 @@ read by BM Player's built-in updater. You don't need to download them.
   recognition are often wrong.
 - An image gallery, PDF tools and IPTV.
 - Picture-in-picture, in a small window that stays on top.
-- 16 themes: Modern and Modern Dawn (3.60.0), four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
+- 18 themes: Modern and Modern Dawn (3.60.0), Stage and Daylight, four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
   fluid of light whose colours, intensity, size, swirl and trails you can set), and
   nine artistic ones, each with an animated scene of its own: ocean light and
   bubbles, forest fireflies, city lights in neon rain, falling cherry blossom, and
-  more. And a 3D fox mascot.
+  more. And a 3D fox, with a puppy, a kitten, a bunny and a panda as friends.
 - Keyboard shortcuts for nearly everything: press ? (or F1) in the app for the list.
 - Pro or Lite, switched with one press of the button by the window controls.
 - An audio visualiser that shows the music as it plays, its real frequencies
-  and its beat, in nine styles, among them HD Flow (a fluid stirred by the
+  and its beat, in ten styles, among them HD Flow (a fluid stirred by the
   music, and by your pointer, drawn as neon lines in the screen's own pixels),
   MilkDrop (61 of the classic presets through butterchurn, with a browser
-  that shows a picture of each, favourites and a shuffle), Neon,
+  that shows a picture of each, favourites and a shuffle), Tunnel, Orb,
   Bubbles and Smoke, with the album art in Radial's middle, and settings for
   its style, colours, sensitivity and bars. The heavier styles step their
   quality down by themselves on a machine that cannot keep up. And subtitles
@@ -430,7 +436,7 @@ phone, and its own testing happens on real phones. What it does:
   again when it opens. Settings, Music player can choose the phone's web
   engine instead, which has crossfades.
 - Now Playing with the album art, or the visualiser behind the controls: all
-  nine styles, MilkDrop with its preset browser, full screen if you like,
+  ten styles, MilkDrop with its preset browser, full screen if you like,
   and the line being sung over the picture. With mpv the visualiser hears
   the music through Android, which asks for the microphone permission for
   that the first time (nothing is recorded, and only BM Player's own sound
