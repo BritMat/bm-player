@@ -1449,7 +1449,6 @@
       <span class="ctx-val" id="set-seek-large-val">30s</span>
     </div>
     <div class="ctx-checkbox-row" style="margin-top:12px">
-      <label class="ctx-checkbox"><input type="checkbox" id="set-auto-resume"> Auto-resume playback</label>
       <label class="ctx-checkbox"><input type="checkbox" id="set-audio-engine" checked> In-app audio engine <span class="set-val">(real spectrum + EQ)</span></label>
       <label class="set-row"><span>Subtitle colour</span>
         <input type="color" id="set-sub-color" value="#ffffff">
@@ -1521,7 +1520,6 @@
     <input type="text" class="dlg-input" id="subsearch-query" placeholder="The film's name" aria-label="What to search for" style="width:100%;box-sizing:border-box;margin-bottom:8px;">
     <button class="dash-action-btn" id="subs-search-btn" style="width:100%">Search opensubtitles.com</button>
     <button class="dash-action-btn subs-load" id="subs-load-btn" style="width:100%;margin-top:8px;">Load a subtitle file…</button>
-    <div id="subs-results" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -1899,15 +1897,6 @@
       </div>
     </div>
     <div class="ss-actions"><button class="btn-ghost" id="ss-reset" type="button">Default look</button><button class="btn-accent" id="ss-done" type="button">Done</button></div>
-  </div>
-</div>
-
-<div class="dialog-overlay hidden" id="dlg-speed">
-  <div class="dlg-box" style="min-width:280px">
-    <div class="dlg-title">Speed Presets</div>
-    <div id="speed-preset-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0">
-      <!-- Filled dynamically -->
-    </div>
   </div>
 </div>
 

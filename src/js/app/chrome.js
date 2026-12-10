@@ -293,7 +293,7 @@ export default class ChromeFeature {
     if(this._pipActive)return{modal:false,close:()=>this.togglePiP(false)};
     const shown=id=>{const x=el(id);return !!x&&!x.classList.contains('hidden');};
     if(shown('about-dialog'))return{modal:true,close:()=>this.closeAbout()};
-    const dlg=['dlg-url','dlg-jump','dlg-speed','dlg-substyle','dlg-sleep'].find(shown);
+    const dlg=['dlg-url','dlg-jump','dlg-substyle','dlg-sleep'].find(shown);
     if(dlg)return{modal:true,close:()=>el(dlg)?.classList.add('hidden')};
     if(shown('ctx-panel'))return{modal:true,close:()=>this._closeCtxPanel()};
     if(shown('theme-customizer'))return{modal:true,close:()=>el('theme-customizer')?.classList.add('hidden')};
