@@ -49,8 +49,6 @@ export function openTv () {
   return started;
 }
 
-/** Back: nothing of the tab's own to close (its sheets close first, m-main.js). */
-export const tvBack = () => false;
 
 function wire () {
   list = new VList($('tv-list'), { rowHeight: ROW, rowClass: 'vrow tv-row', render: (i, row) => fill(i, row) });

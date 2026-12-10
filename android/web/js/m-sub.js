@@ -48,4 +48,3 @@ export function closeSub (now = false) {
 }
 
 export const subOpen = () => !!cur;
-export const subOwner = () => cur?.owner || null;

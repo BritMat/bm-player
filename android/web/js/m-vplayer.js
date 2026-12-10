@@ -401,7 +401,6 @@ export function closeVideo () {
   hooks.watched();                       // the tab shows how far each was watched
   return true;
 }
-export const videoOpen = () => v.open;
 
 function savePos () {
   if (!v.open || !v.item || v.item.stream) return;   // a TV channel has no place to come back to

@@ -11,9 +11,6 @@
  * choice in localStorage (bm_flow, bm_loudness) and tells the music view, so
  * the song waiting next is made ready again.
  */
-import { LEVEL_MODES } from '../loudness.js';
-export const FLOWS = [['off', 'Off'], ['gapless', 'Gapless'], ['crossfade', 'Crossfade']];
-
 export class MusicFlowPanel {
   constructor ({ music, osd } = {}) {
     this.music = music; this.osd = osd || (() => {});
@@ -61,4 +58,3 @@ export class MusicFlowPanel {
     }
   }
 }
-export { LEVEL_MODES };
