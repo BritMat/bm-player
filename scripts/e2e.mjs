@@ -754,7 +754,6 @@ if (PART === 'a') {
       // media, in mpv: a song to MP3, and a GIF from the video
       out.caps = await window.api.tools.caps();
       const runJob = job => new Promise(async res => {
-        const prog = [];
         const r = await window.api.tools.run(job);
         if (r.error) return res({ error: r.error });
         const iv = setInterval(async () => {}, 1000);
@@ -1296,7 +1295,7 @@ if (PART === 'b') {
   await step('Video tab shows the visualiser with its buttons clear of the controls', async () => {
     const g = await page.evaluate(async () => {
       bmApp.switchDest('video'); await new Promise(r => setTimeout(r, 500));
-      const ov = document.querySelector('.viz-overlay'), bar = document.getElementById('controls-bar');
+      const ov = document.querySelector('.viz-overlay');
       const btn = document.getElementById('viz-btn-play').getBoundingClientRect();
       const top = document.elementFromPoint(btn.x + btn.width / 2, btn.y + btn.height / 2);
       return { viz: document.body.classList.contains('audio-viz'), shown: getComputedStyle(ov).display !== 'none', hit: top && (top.id || top.className) };
@@ -2075,7 +2074,7 @@ if (PART === 'c') {
         return { share: n / ((W / 2) * (H / 2)), edges };
       };
       const el2 = bmMusic.engine.el; el2.loop = true;
-      for (const [style, key, list] of [['neon', '_neon', 'p'], ['bubbles', '_bub', 'b'], ['particles', '_pt', 'p']]) {
+      for (const [style, key] of [['neon', '_neon'], ['bubbles', '_bub'], ['particles', '_pt']]) {
         // Sound first (v3.33.0): playing, and loud enough to be heard, before
         // a style is judged on what it draws.
         if (el2.paused) await el2.play().catch(() => {});
@@ -2189,7 +2188,7 @@ if (PART === 'c') {
         const d = x.getImageData(0, 0, 64, 36).data; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 30) lit++;
       }
       // v3.36.0: in the screen's own pixels (times the size it settled on), and every preset loads
-      const { MD, MD_SCALES } = await import('./js/visualizer.js');
+      const { MD_SCALES } = await import('./js/visualizer.js');
       const size = v._md ? { w: v._mdW, want: v._mdSize()[0], full: Math.round(v.canvas.offsetWidth * devicePixelRatio), share: MD_SCALES[v._mdLevel()] } : null;
       const bad = [];
       if (v._md) for (const n of v._mdNames) { try { const p = v._mdPresets[n](); if (typeof p.init_eqs !== 'function' || typeof p.frame_eqs !== 'function') bad.push(n); } catch (e) { bad.push(n + ': ' + e.message); } }
@@ -2732,7 +2731,6 @@ if (PART === 'd') {
       // the frame itself, sent to the web: it stays where it is
       await f.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => {});
       await page.waitForTimeout(600);
-      const at = await page.evaluate(() => document.querySelector('#games-frame-box iframe').src);
       const now = page.frames().filter(x => x !== page.mainFrame()).map(x => x.url());
       if (now.some(u => /^https?:/.test(u))) throw new Error('the frame went to the web: ' + now.join());
       consoleMsgs.length = kept;   // what Chromium said of each refusal above was asked for

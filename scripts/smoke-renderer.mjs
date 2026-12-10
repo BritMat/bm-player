@@ -305,9 +305,8 @@ async function main() {
   process.on('unhandledRejection', r => errs.push(r));
 
   /* ── 1. boot ─────────────────────────────────────────────────── */
-  let mod;
   try {
-    mod = await import(pathToFileURL(path.join(ROOT, 'src/js/app.js')).href);
+    await import(pathToFileURL(path.join(ROOT, 'src/js/app.js')).href);
     pass('app.js imports without throwing');
   } catch (e) {
     fail('app.js imports without throwing', e);
@@ -949,7 +948,7 @@ async function main() {
   });
 
   await step('the main controls bar follows the in-app engine', async () => {
-    const app = window.bmApp, m = window.bmMusic, doc = window.document;
+    const m = window.bmMusic, doc = window.document;
     m.play('/fixtures/music/01 - track.mp3', 0); await tick(20);
     m.engine._emit('play');
     const pairs = doc.querySelectorAll('#btn-play .ico-pair');
@@ -2421,7 +2420,7 @@ async function main() {
         if (app.currentDash !== 'video' || !doc.body.classList.contains('audio-viz')) throw new Error('the head\'s button did not show it');
         app.switchDest('music');
         // a film playing is not a song: the picture is left alone and it is said why
-        app._hasVideo = true; let said = ''; const realOsd = app.showOSD; app.showOSD = t => { said = t; };
+        app._hasVideo = true; const realOsd = app.showOSD; app.showOSD = () => {};
         try { m.showVisualiser(); app.switchDest('pdf'); await tick(150); } finally { app.showOSD = realOsd; }
         if (doc.body.classList.contains('audio-viz')) throw new Error('the visualiser was put over a film');
       } finally { app._hasVideo = was.video; app.isPlaying = was.playing; m.currentPath = was.path; app.switchDest(was.dash || 'video'); }
@@ -2884,7 +2883,7 @@ async function main() {
     });
 
     await step('the fluid steps its quality down when frames stay slow, and only then', () => {
-      const make = () => { const f = Object.create(FluidFX.prototype); let applied = [];
+      const make = () => { const f = Object.create(FluidFX.prototype);
         Object.assign(f, { governed: true, _ladderKey: 'smoke-test', _ladder: [{ name: 'a', fps: 60 }, { name: 'b', fps: 60 }, { name: 'c', fps: 60 }, { name: 'd', fps: 30 }], _ready: false });
         f._applyLevel(0); return f; };
       FluidFX._settled.delete('smoke-test');

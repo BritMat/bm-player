@@ -34,7 +34,7 @@
  */
 import { $, esc, sheet, toast, artBg, fmtTime, onLongPress } from './m-ui.js';
 import { ICONS } from './icons.js';
-import { call, on, has, info } from './m-android.js';
+import { call, on } from './m-android.js';
 import { createFox } from './fox3d.js';
 import { FluidFX } from './fluid.js';
 import { ThemeFX } from './theme-fx.js';

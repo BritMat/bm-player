@@ -81,7 +81,7 @@ export default {
     const q = TIER[host.tier] || 1, low = q < 0.75;
     const opts = { look: 'natural', ...(host.opts || {}) };
     const speed = host.reduced ? 0.5 : 1;
-    let W = host.w, H = host.h, DPR = host.dpr, S = 1, BW = 0, BH = 0, rebuildT = 0;
+    let W = host.w, H = host.h, DPR = host.dpr, S = 1, rebuildT = 0;
     let bg = null, vign = null, farCv = null, farG = null, dot = null;
     let rays = [], snow = [], bubbles = [], jellies = [], currents = [];
     const pointer = { x: 0, y: 0, in: false, still: 0, speed: 0, lt: 0, outT: 0 };
@@ -90,7 +90,6 @@ export default {
 
     // ── the water, made once per size ──────────────────────────────
     function buildLayers () {
-      BW = W; BH = H;
       bg = canvas(W * DPR, H * DPR); let g = bg.getContext('2d'); g.scale(DPR, DPR);
       let gr = g.createLinearGradient(0, 0, 0, H);
       gr.addColorStop(0, '#0b4a6a'); gr.addColorStop(0.18, '#06324e'); gr.addColorStop(0.5, '#031a2e'); gr.addColorStop(0.85, '#020b16'); gr.addColorStop(1, '#01050b');

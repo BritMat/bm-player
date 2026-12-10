@@ -220,9 +220,7 @@ class BMPlayer {
    * module so its getReason() can say something useful.
    */
   async _initLiteMode(){
-    // 1. Quick path — the boot script already decided.
-    const bootLite = (window.__BM_LITE__ === true);
-    // 2. Authoritative path — ask the main process for build flag + perf info.
+    // Ask the main process for the build flag and perf info.
     try {
       const info = await this.api?.app?.perfInfo?.();
       if (info?.liteBuild) { liteMode.setEnvFlag(1); document.documentElement.classList.add('lite-build'); }   // no effects choice there (v3.32.0)

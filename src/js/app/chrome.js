@@ -103,7 +103,6 @@ export default class ChromeFeature {
     document.querySelectorAll('.sidebar-btn[data-dest]').forEach(b=>b.classList.toggle('active',b.dataset.dest===dest));
     el('welcome-screen')?.classList.remove('active');el('player-view')?.classList.remove('active');
     document.querySelectorAll('.dashboard-view').forEach(v=>v.classList.remove('active'));
-    let welcomeVisible=false;
     if(dest==='video'){
       // Audio playing + Video tab used to KILL the track. Now it promotes the
       // audio to the full-screen visualiser instead — the track keeps playing.
@@ -131,7 +130,7 @@ export default class ChromeFeature {
       document.body.classList.remove('audio-viz');
       // Only show player-view if actual VIDEO content is playing (not audio-only)
       if(this.isPlaying && this._hasVideo) el('player-view')?.classList.add('active');
-      else { el('welcome-screen')?.classList.add('active'); welcomeVisible=true; }
+      else { el('welcome-screen')?.classList.add('active'); }
     }
     else if(dest==='images') el('gallery-view')?.classList.add('active');
     else if(dest==='music'){

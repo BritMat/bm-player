@@ -14,7 +14,7 @@
  * itself, Android 12 and later may not ask again.
  */
 import { call, on, has, info } from './m-android.js';
-import { $, toast, sheet, closeSheet } from './m-ui.js';
+import { $, toast, sheet } from './m-ui.js';
 
 const DAY = 24 * 3600 * 1000;
 const ls = (k, v) => {

@@ -32,7 +32,6 @@ const pdflib = () => window.PDFLib ? Promise.resolve(window.PDFLib)
 const libFailed = (what, e) => { console.error('[PDFViewer]', e); alert(`The ${what} could not be loaded: ${e?.message || e}`); };
 
 export class PDFViewer{constructor(api){this.api=api;this.pdfDoc=null;this.pageNum=1;this.scale=1.4;this.fitScale=1.4;this.rendering=false;this._sr=[];this._si=-1;
-    console.log('[PDFViewer] Initialized, API:', !!api);
     this.filePath=null;this.pageRotations={};this.deletedPages=new Set();this.pageOrder=[];
     this.annotations={};this.annotateMode=false;this._pendingStamp=null;
     this._wire();this._wireEdit();}
