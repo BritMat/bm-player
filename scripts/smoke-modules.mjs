@@ -571,6 +571,26 @@ async function main() {
     } finally { document.createElement = realCreate; window.requestIdleCallback = realIdle; localStorage.removeItem('bm_gl_renderer'); }
   });
 
+  // v3.69.0: when the fox, a scene or the fluid made a WebGL context, the name is read from it, and Lite mode makes none of its own
+  await step('performance info: the graphics card read from a context the app made, with no context made only to ask', async () => {
+    const { liteMode } = await load('src/js/modules/lite-mode.js');
+    const { noteGL, glNoted } = await load('src/js/util.js');
+    const L = liteMode.constructor, realCreate = document.createElement.bind(document);
+    const realIdle = window.requestIdleCallback, later = [];
+    let made = 0;
+    document.createElement = t => { if (t === 'canvas') { made++; return { getContext: () => null }; } return realCreate(t); };
+    window.requestIdleCallback = f => later.push(f);
+    try {
+      localStorage.removeItem('bm_gl_renderer');
+      noteGL({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => 'Shared Card 1' });
+      if (glNoted() !== 'Shared Card 1' || localStorage.getItem('bm_gl_renderer') !== 'Shared Card 1') throw new Error('the name was not read from the context: ' + glNoted());
+      const a = new L();
+      if (a.detectPerfInfo().webglRenderer !== 'Shared Card 1') throw new Error('the start did not have it');
+      later.splice(0).forEach(f => f()); await new Promise(r => setTimeout(r, 4200));   // the kept name is asked about again 4 s after the app is idle
+      if (made !== 0 || a.detectPerfInfo().webglRenderer !== 'Shared Card 1') throw new Error(`${made} contexts made only to ask, name ${a.detectPerfInfo().webglRenderer}`);
+    } finally { document.createElement = realCreate; window.requestIdleCallback = realIdle; localStorage.removeItem('bm_gl_renderer'); }
+  });
+
   // ── v3.59.0: picture quality, where the sound goes, what each film keeps ──
   const fakeMpv = () => { const said = []; return { said, cmd: (c, k, v) => { said.push([c, k, v]); return Promise.resolve(null); } }; };
   await step('picture quality: auto is Fast in Lite and Balanced elsewhere, each preset says its scalers to mpv', async () => {
