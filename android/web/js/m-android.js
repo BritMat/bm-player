@@ -348,6 +348,16 @@ const MOCK = {
   },
   background () {},
   exit () {},
+  // v3.69.0: the Tools tab's saving into Downloads (Downloads.java), here kept in the page for the checks
+  saveBegin (name, mime) { const id = 'm' + Date.now() + Math.random().toString(36).slice(2, 6); (window.__bmSaving = window.__bmSaving || {})[id] = { name, mime, parts: [] }; return id; },
+  saveChunk (id, b64) { const f = window.__bmSaving?.[id]; if (!f) return false; f.parts.push(b64); return true; },
+  saveEnd (id) {
+    const f = window.__bmSaving?.[id]; if (!f) return JSON.stringify({ error: 'the file was not started' });
+    delete window.__bmSaving[id];
+    const size = f.parts.reduce((n, p) => n + atob(p).length, 0);
+    (window.__bmSaved = window.__bmSaved || []).push({ name: f.name, mime: f.mime, size, first: f.parts.length ? atob(f.parts[0]).slice(0, 8) : '' });
+    return JSON.stringify({ ok: true, name: f.name, where: 'Download/BM Player', size });
+  },
 };
 const bridge = real || MOCK;
 

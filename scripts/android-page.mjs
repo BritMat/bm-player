@@ -1409,6 +1409,43 @@ try {
   await page.tap('#nav button[data-tab="home"]');
   }
 
+  // v3.69.0: the tabs shown chosen in Settings, TV off until switched on, a bar that slides when
+  // there are more than six, and the Tools tab with the tools that work in the page
+  step = 'tabs and tools';
+  console.log('\n' + step);
+  {
+  const bar = () => ev(() => { const n = document.getElementById('nav'); return { tabs: [...n.querySelectorAll('button[data-tab]')].filter(b => !b.hidden).map(b => b.dataset.tab), compact: n.classList.contains('compact'), slides: n.scrollWidth > n.clientWidth + 2, more: n.classList.contains('more-r') || n.classList.contains('more-l') }; });
+  let b = await bar();
+  ok(b.tabs.join() === 'home,music,videos,photos,games,tools,settings', 'the bar has Tools and no TV until it is switched on: ' + b.tabs.join());
+  ok(b.compact && b.slides && b.more, 'with seven tabs it is compact, slides sideways, and fades where more wait: ' + JSON.stringify(b));
+  ok(await ev(() => { const on = [...document.querySelectorAll('#nav button')].filter(x => !x.hidden); return on.every(x => x.querySelector('.nav-ico')); }), 'each tab keeps its icon');
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await until(() => [...document.querySelectorAll('#st-tabs [data-tab-switch]')].map(c => c.dataset.tabSwitch + ':' + c.checked).join() === 'music:true,videos:true,photos:true,tv:false,games:true,tools:true'), 'Settings, Tabs: a switch for each tab but Home and Settings, TV off');
+  ok(await ev(() => { const n = document.getElementById('nav'), on = n.querySelector('button.on'), r = on.getBoundingClientRect(), w = n.getBoundingClientRect(); return r.left >= w.left - 1 && r.right <= w.right + 1; }), 'the tab open is in view on the bar');
+  await page.tap('#st-tabs [data-tab-switch="tv"]');
+  ok(await until(() => !document.querySelector('#nav button[data-tab="tv"]').hidden && JSON.parse(localStorage.getItem('bm_m_tabs') || '{}').tv === true), 'TV switched on: its tab is on the bar, and kept');
+  await page.tap('#st-tabs [data-tab-switch="games"]');
+  ok(await until(() => document.querySelector('#nav button[data-tab="games"]').hidden), 'Games switched off: its tab is gone');
+  await page.tap('#st-tabs [data-tab-switch="games"]');
+  await page.tap('#st-tabs [data-tab-switch="tv"]');
+  ok(await until(() => document.querySelector('#nav button[data-tab="tv"]').hidden && !document.querySelector('#nav button[data-tab="games"]').hidden), 'and back as they were');
+  await page.tap('#nav button[data-tab="tools"]');
+  ok(await until(() => document.querySelectorAll('#tools-list .tl-tile').length > 40, null, 10000), `the Tools tab lists its tools (${await ev(() => document.querySelectorAll('#tools-list .tl-tile').length)})`);
+  ok(await ev(() => !document.querySelector('#tools-list [data-id="convertVideo"]') && !document.querySelector('#tools-list [data-id="screenRecord"]') && !!document.querySelector('#tools-list [data-id="qr"]') && !!document.querySelector('#tools-list [data-id="pdfMerge"]')), 'only those that work on the phone: no video conversion or screen recording, QR codes and PDFs there');
+  ok(await ev(() => getComputedStyle(document.querySelector('#tools-list .tl-tile')).borderRadius !== '0px'), 'with the tools\' own styles, loaded when the tab opened');
+  await page.fill('#tools-search', 'qr');
+  ok(await until(() => document.querySelector('#tools-list .tl-tile')?.dataset.id === 'qr'), 'a search finds the QR code first');
+  await page.tap('#tools-list .tl-tile[data-id="qr"]');
+  ok(await until(() => !document.getElementById('tools-open').hidden && !!document.querySelector('#tools-panel canvas, #tools-panel svg, #tools-panel img'), null, 8000), 'the QR code tool opens and draws one');
+  ok(await ev(() => !document.activeElement || !document.activeElement.matches('input, textarea')), 'with no field focused, so the keyboard stays down');
+  const saveBtn = await ev(() => { const b = [...document.querySelectorAll('#tools-panel button')].find(x => /PNG/.test(x.textContent)); if (b) b.click(); return !!b; });
+  ok(saveBtn && await until(() => window.__bmSaved?.some(f => /\.png$/.test(f.name) && f.mime === 'image/png' && f.first.startsWith('\x89PNG') && f.size > 100)), 'its PNG is saved into Downloads, sent to Android in pieces: ' + JSON.stringify(await ev(() => window.__bmSaved)));
+  ok(await until(() => /Saved in Download\/BM Player/.test(document.getElementById('toast').textContent)), 'and it says where');
+  await ev(() => window.BMNative.back());
+  ok(await until(() => document.getElementById('tools-open').hidden && !document.getElementById('tools-home').hidden), 'Back goes from the tool to the list');
+  await page.tap('#nav button[data-tab="home"]');
+  }
+
   // v3.48.0: the page started again lighter, after Android stopped its
   // process three times in a few minutes (MainActivity.restartPage)
   step = 'started lighter';

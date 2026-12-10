@@ -115,6 +115,11 @@ const FROM_DESKTOP = [
   'js/modules/opra-db.js', 'vendor/opra/opra-logo.png', 'vendor/opra/NOTICE.txt',
   // v3.68.0: the parametric equaliser on the phone
   'js/modules/peq.js',
+  // v3.69.0: the Tools tab, the tools that work in the page, and what they load
+  'js/dash/tools.js', 'js/tools/catalogue.js', 'js/tools/ui.js', 'js/tools/media.js', 'js/tools/images.js', 'js/tools/pdf.js', 'js/tools/files.js',
+  'js/tools/text.js', 'js/tools/regex-worker.js', 'js/tools/colour.js', 'js/tools/make.js', 'js/tools/numbers.js', 'js/lazy.js', 'css/tools.css',
+  'vendor/pdf-lib.min.js', 'vendor/js-yaml/js-yaml.mjs', 'vendor/js-yaml/LICENSE.txt', 'vendor/qrcode-generator/qrcode.mjs', 'vendor/qrcode-generator/LICENSE.txt',
+  'vendor/eff-wordlist/eff-large.js', 'vendor/eff-wordlist/NOTICE.txt',
   'js/play/sfx.js', 'js/play/fox-play.js', 'js/play/fox-voice.js', 'js/play/flow-toy.js', 'js/play/slice-game.js',
   // v3.67.0: the fox's friends and the blind box
   'js/play/pet-picker.js', 'js/pets/index.js', 'js/pets/puppy-mesh.js', 'js/pets/kitten-mesh.js', 'js/pets/bunny-mesh.js', 'js/pets/panda-mesh.js',

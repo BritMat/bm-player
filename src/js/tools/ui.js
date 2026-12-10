@@ -102,7 +102,7 @@ export async function save (name, data, ctx, filters) {
   if (tl?.save) {
     const r = await tl.save(name, bytes, filters);
     if (r?.error) { ctx?.osd?.('Not saved: ' + r.error); return null; }
-    if (r?.path) ctx?.osd?.('Saved ' + fmtBytes(r.size));
+    if (r?.path && !r.said) ctx?.osd?.('Saved ' + fmtBytes(r.size));   // v3.69.0: the phone says where itself
     return r;
   }
   const a = h('a', { href: URL.createObjectURL(new Blob([bytes])), download: name });

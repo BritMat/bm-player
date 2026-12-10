@@ -158,6 +158,27 @@
     </div>
   </section>
 
+  <!-- v3.69.0: the Tools tab, the desktop's (dash/tools.js, tools/*.js), the tools that work in the page (m-tools.js) -->
+  <section class="m-view hidden" id="v-tools" data-tab="tools">
+    <div id="tools-view" class="m-tools">
+      <div class="tools-home" id="tools-home">
+        <header class="m-top"><h1 class="m-h1">Tools</h1></header>
+        <div class="tools-bar">
+          <input class="tl-in tools-search" id="tools-search" type="search" placeholder="Find a tool: pdf, qr, password…" aria-label="Find a tool" autocomplete="off" spellcheck="false">
+          <div class="tools-cats" id="tools-cats" role="tablist" aria-label="Groups"></div>
+        </div>
+        <div class="tools-scroll m-scroll" id="tools-list"></div>
+      </div>
+      <div class="tools-open" id="tools-open" hidden>
+        <div class="tools-open-bar">
+          <button class="m-ib tools-back" id="tools-back" type="button" data-icon="left" aria-label="All tools"></button>
+          <div class="tools-open-t"><h3 id="tools-open-title"></h3><span id="tools-open-sub"></span></div>
+        </div>
+        <div class="tools-scroll m-scroll"><div class="tools-panel" id="tools-panel"></div></div>
+      </div>
+    </div>
+  </section>
+
   <section class="m-view hidden" id="v-photos" data-tab="photos">
     <header class="m-top">
       <h1 class="m-h1">Photos</h1>
@@ -189,6 +210,10 @@
       <div class="st-card">
         <div class="st-row st-col"><span class="st-label">Theme</span><div class="st-themes" id="st-themes"></div></div>
       </div>
+
+      <!-- v3.69.0: which tabs the bottom bar shows (m-tabs.js). TV is off until switched on here. -->
+      <h2 class="st-h">Tabs</h2>
+      <div class="st-card" id="st-tabs"></div>
 
       <h2 class="st-h">Playback</h2>
       <div class="st-card">
@@ -282,7 +307,9 @@
     <button type="button" data-tab="music"><span class="nav-ico" data-icon="music"></span><span class="nav-lbl">Music</span></button>
     <button type="button" data-tab="videos"><span class="nav-ico" data-icon="video"></span><span class="nav-lbl">Videos</span></button>
     <button type="button" data-tab="photos"><span class="nav-ico" data-icon="images"></span><span class="nav-lbl">Photos</span></button>
+    <button type="button" data-tab="tv" hidden><span class="nav-ico" data-icon="tv"></span><span class="nav-lbl">TV</span></button>
     <button type="button" data-tab="games"><span class="nav-ico" data-icon="games"></span><span class="nav-lbl">Games</span></button>
+    <button type="button" data-tab="tools"><span class="nav-ico" data-icon="tools"></span><span class="nav-lbl">Tools</span></button>
     <button type="button" data-tab="settings"><span class="nav-ico" data-icon="settings"></span><span class="nav-lbl">Settings</span></button>
   </nav>
 </div>
