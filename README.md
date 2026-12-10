@@ -148,7 +148,11 @@ read by BM Player's built-in updater. You don't need to download them.
   into Download/BM Player. Settings, Tabs chooses which tabs the bottom
   bar shows, and with more than six the bar is compact: icons, the name
   only under the tab that is open, and it slides sideways, faded at an
-  edge where more tabs wait.
+  edge where more tabs wait. The PC lost about 600 lines nothing used,
+  among them an "Auto-resume playback" box in Settings that did nothing
+  (films carry on where they were left by themselves). A closed side
+  panel is no longer laid out with the window, which made the page ready
+  about a tenth sooner here.
 - Your room and your headphones (3.68.0). A parametric equaliser over the
   fifteen bands, on the PC and the phone: peaks, shelves, low and high
   passes and notches at any frequency and width, with AutoEq's
