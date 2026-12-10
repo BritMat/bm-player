@@ -184,7 +184,8 @@ try {
       if (k) { await t('touchEnd'); await sleep(500); head = await spot('head'); if (!head) break; }
       await t('touchStart', head[0] - 40, head[1]);
       for (let i = 0; i <= 16; i++) { await t('touchMove', head[0] - 40 + i * 5, head[1] + (i % 2)); await sleep(30); }
-      leaned = await ev(() => window.__bmHome.fox._state.pet > 0.3);
+      // the hand still on it, a moment for the lean to show on a slow machine (CI's Linux runner)
+      leaned = await until(() => window.__bmHome.fox._state.pet > 0.3, null, 1500);
     }
     ok(leaned, 'stroking it: it leans into the hand, eyes half shut');
     await t('touchEnd');
@@ -953,6 +954,7 @@ try {
     { const c = await page.context().newCDPSession(page); const t = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
       await t('touchStart', 330, 450); for (let i = 1; i <= 10; i++) { await t('touchMove', 330 - i * 25, 452); await sleep(16); } await t('touchEnd'); }
     ok(await until(() => document.getElementById('iv-count').textContent === '2 / 3'), 'a swipe goes to the next one');
+    await sleep(400);   // the slide settled, so the tap is not taken as part of the swipe
     await page.tap('#iv-share');
     ok(await until(() => /^\/media\/image\/30\d$/.test(window.__bmSharedFile?.[0] || '')), 'Share sends the picture itself');
     await page.tap('#iv-fav');
