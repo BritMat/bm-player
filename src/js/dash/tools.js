@@ -14,7 +14,7 @@ import { GROUPS, TOOLS, find } from '../tools/catalogue.js';
 import { h } from '../tools/ui.js';
 
 export class ToolsDash {
-  /** api: window.api (absent on the phone). o: { osd(text, ms), openFile(path), app (true in the desktop app) }. */
+  /** api: window.api (on the phone only its save). o: { osd(text, ms), openFile(path), app (true in the desktop app), touch (the phone: no focus moved, which brings up its keyboard) }. */
   constructor (api, o = {}) {
     this.api = api || null;
     this.o = o;
@@ -97,7 +97,7 @@ export class ToolsDash {
       console.error('[BM Player] the tool could not open:', e);
       this.panel.append(h('p', { class: 'tl-status bad', text: 'This tool could not open: ' + (e.message || e) }));
     }
-    this.panel.querySelector('input, textarea, select, .tl-drop, button')?.focus({ preventScroll: true });
+    if (!this.o.touch) this.panel.querySelector('input, textarea, select, .tl-drop, button')?.focus({ preventScroll: true });   // v3.69.0: not on the phone, where a focused field brings up the keyboard
     return true;
   }
 
@@ -107,7 +107,7 @@ export class ToolsDash {
     this._stop();
     this.panel.innerHTML = '';
     this.open.hidden = true; this.home.hidden = false;
-    this.search.focus({ preventScroll: true });
+    if (!this.o.touch) this.search.focus({ preventScroll: true });
   }
 
   /** The tab was left: a tool keeps going (a conversion runs on), nothing to do. */

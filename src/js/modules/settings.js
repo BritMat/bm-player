@@ -155,16 +155,5 @@ class Settings {
   }
 }
 
-// mpv expects color as "R/G/B/A" floats in 0..1, not hex.
-function hexToMpvRgba(hex) {
-  if (!hex || !hex.startsWith('#')) return '1.0/1.0/1.0/1.0';
-  let h = hex.slice(1);
-  if (h.length === 3) h = h.split('').map(c => c + c).join('');
-  const r = parseInt(h.slice(0, 2), 16) / 255;
-  const g = parseInt(h.slice(2, 4), 16) / 255;
-  const b = parseInt(h.slice(4, 6), 16) / 255;
-  return `${r.toFixed(3)}/${g.toFixed(3)}/${b.toFixed(3)}/1.0`;
-}
-
 export const settings = new Settings();
 export default settings;

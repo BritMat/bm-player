@@ -7,7 +7,7 @@
  * made from the password by PBKDF2 (SHA-256, 600 000 rounds), the file's
  * name inside it. The password is never kept.
  */
-import { h, field, row, input, area, select, buttons, drop, status, fmtBytes, save, saveMany, baseName, copy, facts } from './ui.js';
+import { h, field, row, input, area, select, buttons, drop, status, fmtBytes, save, saveMany, copy, facts } from './ui.js';
 
 // ── checksums ──────────────────────────────────────────────────────
 /** MD5 of bytes, as hex. Exported for the checks. */
@@ -127,9 +127,9 @@ export function zipMake (p, ctx) {
     }, { primary: true }], ['Start again', () => { files = []; list.innerHTML = ''; }]));
 }
 export function zipOpen (p, ctx) {
-  const list = h('div', { class: 'tl-table' }), say = status(); let entries = [], zipName = 'zip';
+  const list = h('div', { class: 'tl-table' }), say = status(); let entries = [];
   p.append(drop({ accept: '.zip,application/zip', label: 'Drop a ZIP file here', onFiles: async ([f]) => {
-    list.innerHTML = ''; zipName = baseName(f.name);
+    list.innerHTML = '';
     try {
       entries = readZip(new Uint8Array(await f.arrayBuffer())).filter(e => !e.folder);
       for (const e of entries) list.append(h('div', { class: 'tl-tr' }, h('span', { text: e.name }), h('span', { text: fmtBytes(e.size) }), h('button', { type: 'button', class: 'dash-action-btn st-quiet', text: 'Save', onclick: async () => { try { await save(e.name.split('/').pop(), await e.read(), ctx); } catch (er) { say.say(er.message, 'bad'); } } })));

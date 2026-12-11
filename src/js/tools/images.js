@@ -6,7 +6,7 @@
  * picture's own bytes are kept as they are, so nothing is lost. The way a
  * camera said to turn the picture is kept, so it still stands up.
  */
-import { h, field, row, input, select, check, buttons, drop, status, fmtBytes, save, saveMany, imageOf, canvasBlob, baseName, copy, facts } from './ui.js';
+import { h, field, row, input, select, check, buttons, drop, status, fmtBytes, save, saveMany, imageOf, canvasBlob, baseName, copy } from './ui.js';
 
 const TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
 const extFor = f => /png$/i.test(f.type) ? 'png' : /webp$/i.test(f.type) ? 'webp' : 'jpg';

@@ -383,7 +383,10 @@ if (PART === 'a') {
       const before = { reader: !!window.pdfjsLib, editor: !!window.PDFLib };
       bmApp.switchDest('pdf');
       const v = await bmApp.part('pdf');
+      // v3.68.0: no empty white page before a PDF is open
+      const page0 = getComputedStyle(document.getElementById('pdf-canvas-scroller')).display;
       await v.load(src);
+      const page1 = getComputedStyle(document.getElementById('pdf-canvas-scroller')).display;
       await wait(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '3');
       const read = { pages: v.pdfDoc?.numPages, shown: document.getElementById('pdf-total')?.textContent,
         worker: window.pdfjsLib?.GlobalWorkerOptions?.workerSrc, editor: !!window.PDFLib };
@@ -394,8 +397,10 @@ if (PART === 'a') {
       await wait(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '2');
       const p1 = await v.pdfDoc?.getPage(1), p2 = await v.pdfDoc?.getPage(2);
       const text = async p => (await p?.getTextContent())?.items?.map(i => i.str).join(' ').trim();
-      return { before, read, saved, back: { pages: v.pdfDoc?.numPages, turned: p1?.rotate, first: await text(p1), second: await text(p2) } };
+      return { before, read, saved, page0, page1, back: { pages: v.pdfDoc?.numPages, turned: p1?.rotate, first: await text(p1), second: await text(p2) } };
     }, { src, out });
+    if (r.page0 !== 'none') throw new Error('the PDF tab shows a page before a PDF is open: ' + r.page0);
+    if (r.page1 === 'none') throw new Error('the PDF tab hides the page of an open PDF');
     if (r.before.reader || r.before.editor) throw new Error('a PDF library was loaded before any PDF was opened: ' + JSON.stringify(r.before));
     if (r.read.pages !== 3 || r.read.shown !== '3') throw new Error('the PDF was not read: ' + JSON.stringify(r.read));
     if (r.read.worker !== 'vendor/pdf.worker.min.js') throw new Error('pdf.js has no worker set: ' + r.read.worker);
@@ -403,6 +408,87 @@ if (PART === 'a') {
     if (!r.saved.editor || !fs.existsSync(out)) throw new Error('the PDF was not saved: ' + JSON.stringify(r.saved));
     if (r.back.pages !== 2 || r.back.turned !== 90 || r.back.first !== 'One' || r.back.second !== 'Three') throw new Error('the saved PDF is not the edited one: ' + JSON.stringify(r.back));
     console.log(`      (read 3 pages, turned the first, took out the second, saved and read back: ${JSON.stringify(r.back)})`);
+  });
+
+  // v3.68.0: the Tools tab's PDF tools in the PDF tab, starting with the open
+  // PDF, its edits included, and the image tools under Edit in the Images
+  // tab, for the picture shown and for the pictures of the folder, each read
+  // only at its turn.
+  await step('the PDF tab\'s PDF tools start with the open PDF, edits and all, and the Images tab\'s Edit with its pictures', async () => {
+    const src = path.join(FIX, 'tools four pages.pdf'), pics = [path.join(FIX, 'red square.png'), path.join(FIX, 'blue square.png')];
+    writePdf(src, ['Alpha', 'Beta', 'Gamma', 'Delta']);
+    writePng(pics[0], 64, 64, () => [220, 30, 40]);
+    writePng(pics[1], 80, 48, () => [30, 60, 210]);
+    const HELP = `window.__w = async (f, ms = 10000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await new Promise(z => setTimeout(z, 50)); return f(); };
+      window.__sheet = () => document.querySelector('.tl-sheet:not([hidden])');
+      window.__pick = id => [...document.querySelectorAll('.tl-menu .tl-menu-it')].find(b => b.dataset.tool === id).click();`;
+    await page.evaluate(HELP);
+    // the PDF tab: an edit not saved, then the text tool from its PDF tools
+    const r = await page.evaluate(async src => {
+      const out = {};
+      bmApp.switchDest('pdf');
+      const v = await bmApp.part('pdf');
+      await v.load(src);
+      await __w(() => v.pdfDoc && document.getElementById('pdf-total')?.textContent === '4');
+      v.pageNum = 2; v._deletePage();                      // the tool must get this edit
+      document.getElementById('btn-pdf-tools').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.pdfMenu = [...document.querySelectorAll('.tl-menu .tl-menu-name')].map(e => e.textContent);
+      out.expanded = document.getElementById('btn-pdf-tools').getAttribute('aria-expanded');
+      __pick('pdfText');
+      await __w(() => __sheet()?.querySelector('textarea')?.value);
+      out.title = __sheet()?.querySelector('.tl-sheet-title')?.textContent;
+      out.text = __sheet()?.querySelector('textarea')?.value;
+      out.dropName = __sheet()?.querySelector('.tl-drop-name')?.textContent;
+      return out;
+    }, src);
+    await shot('pdf-tools');
+    // Escape closes it. Then the Images tab: Edit for the folder's pictures, and Edit in the viewer for one
+    Object.assign(r, await page.evaluate(async pics => {
+      const out = {};
+      __sheet().querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.closed = !__sheet();
+      bmApp.switchDest('images');
+      const g = await bmApp.part('gallery');
+      g.images = pics.map((p, i) => ({ path: p, name: p.split(/[\\/]/).pop(), dir: '', size: 0, mtime: i, added: i }));
+      g._render();
+      document.getElementById('btn-gallery-edit').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.galleryMenu = [...document.querySelectorAll('.tl-menu .tl-menu-h, .tl-menu .tl-menu-name')].map(e => e.textContent);
+      __pick('imageConvert');
+      await __w(() => __sheet()?.querySelector('.tl-drop-name')?.textContent);
+      out.convertDrop = __sheet()?.querySelector('.tl-drop-name')?.textContent;
+      __sheet().querySelector('.tl-sheet-x').click();
+      g._openLB(g._sorted().findIndex(i => /blue/.test(i.name)));
+      document.getElementById('lb-edit').click();
+      await __w(() => document.querySelector('.tl-menu'));
+      out.viewerMenu = [...document.querySelectorAll('.tl-menu .tl-menu-name')].map(e => e.textContent);
+      __pick('imageColours');
+      await __w(() => __sheet()?.querySelectorAll('.tl-swatch').length);
+      out.swatches = [...(__sheet()?.querySelectorAll('.tl-swatch b') || [])].map(e => e.textContent);
+      return out;
+    }, pics));
+    await shot('images-edit');
+    Object.assign(r, await page.evaluate(() => {
+      // keys in the sheet are its own: an "s" typed there does not start the viewer's slideshow
+      const g = window.bmGallery;
+      (__sheet()?.querySelector('select, input') || __sheet())?.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+      const out = { slideshow: !!g._slideshow };
+      __sheet()?.querySelector('.tl-sheet-x')?.click();
+      g._closeLB();
+      return out;
+    }));
+    if (r.pdfMenu.length !== 7 || r.pdfMenu[0] !== 'Split this PDF' || r.expanded !== 'true') throw new Error('the PDF tools menu: ' + JSON.stringify([r.pdfMenu, r.expanded]));
+    if (r.title !== 'This PDF as text') throw new Error('the sheet is called ' + r.title);
+    if (!/Alpha/.test(r.text) || /Beta/.test(r.text) || !/Delta/.test(r.text)) throw new Error('the text tool did not get the edited PDF: ' + JSON.stringify(r.text));
+    if (!/edited/.test(r.dropName || '')) throw new Error('the tool\'s file is not named as edited: ' + r.dropName);
+    if (!r.closed) throw new Error('Escape did not close the tool');
+    if (r.galleryMenu[0] !== 'The 2 pictures shown' || !r.galleryMenu.includes('Convert or compress them') || !r.galleryMenu.includes('Make a PDF of them')) throw new Error('the Gallery\'s Edit menu: ' + JSON.stringify(r.galleryMenu));
+    if (!/^2 files/.test(r.convertDrop || '')) throw new Error('Convert did not get the two pictures: ' + r.convertDrop);
+    if (!r.viewerMenu.includes('Resize it') || !r.viewerMenu.includes('Its colours')) throw new Error('the viewer\'s Edit menu: ' + JSON.stringify(r.viewerMenu));
+    if (!r.swatches.some(t => /#1e3cd2/i.test(t))) throw new Error('the colours tool did not read the blue picture from disk: ' + JSON.stringify(r.swatches));
+    if (r.slideshow) throw new Error('a key typed in the tool reached the picture viewer');
+    console.log(`      (PDF: ${r.pdfMenu.length} tools, its text with the deleted page left out; Gallery: ${r.galleryMenu.length - 2} tools; the blue picture's colour read from disk)`);
   });
 
   await step('every theme in the picker changes the chrome, not just a token', async () => {
@@ -470,8 +556,11 @@ if (PART === 'a') {
       const time = document.getElementById('mh-time');
       const out = { scene: window.__bmScene?.def?.id, cost: window.__bmScene?.cost?.(), num, icoHidden: !shown(ico), font: getComputedStyle(document.body).fontFamily,
         clock: shown(time) && /^\d\d:\d\d$/.test(time.textContent), foxAtHome: shown(fox), modes: [...document.querySelectorAll('#welcome-modes button')].map(b => b.dataset.m) };
+      const bar = document.getElementById('pet-bar'), box = e => e.getBoundingClientRect();
+      out.barAtHome = shown(bar);   // v3.68.0: the friend's picker went on showing with the friend hidden
       await window.bmApp.setPlayMode('pet'); await wait(400);
       out.foxInPet = shown(fox); out.skyInPet = shown(document.getElementById('scene-canvas')); out.restInPet = !!window.__bmScene?.resting;
+      { const f = box(fox), b = box(bar); out.barInPet = { shown: shown(bar), under: b.top >= f.top + f.height * 0.5 && b.top < f.bottom + 120, centred: Math.abs((b.left + b.width / 2) - (f.left + f.width / 2)) < 30 }; }
       await window.bmApp.setPlayMode('fox'); await wait(400);
       window.bmApp.applyTheme('modern-dawn'); await wait(900);
       const c = document.getElementById('scene-canvas').getBoundingClientRect(), w = ws.getBoundingClientRect();
@@ -487,6 +576,8 @@ if (PART === 'a') {
     if (r.foxAtHome) throw new Error('the fox is in front of the scene');
     if (r.modes.join() !== 'fox,pet' && !r.modes.join().startsWith('fox,pet,')) throw new Error('the modes are ' + r.modes.join());
     if (!r.foxInPet || r.skyInPet || !r.restInPet) throw new Error('Fox mode does not show the fox alone with the sky resting: ' + JSON.stringify(r));
+    if (r.barAtHome) throw new Error('the friend\'s picker shows on Modern\'s Home with no friend there');
+    if (!r.barInPet.shown || !r.barInPet.under || !r.barInPet.centred) throw new Error('in the friend\'s mode its picker is not under it: ' + JSON.stringify(r.barInPet));
     if (r.dawn.l < 20 || r.dawn.t < 20 || r.dawn.w > r.dawn.ww - 40 || r.dawn.clock) throw new Error('Modern Dawn\'s print is not in a mount: ' + JSON.stringify(r.dawn));
     if (r.after.scene && r.after.scene !== null && /has-scene/.test(r.after.cls)) throw new Error('Dark kept the sky: ' + JSON.stringify(r.after));
     console.log(`      (the sky drew ${r.cost?.frames ?? 0} frames)`);
@@ -663,7 +754,6 @@ if (PART === 'a') {
       // media, in mpv: a song to MP3, and a GIF from the video
       out.caps = await window.api.tools.caps();
       const runJob = job => new Promise(async res => {
-        const prog = [];
         const r = await window.api.tools.run(job);
         if (r.error) return res({ error: r.error });
         const iv = setInterval(async () => {}, 1000);
@@ -1205,7 +1295,7 @@ if (PART === 'b') {
   await step('Video tab shows the visualiser with its buttons clear of the controls', async () => {
     const g = await page.evaluate(async () => {
       bmApp.switchDest('video'); await new Promise(r => setTimeout(r, 500));
-      const ov = document.querySelector('.viz-overlay'), bar = document.getElementById('controls-bar');
+      const ov = document.querySelector('.viz-overlay');
       const btn = document.getElementById('viz-btn-play').getBoundingClientRect();
       const top = document.elementFromPoint(btn.x + btn.width / 2, btn.y + btn.height / 2);
       return { viz: document.body.classList.contains('audio-viz'), shown: getComputedStyle(ov).display !== 'none', hit: top && (top.id || top.className) };
@@ -1984,7 +2074,7 @@ if (PART === 'c') {
         return { share: n / ((W / 2) * (H / 2)), edges };
       };
       const el2 = bmMusic.engine.el; el2.loop = true;
-      for (const [style, key, list] of [['neon', '_neon', 'p'], ['bubbles', '_bub', 'b'], ['particles', '_pt', 'p']]) {
+      for (const [style, key] of [['neon', '_neon'], ['bubbles', '_bub'], ['particles', '_pt']]) {
         // Sound first (v3.33.0): playing, and loud enough to be heard, before
         // a style is judged on what it draws.
         if (el2.paused) await el2.play().catch(() => {});
@@ -2098,7 +2188,7 @@ if (PART === 'c') {
         const d = x.getImageData(0, 0, 64, 36).data; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 30) lit++;
       }
       // v3.36.0: in the screen's own pixels (times the size it settled on), and every preset loads
-      const { MD, MD_SCALES } = await import('./js/visualizer.js');
+      const { MD_SCALES } = await import('./js/visualizer.js');
       const size = v._md ? { w: v._mdW, want: v._mdSize()[0], full: Math.round(v.canvas.offsetWidth * devicePixelRatio), share: MD_SCALES[v._mdLevel()] } : null;
       const bad = [];
       if (v._md) for (const n of v._mdNames) { try { const p = v._mdPresets[n](); if (typeof p.init_eqs !== 'function' || typeof p.frame_eqs !== 'function') bad.push(n); } catch (e) { bad.push(n + ': ' + e.message); } }
@@ -2641,7 +2731,6 @@ if (PART === 'd') {
       // the frame itself, sent to the web: it stays where it is
       await f.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => {});
       await page.waitForTimeout(600);
-      const at = await page.evaluate(() => document.querySelector('#games-frame-box iframe').src);
       const now = page.frames().filter(x => x !== page.mainFrame()).map(x => x.url());
       if (now.some(u => /^https?:/.test(u))) throw new Error('the frame went to the web: ' + now.join());
       consoleMsgs.length = kept;   // what Chromium said of each refusal above was asked for
@@ -2989,6 +3078,97 @@ if (PART === 'd') {
     const bareAf = Array.isArray(r.bare.af) ? r.bare.af.length : !!r.bare.af;
     if (bareAf || r.bare.vol !== 100) throw new Error('back to bare bit-perfect: ' + JSON.stringify(r.bare));
     if (!/filters are on/.test(Object.fromEntries(r.path)['Bit-perfect'] || '')) throw new Error('the signal path: ' + JSON.stringify(r.path));
+  });
+
+  // v3.68.0: the parametric equaliser from an AutoEq file, room correction from a WAV (kept in the app's
+  // own folder, with an awkward name), and headphone surround (only for more than two channels): what mpv
+  // is given, what the panel shows, a file of the APO format saved, and mpv still playing sound through all
+  // of them at once (a graph mpv cannot start leaves it with no sound at all).
+  await step('the parametric equaliser, room correction and headphone surround reach mpv, which plays through them', async () => {
+    const ir = path.join(FIX, "room o'k [1], test.wav");
+    {
+      const n = 4800, d = Buffer.alloc(n * 4); d.writeFloatLE(0.5, 96 * 4);
+      const h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(1, 22);
+      h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(32, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+      fs.writeFileSync(ir, Buffer.concat([h, d]));
+    }
+    // a 5.1 film's sound, 4 s: a tone on the front left, a lower one on the right surround
+    const film = path.join(FIX, 'surround 5.1 test.wav');
+    {
+      const n = 48000 * 4, d = Buffer.alloc(n * 6 * 2);
+      for (let i = 0; i < n; i++) { d.writeInt16LE(Math.round(6000 * Math.sin(2 * Math.PI * 440 * i / 48000)), i * 12); d.writeInt16LE(Math.round(4000 * Math.sin(2 * Math.PI * 220 * i / 48000)), i * 12 + 10); }
+      const h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(6, 22);
+      h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 12, 28); h.writeUInt16LE(12, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+      fs.writeFileSync(film, Buffer.concat([h, d]));
+    }
+    const r = await page.evaluate(async ({ ir, song }) => {
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const graph = async () => JSON.stringify(await get('af'));
+      const pause = ms => new Promise(z => setTimeout(z, ms));
+      const out = {};
+      for (let i = 0; i < 50 && !bmApp._ffmpeg; i++) await pause(100);
+      out.ff = bmApp._ffmpeg || '';
+      // v3.68.0: wired when the EQ panel first opens, so it is not built at start
+      out.wiredAtStart = !!bmApp.peq.root;
+      bmApp.openPanel('eq'); out.wiredOnOpen = !!bmApp.peq.root;
+      out.curveDrawn = (() => { const c = document.querySelector('[data-peq-curve]'); return !!c && c.width > 1; })();
+      bmApp.peq.load('# AutoEq\nPreamp: -6.4 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70\nFilter 2: ON PK Fc 3049 Hz Gain 4.2 dB Q 2.02\nFilter 3: ON NO Fc 60 Hz Q 8\nGraphicEQ: 20 -1; 30 -2\n', 'Test headphones');
+      await pause(300);
+      out.peqAf = await graph();
+      out.rows = document.querySelectorAll('#peq .peq-band').length;
+      out.name = document.querySelector('[data-peq-name]')?.textContent;
+      out.msg = document.querySelector('[data-peq-msg]')?.textContent;
+      bmApp.peq.saveFile = async (n, t) => { window.__peqSaved = { n, t }; };
+      document.querySelector('[data-peq-save]').click(); await pause(100);
+      out.saved = window.__peqSaved;
+      out.room = await bmApp.hifi.loadRoom(ir);
+      await pause(300);
+      out.roomAf = await graph();
+      out.roomCur = document.querySelector('[data-room-cur]')?.textContent;
+      out.bad = await window.api.sound.room(song + '.not-there');
+      await bmApp.hifi.setSurround(true);
+      return out;
+    }, { ir, song: GOOD[0], film });
+    // the panel with all three, for a look (the parametric equaliser, then the room and the surround)
+    await page.evaluate(() => { bmApp.openPanel('eq'); document.getElementById('peq')?.scrollIntoView({ block: 'start' }); });
+    await page.waitForTimeout(500); await shot('sound-peq');
+    await page.evaluate(() => document.querySelector('[data-room-cur]')?.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(300); await shot('sound-room');
+    Object.assign(r, await page.evaluate(async ({ film }) => {
+      const mpv = bmApp.api.mpv, get = async k => { const x = await mpv.cmd('get_property', k).catch(() => null); return x && typeof x === 'object' && 'data' in x ? x.data : x; };
+      const graph = async () => JSON.stringify(await get('af'));
+      const pause = ms => new Promise(z => setTimeout(z, ms));
+      const out = {};
+      bmApp.closePanels?.(); document.querySelectorAll('.side-panel.open').forEach(p => p.classList.remove('open'));
+      bmApp._audioCh = 2; bmApp._applyEQ(); await pause(300); out.sur2 = await graph();
+      bmApp._audioCh = 6; bmApp._applyEQ(); await pause(300); out.sur6 = await graph();
+      // mpv plays a 5.1 film's sound with all of them on: its six channels seen, the surround put in by itself
+      bmApp._audioCh = 0;
+      await mpv.cmd('loadfile', film); await pause(400); await mpv.cmd('set_property', 'pause', false);
+      for (let i = 0; i < 50 && !((await get('time-pos')) > 1.2); i++) await pause(100);
+      out.played = { ch: bmApp._audioCh, af: await graph(), aout: await get('audio-out-params'), t: await get('time-pos') };
+      await mpv.cmd('stop');
+      await bmApp.hifi.setSurround(false); await bmApp.hifi.setRoom(null); bmApp.peq.clear(); bmApp._audioCh = 0; bmApp._applyEQ();
+      await pause(300); out.after = await graph();
+      return out;
+    }, { film }));
+    const norm = /^n?([0-9]+)\./.test(r.ff) && +/^n?([0-9]+)\./.exec(r.ff)[1] < 7 ? 'gtype=none' : 'irnorm=-1';
+    if (!r.ff) throw new Error('mpv\'s FFmpeg version was not read');
+    if (r.wiredAtStart || !r.wiredOnOpen || !r.curveDrawn) throw new Error('the parametric equaliser should be wired and drawn when the EQ panel first opens, not at start: ' + JSON.stringify({ atStart: r.wiredAtStart, onOpen: r.wiredOnOpen, drawn: r.curveDrawn }));
+    if (!/lowshelf=f=105:width_type=q:width=0\.7:g=6/.test(r.peqAf) || !/equalizer=f=3049/.test(r.peqAf) || !/bandreject=f=60/.test(r.peqAf) || !/volume=-6\.4dB/.test(r.peqAf)) throw new Error('the parametric equaliser in mpv: ' + r.peqAf.slice(0, 400));
+    if (r.rows !== 3 || !/Test headphones/.test(r.name || '') || !/GraphicEQ/.test(r.msg || '')) throw new Error('the panel: ' + JSON.stringify([r.rows, r.name, r.msg]));
+    if (!/Filter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0\.7/.test(r.saved?.t || '') || !/Preamp: -6\.4 dB/.test(r.saved?.t || '')) throw new Error('the file saved: ' + JSON.stringify(r.saved));
+    if (!r.room || !/[\\/]sound[\\/]room-[0-9a-f]{12}\.wav$/.test(r.room.path) || Math.abs(r.room.peak + 6.02) > 0.1 || r.room.channels !== 1) throw new Error('the room correction kept: ' + JSON.stringify(r.room));
+    if (!/afir=/.test(r.roomAf) || !r.roomAf.includes(norm) || !/amovie=filename=/.test(r.roomAf) || !/irfmt=mono/.test(r.roomAf)) throw new Error('the room correction in mpv (' + norm + '): ' + r.roomAf.slice(0, 500));
+    if (!/one for both speakers/.test(r.roomCur || '') || !/only cuts/.test(r.roomCur || '')) throw new Error('the panel says of the room: ' + r.roomCur);
+    if (r.bad?.ok || !r.bad?.error) throw new Error('a file that is not there was taken: ' + JSON.stringify(r.bad));
+    if (/headphone=/.test(r.sur2) || !/headphone=map=FL\|FR\|FC\|LFE\|BL\|BR\|SL\|SR:hrir=multich/.test(r.sur6)) throw new Error('the surround for 2 and 6 channels: ' + JSON.stringify([r.sur2.slice(0, 200), r.sur6.slice(0, 300)]));
+    if (r.played.ch !== 6 || !/headphone=/.test(r.played.af) || !/afir=/.test(r.played.af)) throw new Error('the 5.1 film\'s graph: ' + JSON.stringify({ ch: r.played.ch, af: r.played.af.slice(0, 300) }));
+    if (!r.played.aout || r.played.aout['channel-count'] !== 2 || !(r.played.t > 1)) throw new Error('mpv did not play through them: ' + JSON.stringify(r.played).slice(0, 400));
+    if (/afir|headphone|bandreject/.test(r.after || '')) throw new Error('not all off after: ' + r.after);
+    console.log(`      (FFmpeg ${r.ff}, so ${norm}; a 5.1 film played ${r.played.t.toFixed(1)} s as two channels through the equaliser, the room and the surround)`);
   });
 
   const HR = path.join(FIX, 'Hi-res');

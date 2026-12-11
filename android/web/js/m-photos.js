@@ -13,7 +13,7 @@ import { lib, loadImages } from './m-library.js';
 import { VList } from './m-list.js';
 import { $, esc, fmtSize, sheet, artBg, onLongPress } from './m-ui.js';
 import { ICONS } from './icons.js';
-import { call, has, permission } from './m-android.js';
+import { call, permission } from './m-android.js';
 import { openSub, closeSub } from './m-sub.js';
 import { openImages } from './m-viewer.js';
 import { startSelect, selecting, toggle, mark, ring, endSelect, shareItems } from './m-select.js';
@@ -168,7 +168,3 @@ function albumMenu (a) {
   if (canDelete()) items.push({ icon: 'trash', label: 'Delete the album', danger: true, note: howMany('image', a.count), action: () => deleteItems('image', lib.images.filter(x => x.folder === a.name), { folder: a.name }) });
   sheet({ title: a.name, sub: `${howMany('image', a.count)}${a.size ? ' · ' + fmtSize(a.size) : ''}`, art: a.thumb, items });
 }
-
-/** For Settings: how many pictures there are. */
-export const photoCount = () => lib.images.length;
-export const canPick = () => has('pickMedia');

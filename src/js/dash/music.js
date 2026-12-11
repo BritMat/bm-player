@@ -71,7 +71,6 @@ export class MusicDash{constructor(api){this.api=api;
   try{ this.folders=JSON.parse(localStorage.getItem('bm_music_folders')||'[]'); }catch(_){ this.folders=[]; }
   if(!Array.isArray(this.folders)) this.folders=[];
   this.tracks=[];this.queue=[];this.queueIdx=-1;this.currentPath=null;this._dur={};this._activePath=null;this.tags={};
-  console.log('[MusicDash] Initialized, API:', !!api);
   this._wire();
   this.folders.forEach(f=>this._addFolder(f));
   if(this.folders.length) this._load(this.folders[0]);

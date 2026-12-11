@@ -26,6 +26,7 @@
  * on the next sharedCanvas(), and its programs are built again.
  */
 import { built } from './gl-build.js';
+import { noteGL } from '../util.js';
 
 const ATTRS = { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' };
 const KINDS = { createTexture: 'deleteTexture', createFramebuffer: 'deleteFramebuffer', createBuffer: 'deleteBuffer',
@@ -46,6 +47,7 @@ export function sharedCanvas () {
   let gl = null;
   try { gl = canvas.getContext('webgl2', ATTRS); } catch (_) {}
   if (!gl) return null;
+  noteGL(gl);
   const me = { canvas, gl, open: null };
   contexts++;
   for (const [make, del] of Object.entries(KINDS)) {

@@ -34,8 +34,20 @@
  *   The device's     each format mpv put to the device in exclusive mode and
  *   answers          the answer (mpv's verbose log, main/mpv.js aoWatch),
  *                    shown in the signal path and read by the laptop check
+ *
+ * v3.68.0, the room and the headphones:
+ *   Room correction  a correction filter's impulse response (a WAV from REW
+ *                    and the like), read and kept by main/sound-files.js,
+ *                    applied by convolution to films and songs, the sound
+ *                    lowered by the most it lifts. Kept for the output it
+ *                    was chosen on, as the headphone correction is
+ *   Headphone        a 5.1 or 7.1 film's speakers placed around the head
+ *   surround         (sound-chain.js 'surround', the KEMAR head). Given to
+ *                    mpv only for a film with more than two channels
+ *                    (panels.js _applyEQ)
  */
 import { headroomOf, settings as soundSettings } from '../sound-chain.js';
+import { fileURL } from '../util.js';
 
 const KEY = 'bm_hifi';
 export const SWR = 'filter_size=32,phase_shift=10,cutoff=0.97';
@@ -99,16 +111,29 @@ export class HiFi {
     this.headroom = s.headroom !== false; this.guard = s.guard !== false; this.crossfeed = !!s.crossfeed; this.pure = !!s.pure; this.pureFx = !!s.pureFx;
     this.byOutput = s.byOutput && typeof s.byOutput === 'object' ? s.byOutput : {};   // output name -> curve
     this.hp = s.hp || null; this._out = null;
+    // v3.68.0
+    this.room = s.room && typeof s.room.path === 'string' ? s.room : null;
+    this.roomByOutput = s.roomByOutput && typeof s.roomByOutput === 'object' ? s.roomByOutput : {};   // output name -> response
+    this.surround = !!s.surround; this._hrir = null;
   }
-  _save () { try { localStorage.setItem(KEY, JSON.stringify({ headroom: this.headroom, guard: this.guard, crossfeed: this.crossfeed, pure: this.pure, pureFx: this.pureFx, hp: this.hp, byOutput: this.byOutput })); } catch (_) {} }
-  /** What sound-chain.js is given from here. */
-  get fx () { return { headroom: this.headroom, crossfeed: this.crossfeed, hp: this.hp ? { name: this.hp.name, gain: this.hp.gain, bands: this.hp.bands } : null }; }
+  _save () { try { localStorage.setItem(KEY, JSON.stringify({ headroom: this.headroom, guard: this.guard, crossfeed: this.crossfeed, pure: this.pure, pureFx: this.pureFx, hp: this.hp, byOutput: this.byOutput, room: this.room, roomByOutput: this.roomByOutput, surround: this.surround })); } catch (_) {} }
+  /** What sound-chain.js is given from here. The surround is given apart (surroundPath), for films with more than two channels. */
+  get fx () {
+    return { headroom: this.headroom, crossfeed: this.crossfeed, hp: this.hp ? { name: this.hp.name, gain: this.hp.gain, bands: this.hp.bands } : null,
+      room: this.room ? { name: this.room.name, path: this.room.path, url: fileURL(this.room.path), channels: this.room.channels, peak: this.room.peak } : null };
+  }
+  /** The head's file for headphone surround, when it is on and here (v3.68.0). */
+  get surroundPath () { return this.surround ? this._hrir : null; }
   _changed (say) { this._save(); this.apply(); this.applyEngine(); this.sync(); if (say) this.osd(say); }
   /** The engine's limiter, on with No clipping. */
   applyEngine () { this.music()?.engine?.setGuard?.(this.guard); }
   /** mpv's resampler and dither, said once mpv has started (v3.66.0: SoX's where it has it). */
   async applyMpv () {
     const mpv = this.mpv(); if (!mpv) return;
+    // v3.68.0: the head for surround, and the room's response still where it was kept (a file mpv cannot
+    // read fails the whole filter graph, and every effect with it)
+    if (this.surround && !this._hrir) await this._loadHead();
+    if (this.room && !(await this._readable(this.room.path))) { this.osd('The room correction\'s file has gone, so it is off'); this.room = null; this._save(); this.sync(); this.apply(); }
     if (!this._caps) { try { this._caps = (await mpv.caps?.()) || { soxr: false }; } catch (_) { this._caps = { soxr: false }; } }
     mpv.cmd('set_property', 'audio-swresample-o', resamplerOpts(this._caps))?.catch?.(() => {});
   }
@@ -116,6 +141,32 @@ export class HiFi {
   setHeadroom (on) { this.headroom = !!on; this._changed(on ? 'Headroom: a boost can no longer clip' : 'Headroom off'); }
   setGuard (on) { this.guard = !!on; this._changed(on ? 'Peak limiter on' : 'Peak limiter off'); }
   setCrossfeed (on) { this.crossfeed = !!on; this._changed(on ? 'Crossfeed: the lows in both ears, as from speakers' : 'Crossfeed off'); }
+  // ── v3.68.0: headphone surround and room correction ──
+  async _loadHead () {
+    try { const r = await window.api?.sound?.hrir?.(); if (r?.ok) { this._hrir = r.path; return true; } this.osd('Headphone surround is not here' + (r?.error ? ': ' + r.error : '')); }
+    catch (e) { this.osd('Headphone surround is not here: ' + (e.message || e)); }
+    return false;
+  }
+  async _readable (p) { try { const r = await fetch(fileURL(p)); return r.ok; } catch (_) { return false; } }
+  async setSurround (on) {
+    if (on && !this._hrir && !(await this._loadHead())) on = false;
+    this.surround = !!on; this._changed(on ? 'Headphone surround: a 5.1 or 7.1 film around your head' : 'Headphone surround off');
+  }
+  /** A room correction from main/sound-files.js, or null: kept for the output in use. */
+  async setRoom (room) {
+    this.room = room || null;
+    const out = await this._outName();
+    if (out) { if (room) { this.roomByOutput[out] = room; this.output()?.follow?.(); } else delete this.roomByOutput[out]; }
+    this._changed(room ? 'Room correction: ' + room.name : 'Room correction off');
+  }
+  /** A WAV chosen in a dialog (or given, for the checks), read and kept by the app. */
+  async loadRoom (file) {
+    const r = await window.api?.sound?.room?.(file || '').catch?.(e => ({ ok: false, error: e.message }));
+    if (!r || r.canceled) return null;
+    if (!r.ok) { this.osd('That response could not be used: ' + (r.error || 'it could not be read')); return null; }
+    await this.setRoom(r.room);
+    return r.room;
+  }
   setPure (on) {
     this.pure = !!on; this._save(); this.sync();
     this.music()?.setPure?.(this.pure);
@@ -147,9 +198,11 @@ export class HiFi {
   outputChanged (name) {
     if (!name || this._out === name) return;
     this._out = name;
-    const want = this.byOutput[name] || null;
-    if ((want?.id || null) === (this.hp?.id || null)) return;
-    this.hp = want; this._changed(want ? name + ': correction for ' + want.name : null);
+    const want = this.byOutput[name] || null, room = this.roomByOutput[name] || null;   // v3.68.0: and its room correction
+    const sameHp = (want?.id || null) === (this.hp?.id || null), sameRoom = (room?.path || null) === (this.room?.path || null);
+    if (sameHp && sameRoom) return;
+    this.hp = want; this.room = room;
+    this._changed(!sameHp && want ? name + ': correction for ' + want.name : !sameRoom && room ? name + ': room correction ' + room.name : null);
   }
 
   /** Lines saying what the playing sound goes through, from the file to the device. */
@@ -229,6 +282,10 @@ export class HiFi {
       list.innerHTML = ''; if (q) q.value = '';
     });
     root.querySelector('[data-hp-off]')?.addEventListener('click', () => this.setCorrection(null));
+    // v3.68.0
+    box('[data-hifi-surround]', on => this.setSurround(on));
+    root.querySelector('[data-room-load]')?.addEventListener('click', () => this.loadRoom());
+    root.querySelector('[data-room-off]')?.addEventListener('click', () => this.setRoom(null));
     this.sync();
   }
   async _search (query, list) {
@@ -266,5 +323,14 @@ export class HiFi {
       }
     }
     const off = root.querySelector('[data-hp-off]'); if (off) off.hidden = !this.hp;
+    // v3.68.0
+    set('[data-hifi-surround]', this.surround);
+    const rc = root.querySelector('[data-room-cur]');
+    if (rc) {
+      const r = this.room;
+      rc.textContent = r ? r.name + ': ' + (r.channels === 2 ? 'left and right' : 'one for both speakers') + ', ' + (r.seconds ? r.seconds + ' s, ' : '') + (r.peak > 0 ? 'lifts up to ' + (+r.peak).toFixed(1) + ' dB' : 'only cuts') : '';
+      rc.hidden = !r;
+    }
+    const ro = root.querySelector('[data-room-off]'); if (ro) ro.hidden = !this.room;
   }
 }

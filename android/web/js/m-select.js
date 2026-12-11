@@ -53,7 +53,6 @@ export function shareItems (kind, items) {
 
 /** Whether a choosing is going on (in that list, when key is given). */
 export const selecting = key => s.key !== null && (key === undefined || s.key === key);
-export const selectedItems = () => [...s.picked.values()];
 
 /** ' sel' for a row of that list that is chosen, else ''. */
 export const mark = (key, id) => (s.key === key && s.picked.has(id) ? ' sel' : '');

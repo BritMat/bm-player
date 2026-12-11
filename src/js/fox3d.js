@@ -13,7 +13,7 @@
  * rim in the theme's accent colour. Where it bends at the neck, where its
  * mouth opens, where the Snow hat sits and where its parts are for play
  * come with the mesh. (Until v3.62 the fox was a hand-placed design of 211
- * triangles, tools/fox3d/fox3d.py.)
+ * triangles, whose sources are in git before 3.69.0.)
  *
  * Its head turns from the neck: it looks around on its own, follows the
  * pointer, blinks, flicks an ear, perks up when media starts, squints when
@@ -39,6 +39,7 @@
 import * as FOX_MESH from './fox3d-mesh.js';
 import { GeoFox } from './geofox.js';
 import { frameGap } from './power.js';   // v3.39.0
+import { noteGL } from './util.js';
 
 /* ── a few 4x4 matrix helpers, column-major ─────────────────────── */
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -213,6 +214,7 @@ export class Fox3D {
     const opts = { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false };
     const gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
     if (!gl || typeof gl.createShader !== 'function') throw new Error('WebGL unavailable');
+    noteGL(gl);
     this.gl = gl;
     this.renderer = gl;                        // diagnostics and tests read this
     this._build();

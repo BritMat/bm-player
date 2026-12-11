@@ -12,7 +12,7 @@
  */
 import { MODES, VOICES, lavfi } from './sound-chain.js';
 import { player } from './m-player.js';
-import { sheet } from './m-ui.js';
+import { sheet, toast } from './m-ui.js';
 import { parse as opraParse, search as opraSearch, curve as opraCurve } from './modules/opra-db.js';   // v3.66.0
 
 // OPRA's database, read once (about 13 MB, fetched and kept by Java: LocalServer.opra)
@@ -41,7 +41,7 @@ export function soundNote () {
 /** mpv's audio filter for a video, from what is kept ('' for none). */
 export function videoAf () {
   const s = player.sound();
-  return lavfi({ mode: s.mode, voice: s.voice, night: s.night, key: s.key, voicefx: s.voicefx, headroom: s.headroom, crossfeed: s.crossfeed, hp: s.hp });   // v3.59.0: the key, the voice changer, headroom and crossfeed too (v3.66.0: and headphone correction)
+  return lavfi({ mode: s.mode, voice: s.voice, night: s.night, key: s.key, voicefx: s.voicefx, headroom: s.headroom, crossfeed: s.crossfeed, hp: s.hp, peq: s.peq });   // v3.59.0: the key, the voice changer, headroom and crossfeed too (v3.66.0: and headphone correction, v3.68.0: and the parametric equaliser)
 }
 
 const chips = (key, list, cur) => `<div class="eq-presets snd-chips" role="group">${list.map(([k, l]) => `<button type="button" class="chip${k === cur ? ' on' : ''}" data-${key}="${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
@@ -73,20 +73,30 @@ export function soundSheet ({ film = false } = {}) {
     '<input type="search" class="hp-q" data-hp-q placeholder="Your headphones, by name" aria-label="Your headphones, by name" autocomplete="off">' +
     '<div class="hp-list" data-hp-list></div>' +
     '<p class="snd-note hp-opra"><img src="vendor/opra/opra-logo.png" alt="OPRA" width="64"> EQ curves from OPRA, an open database of headphone EQ, CC BY-SA 4.0: github.com/opra-project/OPRA. Kept for the way out it is chosen on.</p>' +
+    // v3.68.0: the parametric equaliser, as on the desktop (modules/peq.js), a file loaded from the phone
+    '<div class="peq" data-peq-box><div class="snd-h">Parametric equaliser</div>' +
+    '<label class="peq-on"><input type="checkbox" data-peq-on> On <span class="snd-note" data-peq-name></span></label>' +
+    '<canvas class="peq-curve" data-peq-curve aria-hidden="true"></canvas>' +
+    '<label class="peq-pre">Preamp <input type="number" data-peq-gain min="-24" max="12" step="0.1" value="0" aria-label="The parametric equaliser\'s preamp, in decibels"> dB</label>' +
+    '<div class="peq-bands" data-peq-bands></div>' +
+    '<div class="peq-btns"><button type="button" class="chip" data-peq-add>Add a filter</button><button type="button" class="chip" data-peq-load>Load a file</button><button type="button" class="chip" data-peq-save>Save</button><button type="button" class="chip" data-peq-clear>Clear</button></div>' +
+    '<p class="snd-note" data-peq-msg hidden></p>' +
+    '<p class="snd-note">Filters at any frequency and width. AutoEq\'s ParametricEQ.txt and Equalizer APO files load as they are.</p>' +
+    '<input type="file" accept=".txt,.cfg,text/plain" data-peq-file hidden></div>' +
     `<p class="snd-note snd-path" data-path>${player.signal()}</p>`;
   // every chip from what is kept, after each tap
   const mark = () => {
     const s = player.sound();
     for (const c of body.querySelectorAll('button.chip')) {
       const [key] = Object.keys(c.dataset);
-      if (key === 'step') continue;
+      if (key === 'step' || c.closest('[data-peq-box]')) continue;   // v3.68.0: the parametric equaliser's buttons are its own
       const hf = player.hifiGet();
       const on = key === 'mode' ? c.dataset.mode === s.mode : key === 'vfx' ? c.dataset.vfx === s.voicefx : ['headroom', 'crossfeed', 'pure'].includes(key) ? (c.dataset[key] === 'on') === !!hf[key] : (c.dataset[key] === 'on') === !!s[key];
       c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on));
     }
   };
   body.addEventListener('click', e => {
-    const b = e.target.closest('button.chip'); if (!b) return;
+    const b = e.target.closest('button.chip'); if (!b || b.closest('[data-peq-box]')) return;
     const [key] = Object.keys(b.dataset);
     const val = b.dataset[key];
     if (key === 'step') { const k = val === '0' ? 0 : player.sound().key + (+val); player.setSound({ key: k }); const v = body.querySelector('[data-key-val]'); if (v) { const n = player.sound().key; v.textContent = (n > 0 ? '+' : '') + n; } }
@@ -126,5 +136,13 @@ export function soundSheet ({ film = false } = {}) {
     showCur();
     setTimeout(() => { const p = body.querySelector('[data-path]'); if (p) p.textContent = player.signal(); }, 300);
   }, true);
+  // v3.68.0: the parametric equaliser's part, the sound set again after each change
+  import('./modules/peq.js').then(({ PEQ }) => {
+    const peq = new PEQ({ apply: () => { player.setSound({}); const p = body.querySelector('[data-path]'); if (p) setTimeout(() => { p.textContent = player.signal(); }, 300); }, osd: t => toast(t),
+      // v3.69.0: saved into Downloads, as the Tools tab saves (m-tools.js)
+      save: async (name, text) => { const { saveToDownloads } = await import('./m-tools.js'); const r = await saveToDownloads(name, new TextEncoder().encode(text)); if (r?.error) toast('Not saved: ' + r.error); } });
+    peq.wire(body.querySelector('[data-peq-box]'));
+    body.__peq = peq;
+  }).catch(e => console.warn('[sound] the parametric equaliser did not load:', e && e.message));
   sheet({ title: 'Sound', sub: film ? 'For this video and the music.' : 'For the music and the videos.', body, wide: true });
 }

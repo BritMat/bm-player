@@ -23,11 +23,14 @@ export default class MpvEventsFeature {
       if(s.state==='ready'){
         settings.applyToMpv(this.api?.mpv); applySubStyle(this.api); this._mpvReadyHook?.();   // the subtitle look from the start too (v3.39.0)
         if(st)st.textContent='';   // "restarting" stayed in the title bar for good
-        this.picture?.applyAll(); this.quality?.applyAll(); this.hifi?.applyMpv(); this.output?.refresh().then(() => this.output?.applyAll()); this._applyEQ();   // the picture, its quality (v3.59.0) and the sound as set (v3.46.0)
+        this.picture?.applyAll(); this.quality?.applyAll(); this.hifi?.applyMpv()?.then?.(() => this._applyEQ()); this.output?.refresh().then(() => this.output?.applyAll()); this._applyEQ();   // the picture, its quality (v3.59.0) and the sound as set (v3.46.0)
+        this._ffmpegVersion?.();   // v3.68.0: how this mpv's FFmpeg takes a room correction
         this._carryOn();
       }
     });
     this.api?.mpv.onProp?.(p=>{
+      // v3.68.0: a film's channels, for headphone surround (only for more than two)
+      if(p.name==='audio-params'){const n=+(p.data?.['channel-count'])||0;if(n!==this._audioCh){this._audioCh=n;if(this.hifi?.surround)this._applyEQ();}}
       // Idle mpv (nothing loaded) reports pause=false as soon as it connects.
       // That used to read as "playing", so on every launch the mini bar
       // appeared saying "Not Playing" with a pause icon. Found by launching

@@ -6,7 +6,7 @@
  * so `this` is the player, as it was when they were written there.
  */
 import { setIcon } from '../icons.js';
-import { lavfi } from '../sound-chain.js';
+import { lavfi, setFFmpeg } from '../sound-chain.js';
 import { isFav, toggleFav } from '../favourites.js';
 import { el, fmtSec, escapeHtml as esc } from '../util.js';
 import { EQ_BANDS } from './eq-bands.js';
@@ -15,7 +15,7 @@ import { EqCurve } from '../eq-curve.js';       // v3.59.0
 
 export default class PanelsFeature {
   wirePanels(){document.querySelectorAll('.panel-close').forEach(b=>b.addEventListener('click',()=>el('panel-'+b.dataset.panel)?.classList.remove('open')));}
-  openPanel(name){document.querySelectorAll('.side-panel').forEach(p=>p.classList.remove('open'));const p=el('panel-'+name);if(!p)return;p.classList.add('open');if(name==='info')this.populateInfo();if(name==='playlist')this.renderPlaylistPanel();if(name==='fluid')this._refreshFluidPanel();if(name==='bookmarks')this._renderBookmarksPanel();if(name==='history')this._renderHistoryPanel();if(name==='settings')this._syncSettingsPanel();if(name==='eq'){this._eqShow();this.eqCurve?.start();this.hifi?.startPath();}}
+  openPanel(name){document.querySelectorAll('.side-panel').forEach(p=>p.classList.remove('open'));const p=el('panel-'+name);if(!p)return;p.classList.add('open');if(name==='info')this.populateInfo();if(name==='playlist')this.renderPlaylistPanel();if(name==='fluid')this._refreshFluidPanel();if(name==='bookmarks')this._renderBookmarksPanel();if(name==='history')this._renderHistoryPanel();if(name==='settings')this._syncSettingsPanel();if(name==='eq'){if(this.peq&&!this.peq.root)this.peq.wire(el('peq'));this._eqShow();this.eqCurve?.start();this.peq?.draw();this.hifi?.startPath();}}
   populateInfo(){
     const body=el('info-body');if(!body)return;
     this.api?.mpv.cmd('get_property','media-title').catch(()=>null).then(title=>{
@@ -99,12 +99,29 @@ export default class PanelsFeature {
     // for a song mpv plays the music view sets mpv's speed (applyRate).
     const fx=this.sound?.fx||{};
     // v3.59.0: and hi-fi's headroom, crossfeed and headphone correction (modules/hifi.js)
-    const s={eq:this.eqValues,preamp:this.eqPreamp||0,night:!!fx.night,channels:fx.channels||'stereo',boost:(fx.boost||100)/100,mode:fx.mode||'off',voice:!!fx.voice,key:fx.key||0,voicefx:fx.voicefx||'off',...(this.hifi?.fx||{})};
+    const s={eq:this.eqValues,preamp:this.eqPreamp||0,night:!!fx.night,channels:fx.channels||'stereo',boost:(fx.boost||100)/100,mode:fx.mode||'off',voice:!!fx.voice,key:fx.key||0,voicefx:fx.voicefx||'off',...(this.hifi?.fx||{}),...(this.peq?.fx||{})};   // v3.68.0: and the parametric equaliser
     window.bmMusic?.engine?.setSound?.(s);
     window.bmMusic?.applyRate?.();
     // a bit-perfect song mpv plays has nothing in its way (v3.59.0)
     const pure=window.bmMusic?._pureOn&&!window.bmMusic?._pureFxOn&&window.bmMusic?._mpvSong&&!this._hasVideo;   // v3.66.0: Hi-res with effects keeps them
-    this.api?.mpv.cmd('set_property','af',pure?'':lavfi(s))?.catch?.(()=>{});}
+    // v3.68.0: headphone surround for mpv alone, and only for a film of more than two channels (audio-params, mpv-events.js)
+    const sp=this.hifi?.surroundPath,surround=sp&&this._audioCh>2?{path:sp}:null;
+    this.api?.mpv.cmd('set_property','af',pure?'':lavfi(surround?{...s,surround}:s))?.catch?.(()=>{});}
+  /**
+   * mpv's FFmpeg, asked once mpv has started (v3.68.0): FFmpeg 7 and later
+   * take a room correction's response as it is by one option, older ones by
+   * another (sound-chain.js firNorm), and the wrong one fails the whole
+   * filter graph. The sound is set again if a room correction is on.
+   */
+  async _ffmpegVersion(){
+    try{
+      const r=await this.api?.mpv?.cmd('get_property','ffmpeg-version');
+      const v=r&&typeof r==='object'&&'data' in r?r.data:r;
+      if(typeof v!=='string'||!v)return;
+      const was=this._ffmpeg;this._ffmpeg=v;setFFmpeg(v);
+      if(was!==v&&this.hifi?.room)this._applyEQ();
+    }catch(_){}
+  }
   wirePlaylistPanel(){
     el('pl-add')?.addEventListener('click',()=>this.openDialog(true));
     el('pl-clear')?.addEventListener('click',()=>{this.api?.mpv.cmd('playlist-clear');this.renderPlaylistPanel();});
@@ -182,7 +199,6 @@ export default class PanelsFeature {
       if(m?.currentPath && !this._hasVideo) m.advance(true);
     });
     this.api?.mpv.onProp(p=>{if(p.name==='volume'){const e=el('ctx-vol');if(e){e.value=p.data;const l=el('ctx-vol-val');if(l)l.textContent=Math.round(p.data)+'%';}}if(p.name==='mute'){const e=el('ctx-mute');if(e)e.checked=!!p.data;}});
-    this.api?.mpv.onTrackList?.(tl=>{this._lastTracks=tl;});
   }
   _openCtxPanel(x,y){
     const p=el('ctx-panel');if(!p)return;

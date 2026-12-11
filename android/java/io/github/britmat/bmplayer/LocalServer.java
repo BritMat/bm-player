@@ -44,6 +44,8 @@ import java.util.Map;
  *                             the app read it
  *   /net/lrclib/api/...       LRCLIB (lrclib.net), asked by Java with the
  *                             app's name as LRCLIB asks, for lyrics
+ *   /net/tv/list, /net/tv/guide, /net/tv/logo  ?u=URL: a TV playlist, its guide
+ *                             and the channels' logos (v3.69.0, TvNet.java)
  *   /net/opra/database_v1.jsonl  OPRA's database of headphone EQ curves
  *                             (v3.66.0), fetched by Java from the mirror OPRA
  *                             asks open-source players to use, with the
@@ -68,6 +70,9 @@ final class LocalServer {
         // A song's stream that breaks partway is told in the app's log, with where (v3.48.0).
         RangeStream.log = new RangeStream.Log() { public void w(String s) { BMLog.w(s); } };
     }
+
+    private TvNet tvNet;
+    private synchronized TvNet tv() { if (tvNet == null) tvNet = new TvNet(app); return tvNet; }
 
     /** A file another app gave us to open: the page plays it from /opened/N. */
     synchronized int register(Uri u, String type) {
@@ -98,6 +103,7 @@ final class LocalServer {
             if (path.startsWith("/api/")) return api(path, u);
             if (path.startsWith("/net/lrclib/")) return lrclib(u);
             if (path.equals("/net/opra/database_v1.jsonl")) return opra();   // v3.66.0
+            if (path.startsWith("/net/tv/")) return tv().serve(u);             // v3.69.0: TV playlists, guides and logos (TvNet.java)
             return asset(path);
         } catch (SecurityException e) {
             BMLog.w(path + ": not allowed (" + e.getMessage() + ")");

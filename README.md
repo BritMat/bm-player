@@ -5,11 +5,17 @@
 # BM Player
 
 A desktop media player built on [Electron](https://www.electronjs.org), with
-[mpv](https://mpv.io) doing the playback. It plays video and music, and has an
-image gallery, PDF tools, IPTV, 16 themes, a music visualiser in nine styles
-and a plugin system. There is an Android app too (a preview): the phone's
-music with the same visualiser, lyrics and themes, and its videos, played
-by mpv as on the desktop.
+[mpv](https://mpv.io) doing the playback. It plays video and music, with
+lyrics that follow the song and a music visualiser in ten styles, MilkDrop
+among them. It has an image gallery with image tools, PDF tools, TV
+(IPTV), a few games, and a Tools tab with 68 small tools for video, sound,
+pictures and files, all done on your computer. The sound goes as far as
+hi-res and bit-perfect output, a parametric equaliser, room correction and
+headphone surround for films. There are 18 themes, scenes for the home
+screen, a 3D fox with four friends, and a plugin system. There is an
+Android app too (a preview): the phone's music with the same visualiser,
+lyrics and themes, its videos played by mpv as on the desktop, TV with
+a guide, and the Tools tab.
 
 [![CI](https://github.com/BritMat/bm-player/actions/workflows/ci.yml/badge.svg)](https://github.com/BritMat/bm-player/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -30,7 +36,7 @@ by mpv as on the desktop.
     <td><img src="docs/media/smoke.jpg" alt="The Smoke visualiser"><br><sub>Smoke</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 16 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
+    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 18 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
   </tr>
 </table>
 
@@ -127,6 +133,41 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- TV and Tools on the phone (3.69.0). The phone has a TV tab, off until
+  you switch it on in Settings, Tabs. It reads M3U playlists from your TV
+  provider's address or a file on the phone, keeps more than one, and has
+  the one shown last there at the next start with no network. The
+  playlist's XMLTV guide is read on the phone and kept there: each channel
+  says what is on now, how far through it is and what comes next, and its
+  ⓘ opens the channel's day, any day the guide has, where a programme
+  plays live, from its start, or after it has ended where the playlist
+  offers catch-up. Channels play in mpv with the user agent and referrer
+  the playlist gives them, and their logos can be shown, kept on the phone
+  once fetched. The Tools tab comes to the phone too, with the tools that
+  work there (pictures, PDFs, files, text, colours and numbers), saving
+  into Download/BM Player. Settings, Tabs chooses which tabs the bottom
+  bar shows, and with more than six the bar is compact: icons, the name
+  only under the tab that is open, and it slides sideways, faded at an
+  edge where more tabs wait. The PC lost about 600 lines nothing used,
+  among them an "Auto-resume playback" box in Settings that did nothing
+  (films carry on where they were left by themselves). A closed side
+  panel is no longer laid out with the window, which made the page ready
+  about a tenth sooner here.
+- Your room and your headphones (3.68.0). A parametric equaliser over the
+  fifteen bands, on the PC and the phone: peaks, shelves, low and high
+  passes and notches at any frequency and width, with AutoEq's
+  ParametricEQ.txt and Equalizer APO files loaded and saved as they are.
+  Room and speaker correction: a correction filter's impulse response, a
+  WAV as REW and other room tools export it, applied to films and songs by
+  convolution, with the sound lowered by as much as it lifts, kept for the
+  output it is chosen on. Headphone surround for films: a 5.1 or 7.1 film's
+  speakers placed around your head through measurements of a dummy head,
+  in place of a flat mix to two. The PDF tab has PDF tools for the PDF that
+  is open, edits included, and the Images tab has the image tools under
+  Edit, for the picture shown or the folder's pictures. They stay in the
+  Tools tab too. The fox's friends are cuter: rounder faces, bigger eyes,
+  pink cheeks, and the panda's patches round and soft. The app starts
+  quicker, and the friend's picker shows only with the friend.
 - Tools, and the fox's friends (3.67.0). A Tools tab with 68 small tools,
   all done on your computer: convert, compress, cut or mute a video, take
   the sound out of it, convert, trim or even out a song, make a GIF, save
@@ -332,18 +373,18 @@ read by BM Player's built-in updater. You don't need to download them.
   recognition are often wrong.
 - An image gallery, PDF tools and IPTV.
 - Picture-in-picture, in a small window that stays on top.
-- 16 themes: Modern and Modern Dawn (3.60.0), four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
+- 18 themes: Modern and Modern Dawn (3.60.0), Stage and Daylight, four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
   fluid of light whose colours, intensity, size, swirl and trails you can set), and
   nine artistic ones, each with an animated scene of its own: ocean light and
   bubbles, forest fireflies, city lights in neon rain, falling cherry blossom, and
-  more. And a 3D fox mascot.
+  more. And a 3D fox, with a puppy, a kitten, a bunny and a panda as friends.
 - Keyboard shortcuts for nearly everything: press ? (or F1) in the app for the list.
 - Pro or Lite, switched with one press of the button by the window controls.
 - An audio visualiser that shows the music as it plays, its real frequencies
-  and its beat, in nine styles, among them HD Flow (a fluid stirred by the
+  and its beat, in ten styles, among them HD Flow (a fluid stirred by the
   music, and by your pointer, drawn as neon lines in the screen's own pixels),
   MilkDrop (61 of the classic presets through butterchurn, with a browser
-  that shows a picture of each, favourites and a shuffle), Neon,
+  that shows a picture of each, favourites and a shuffle), Tunnel, Orb,
   Bubbles and Smoke, with the album art in Radial's middle, and settings for
   its style, colours, sensitivity and bars. The heavier styles step their
   quality down by themselves on a machine that cannot keep up. And subtitles
@@ -416,7 +457,7 @@ phone, and its own testing happens on real phones. What it does:
   again when it opens. Settings, Music player can choose the phone's web
   engine instead, which has crossfades.
 - Now Playing with the album art, or the visualiser behind the controls: all
-  nine styles, MilkDrop with its preset browser, full screen if you like,
+  ten styles, MilkDrop with its preset browser, full screen if you like,
   and the line being sung over the picture. With mpv the visualiser hears
   the music through Android, which asks for the microphone permission for
   that the first time (nothing is recorded, and only BM Player's own sound
@@ -620,6 +661,15 @@ Its passphrases use the EFF's large word list, by the
 [Electronic Frontier Foundation](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases),
 under CC BY 3.0 US (src/vendor/eff-wordlist/NOTICE.txt). "QR Code" is a
 registered trademark of DENSO WAVE INCORPORATED.
+
+Headphone surround hears each speaker through MIT's KEMAR dummy head:
+HRTF Measurements of a KEMAR Dummy-Head Microphone, Bill Gardner and Keith
+Martin, MIT Media Lab, 1994, provided free with no restrictions on use
+provided the authors are cited. The measurements were read from Aristotel
+Digenis's MIT HRTF C Library (MIT licence), as
+[libspatialaudio](https://github.com/videolabs/libspatialaudio) carries them,
+and made into src/vendor/kemar/kemar-7.1.wav by tools/hrtf/build-hrir.py (see
+src/vendor/kemar/README.md).
 
 Online lyrics come from [LRCLIB](https://lrclib.net), a free and open
 collection of lyrics. YouTube captions, when turned on, are fetched with

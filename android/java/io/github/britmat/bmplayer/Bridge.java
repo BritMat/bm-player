@@ -39,6 +39,19 @@ final class Bridge {
     @JavascriptInterface
     public int lyricsClear() { return lyrics().clear(); }
 
+    // v3.69.0: what the Tools tab makes, saved into Downloads (Downloads.java), sent in pieces
+    private Downloads downloads;
+    private synchronized Downloads downloads() { if (downloads == null) downloads = new Downloads(a); return downloads; }
+
+    @JavascriptInterface
+    public String saveBegin(String name, String mime) { return downloads().begin(name, mime); }
+
+    @JavascriptInterface
+    public boolean saveChunk(String id, String b64) { return downloads().chunk(id, b64); }
+
+    @JavascriptInterface
+    public String saveEnd(String id) { return downloads().end(id); }
+
     @JavascriptInterface
     public String info() {
         try {
@@ -171,6 +184,15 @@ final class Bridge {
     @JavascriptInterface
     public void mpvOpen(final String src, final double start, final boolean paused) {
         onUi(new Runnable() { public void run() { a.mpv.open(src, start, paused); } });
+    }
+
+    /** v3.69.0: a TV channel: { url, ua, ref, paused } (MpvPlayer.openStream). */
+    @JavascriptInterface
+    public void mpvOpenStream(final String json) {
+        onUi(new Runnable() { public void run() {
+            try { JSONObject o = new JSONObject(json); a.mpv.openStream(o.optString("url"), o.optString("ua"), o.optString("ref"), o.optBoolean("paused")); }
+            catch (Exception e) { BMLog.w("mpvOpenStream: " + e); }
+        } });
     }
 
     /** A command in mpv's own words, as a JSON list of strings: ["seek","10","relative"]. */

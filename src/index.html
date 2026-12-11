@@ -132,6 +132,7 @@
   <link rel="modulepreload" href="js/eq-presets.js">
   <link rel="modulepreload" href="js/eq-curve.js">
   <link rel="modulepreload" href="js/modules/hifi.js">
+  <link rel="modulepreload" href="js/modules/peq.js">
   <link rel="modulepreload" href="js/modules/from-audio.js">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
@@ -409,6 +410,7 @@
     .pdf-thumbs-list{padding:8px;display:flex;flex-direction:column;gap:8px}
     .pdf-main{flex:1;overflow:auto;display:flex;justify-content:center;padding:16px;background:var(--bg)}
     .pdf-canvas-scroller{display:inline-block}
+    .pdf-main:not(.has-doc) .pdf-canvas-scroller{display:none}
     .pdf-canvas-wrap{position:relative;display:inline-block;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
     #pdf-canvas{display:block;background:white}
     .pdf-annotate-canvas{
@@ -435,7 +437,7 @@
     
     /* ═══ UTILITY ═══ */
     .hidden{display:none!important}
-    .toolbar-sep{width:1px;height:18px;background:rgba(255,255,255,0.08);margin:0 8px}
+    .toolbar-sep{flex:1;height:18px;margin:0 8px}
     
     /* Scrollbar styling */
     ::-webkit-scrollbar{width:6px;height:6px}
@@ -497,6 +499,7 @@
   <link rel="stylesheet" href="css/themes.css">
   <link rel="stylesheet" href="css/enhance.css">
   <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/tools.css">
   <link rel="stylesheet" href="css/lyrics.css">
   <link rel="stylesheet" href="css/md-browser.css">
   <link rel="stylesheet" href="css/play.css">
@@ -862,6 +865,7 @@
   <div class="dash-header">
     <h2 class="dash-title">Gallery</h2>
     <button class="dash-action-btn" id="btn-gallery-open">Open folder</button>
+    <button class="dash-action-btn st-quiet" id="btn-gallery-edit" aria-haspopup="menu" aria-expanded="false" title="The image tools, for the pictures shown or one picture">Edit…</button>
     <div class="gallery-toolbar">
       <div class="view-mode-group">
         <button class="vm-btn active" data-mode="masonry" title="Masonry" aria-label="Masonry" data-icon="masonry"></button>
@@ -1041,6 +1045,7 @@
     </div>
     <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-merge">Merge PDF…</button>
     <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-annotate">Add text or stamp</button>
+    <button class="dash-action-btn pdf-edit-btn" id="btn-pdf-tools" aria-haspopup="menu" aria-expanded="false" title="Split, make lighter, text, pictures and more, for this PDF">PDF tools…</button>
     <span class="pdf-edit-hint" id="pdf-edit-hint">Drag thumbnails to reorder pages</span>
     <span class="toolbar-sep"></span>
     <button class="dash-action-btn pdf-save-btn" id="btn-pdf-save">Save as…</button>
@@ -1098,6 +1103,7 @@
       <button class="lb-ctrl" id="lb-slideshow" title="Slideshow (S)" aria-label="Slideshow (S)" data-icon="play"></button>
       <button class="lb-ctrl" id="lb-info" title="Image info (I)" aria-label="Image info (I)">ⓘ</button>
       <button class="lb-ctrl" id="lb-fit" aria-label="Fit to screen">⊡</button>
+      <button class="lb-ctrl lb-edit" id="lb-edit" aria-haspopup="menu" aria-expanded="false" title="Edit this picture: resize, crop, adjust and more">Edit</button>
     </div>
   </div>
 </div>
@@ -1127,6 +1133,23 @@
     <div class="eq-save-row"><input type="text" id="eq-name" maxlength="40" placeholder="A name for this curve" aria-label="A name for this curve"><button class="eq-preset-btn" id="eq-save">Save preset</button></div>
     <label class="ctx-checkbox"><input type="checkbox" id="eq-tie"> <span id="eq-tie-label">Use this preset whenever the sound goes to this output</span></label>
     <button class="btn-reset-eq" id="btn-reset-eq">Reset EQ</button>
+    <!-- v3.68.0: the parametric equaliser (modules/peq.js) -->
+    <div class="peq" id="peq">
+      <div class="ctx-section-label">Parametric equaliser</div>
+      <label class="ctx-checkbox"><input type="checkbox" data-peq-on> On <span class="set-val" data-peq-name></span></label>
+      <canvas class="peq-curve" data-peq-curve aria-hidden="true"></canvas>
+      <label class="peq-pre">Preamp <input type="number" data-peq-gain min="-24" max="12" step="0.1" value="0" aria-label="The parametric equaliser's preamp, in decibels"> dB</label>
+      <div class="peq-bands" data-peq-bands></div>
+      <div class="peq-btns">
+        <button class="eq-preset-btn" data-peq-add>Add a filter</button>
+        <button class="eq-preset-btn" data-peq-load>Load a file…</button>
+        <button class="eq-preset-btn" data-peq-save>Save as a file…</button>
+        <button class="eq-preset-btn" data-peq-clear>Clear</button>
+      </div>
+      <p class="snd-note" data-peq-msg hidden></p>
+      <p class="snd-note">Filters at any frequency and width, on top of the bands above. AutoEq's ParametricEQ.txt and Equalizer APO files load as they are, and save the same way.</p>
+      <input type="file" accept=".txt,.cfg,text/plain" data-peq-file hidden>
+    </div>
     <!-- v3.46.0: sound.js -->
     <div class="snd-section" id="snd-section">
       <!-- v3.59.0: where the sound goes, and Dolby and DTS sent on -->
@@ -1149,6 +1172,14 @@
         <div class="eq-save-row"><input type="search" data-hp-q placeholder="Your headphones, by name" aria-label="Your headphones, by name"><button class="eq-preset-btn" data-hp-off hidden>Off</button></div>
         <div class="hp-list" data-hp-list></div>
         <p class="snd-note hp-opra"><img src="vendor/opra/opra-logo.png" alt="OPRA" width="72"> EQ curves from OPRA, an open database of headphone EQ, CC BY-SA 4.0: github.com/opra-project/OPRA. Kept for the output it is chosen on.</p>
+        <!-- v3.68.0: room correction and headphone surround (modules/hifi.js) -->
+        <div class="ctx-section-label">Room and speaker correction</div>
+        <div class="hp-cur" data-room-cur hidden></div>
+        <div class="eq-save-row"><button class="eq-preset-btn" data-room-load>Load an impulse response…</button><button class="eq-preset-btn" data-room-off hidden>Off</button></div>
+        <p class="snd-note">For your speakers: a correction filter's impulse response, a WAV as REW and other room tools export it. Applied to films and songs by convolution, with the sound lowered by as much as it lifts, so nothing clips. Kept for the output it is chosen on.</p>
+        <div class="ctx-section-label">Headphone surround</div>
+        <label class="ctx-checkbox"><input type="checkbox" data-hifi-surround> Surround for films <span class="set-val">(a 5.1 or 7.1 film's speakers placed around your head, in place of a flat mix to two. Songs and stereo films stay as they are.)</span></label>
+        <p class="snd-note">From measurements of a KEMAR dummy head by Bill Gardner and Keith Martin, MIT Media Lab, 1994.</p>
         <div class="ctx-section-label">Signal path</div>
         <div class="snd-path" data-hifi-path aria-live="off"></div>
       </div>
@@ -1418,7 +1449,6 @@
       <span class="ctx-val" id="set-seek-large-val">30s</span>
     </div>
     <div class="ctx-checkbox-row" style="margin-top:12px">
-      <label class="ctx-checkbox"><input type="checkbox" id="set-auto-resume"> Auto-resume playback</label>
       <label class="ctx-checkbox"><input type="checkbox" id="set-audio-engine" checked> In-app audio engine <span class="set-val">(real spectrum + EQ)</span></label>
       <label class="set-row"><span>Subtitle colour</span>
         <input type="color" id="set-sub-color" value="#ffffff">
@@ -1490,7 +1520,6 @@
     <input type="text" class="dlg-input" id="subsearch-query" placeholder="The film's name" aria-label="What to search for" style="width:100%;box-sizing:border-box;margin-bottom:8px;">
     <button class="dash-action-btn" id="subs-search-btn" style="width:100%">Search opensubtitles.com</button>
     <button class="dash-action-btn subs-load" id="subs-load-btn" style="width:100%;margin-top:8px;">Load a subtitle file…</button>
-    <div id="subs-results" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -1868,15 +1897,6 @@
       </div>
     </div>
     <div class="ss-actions"><button class="btn-ghost" id="ss-reset" type="button">Default look</button><button class="btn-accent" id="ss-done" type="button">Done</button></div>
-  </div>
-</div>
-
-<div class="dialog-overlay hidden" id="dlg-speed">
-  <div class="dlg-box" style="min-width:280px">
-    <div class="dlg-title">Speed Presets</div>
-    <div id="speed-preset-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0">
-      <!-- Filled dynamically -->
-    </div>
   </div>
 </div>
 

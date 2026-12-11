@@ -40,7 +40,8 @@ const SKY_TIMES = [['auto', 'Follows the clock'], ['dawn', 'First light'], ['day
 // The Modern themes' own scene is Above the Clouds, Modern Dawn's in its Silver print look.
 const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
 const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-const skyOpts = () => ({ look: document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_sky_look') || 'photo'), sky: store('bm_sky') || 'auto', clock: hhmm,
+const skyLookOf = () => document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_sky_look') || 'photo');
+const skyOpts = () => ({ look: skyLookOf(), sky: store('bm_sky') || 'auto', clock: hhmm,
   accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8907a' });
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } return null; };
 
@@ -431,7 +432,7 @@ export default class EffectsFeature {
       if(s){ this.setScene(s.dataset.scene); if(s.dataset.scene==='theme') open(false); else this._sceneMarks(); }
       if(c){ store('bm_aurora_colour',c.dataset.colour); this._sceneRunner?.set('colour',c.dataset.colour); this._sceneMarks(); }
       const sl=e.target.closest('[data-sky-look]'), st=e.target.closest('[data-sky]');
-      if(sl){ store('bm_sky_look',sl.dataset.skyLook); this._sceneRunner?.set('look',skyOpts().look); this._sceneMarks(); }
+      if(sl){ store('bm_sky_look',sl.dataset.skyLook); this._sceneRunner?.set('look',skyLookOf()); this._sceneMarks(); }
       if(st) this.setSky(st.dataset.sky);
       if(lk){ store('bm_jelly_look',lk.dataset.look); this._sceneRunner?.set('look',lk.dataset.look); this._sceneMarks(); }
       if(kt){ store('bm_koi_tap',kt.dataset.koiTap); this._sceneRunner?.set('tap',kt.dataset.koiTap); this._sceneMarks(); }
@@ -464,7 +465,7 @@ export default class EffectsFeature {
     const ktap=store('bm_koi_tap')||'touch';
     for(const b of document.querySelectorAll('#scene-menu [data-koi-tap]')){ const on=b.dataset.koiTap===ktap; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-koi-opts')?.classList.toggle('hidden',id!=='koi');
-    const skyOn=id==='sky'||(id==='theme'&&isModern()), skyLook=skyOpts().look, skyT=store('bm_sky')||'auto';
+    const skyOn=id==='sky'||(id==='theme'&&isModern()), skyLook=skyLookOf(), skyT=store('bm_sky')||'auto';
     el('scene-sky-opts')?.classList.toggle('hidden',!skyOn);
     for(const b of document.querySelectorAll('#scene-menu [data-sky-look]')){ const on=b.dataset.skyLook===skyLook; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     for(const b of document.querySelectorAll('#scene-menu [data-sky]')){ const on=b.dataset.sky===skyT; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }

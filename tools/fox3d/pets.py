@@ -6,7 +6,15 @@ Each animal is smooth shapes (a signed distance function), meshed by
 marching cubes and cut down to a few hundred flat facets, the right half
 modelled and the left its mirror. Each facet takes its colour from where it
 lies, shifted a little at random. The eyes, glints, mouth and whiskers are
-flat layers on the face. The chest under the head is the fox's, so every
+flat layers on the face.
+
+v3.68.0 made them cuter: rounder, wider heads with full cheeks, bigger
+eyes set lower and seated flush in the face (no brow over them), bigger
+shine in the eyes, pink cheeks, the panda's and puppy's eye patches and
+the kitten's stripes drawn as their own smooth layers so their edges stay
+round, and the Snow hat placed on each crown.
+
+The chest under the head is the fox's, so every
 animal sits the same way, turns at the neck the same way and is drawn and
 played with by the same renderer (src/js/fox3d.js): the head (with the
 chest), the nose (with the mouth and whiskers), each ear, each eye.
@@ -52,6 +60,11 @@ class Pet:
     EYE_IRIS = (C(0.30, 0.17, 0.10), C(0.46, 0.28, 0.15))
     EYE_RING = BLACK
     EYE_SIZE = 1.0
+    EYE_DEPTH = 0.10        # how deep the hollow each eye sits in
+    EYE_SEAT = False        # v3.68.0: the eye's hollow cut along the way it faces, so it lies flush
+    EYE_FACE = 1.4          # how far each eye turns to face forward rather than along the face
+    GLINT = 1.0             # the size of the shine in each eye
+    BLUSH = None            # (colour, how strong, x, y, z, size): a soft round blush on each cheek
     HEAD_TARGET = 340; EAR_TARGET = 60
     HAT = {'dy': -0.18, 'dz': -0.03}
     NECK_AT = [0, -1.05, -0.15]; SKIN = [-1.30, -0.95]
@@ -67,11 +80,33 @@ class Pet:
         c = smin(c, ellipsoid(q, [0, -1.30, 0.36], [0.62, 0.46, 0.42]), 0.25)
         return smin(c, capsule(q, [0.22, -1.55, 0.55], [0.30, -1.92, 0.70], 0.20, 0.07), 0.12)
 
-    def head_sdf(self, p):
+    def body_sdf(self, p):
+        """The head and chest before the eyes are set in."""
         q = p.copy(); q[..., 0] = np.abs(p[..., 0])
         d = smin(self.face(q), self.chest(q), 0.30)
-        d = smax(d, -2.08 - p[..., 1], 0.02)
-        e = ellipsoid(q, [self.EYE[0], self.EYE[1], self.HEAD_R[2] - 0.06], [0.22 * self.EYE_SIZE, 0.24 * self.EYE_SIZE, 0.10])
+        return smax(d, -2.08 - p[..., 1], 0.02)
+
+    def eye_frame(self):
+        """The right eye's centre on the face, the way it faces, and its two directions across."""
+        if getattr(self, '_ef', None) is None:
+            cx, cy = self.EYE
+            Cn = np.array([cx, cy, surface_at(self.body_sdf, cx, cy)])
+            nrm = normal_at(self.body_sdf, Cn) + np.array([0, 0, self.EYE_FACE]); nrm /= np.linalg.norm(nrm)
+            ux = np.cross([0, 1, 0], nrm); ux /= np.linalg.norm(ux); uy = np.cross(nrm, ux)
+            self._ef = (Cn, nrm, ux, uy)
+        return self._ef
+
+    def head_sdf(self, p):
+        d = self.body_sdf(p)
+        if self.EYE_SEAT:
+            # v3.68.0: a shallow seat for each eye, cut along the way it faces, so the eye lies flush
+            q = p.copy(); q[..., 0] = np.abs(p[..., 0])
+            Cn, nrm, ux, uy = self.eye_frame(); r = q - Cn; k = self.EYE_SIZE
+            loc = np.stack([np.sum(r * ux, -1), np.sum(r * uy, -1), np.sum(r * nrm, -1)], -1)
+            e = ellipsoid(loc, [0, 0, 0.02], [0.215 * k, 0.235 * k, self.EYE_DEPTH])
+            return smax(d, -e, 0.04)
+        q = p.copy(); q[..., 0] = np.abs(p[..., 0])
+        e = ellipsoid(q, [self.EYE[0], self.EYE[1], self.HEAD_R[2] - 0.06], [0.22 * self.EYE_SIZE, 0.24 * self.EYE_SIZE, self.EYE_DEPTH])
         return smax(d, -e, 0.06)
 
     def ear_frame(self, side=1):
@@ -97,19 +132,34 @@ class Pet:
 
     # ---- face details
     def eye_triangles(self, side):
-        cx, cy = self.EYE[0] * side, self.EYE[1]
-        Cn = np.array([cx, cy, surface_at(self.head_sdf, cx, cy) + 0.02])
-        nrm = normal_at(self.head_sdf, Cn); nrm = nrm + np.array([0, 0, 1.4]); nrm /= np.linalg.norm(nrm)
-        ux = np.cross([0, 1, 0], nrm); ux /= np.linalg.norm(ux); uy = np.cross(nrm, ux)
+        if self.EYE_SEAT:
+            C0, n0, u0, v0 = self.eye_frame(); m = np.array([side, 1, 1])
+            Cn = C0 * m + n0 * m * 0.02; nrm = n0 * m
+            ux = np.cross([0, 1, 0], nrm); ux /= np.linalg.norm(ux); uy = np.cross(nrm, ux)
+        else:
+            cx, cy = self.EYE[0] * side, self.EYE[1]
+            Cn = np.array([cx, cy, surface_at(self.head_sdf, cx, cy) + 0.02])
+            nrm = normal_at(self.head_sdf, Cn); nrm = nrm + np.array([0, 0, 1.4]); nrm /= np.linalg.norm(nrm)
+            ux = np.cross([0, 1, 0], nrm); ux /= np.linalg.norm(ux); uy = np.cross(nrm, ux)
         k = self.EYE_SIZE
+        # v3.68.0: the whole eye clear of the fur round it, so no brow hides its top and it stays round
+        ring = [(a * 0.19 * k * f, b * 0.21 * k * f) for f in (1.0, 0.7) for a, b in ((math.cos(t), math.sin(t)) for t in np.linspace(0, 2 * math.pi, 24, endpoint=False))]
+        need = 0.0
+        for a, b in ring:
+            P = Cn + ux * a + uy * b
+            t = 0.0
+            while self.head_sdf(P[None, :] + nrm * t)[0] < 0.006 and t < 0.3: t += 0.004
+            need = max(need, t)
+        Cn = Cn + nrm * need
         at = lambda a, b, lift=0.0: Cn + ux * a * k + uy * b * k + nrm * lift
+        g = self.GLINT
         tris = []
-        tris += disc(at, 0, 0, 0.19, 0.21, 0.0, self.EYE_RING, 12)
-        tris += disc(at, 0, -0.01, 0.16, 0.175, 0.004, self.EYE_IRIS[0], 10)
-        tris += disc(at, 0, -0.06, 0.12, 0.09, 0.006, self.EYE_IRIS[1], 8)
-        tris += disc(at, 0, -0.005, 0.095, 0.11, 0.008, BLACK, 8)
-        tris += disc(at, -0.065, 0.08, 0.062, 0.062, 0.012, WHITE, 8, lit=0)
-        tris += disc(at, 0.07, -0.08, 0.028, 0.028, 0.012, WHITE, 6, lit=0)
+        tris += disc(at, 0, 0, 0.19, 0.21, 0.0, self.EYE_RING, 14)
+        tris += disc(at, 0, -0.01, 0.16, 0.175, 0.004, self.EYE_IRIS[0], 12)
+        tris += disc(at, 0, -0.06, 0.12, 0.09, 0.006, self.EYE_IRIS[1], 10)
+        tris += disc(at, 0, -0.005, 0.095, 0.11, 0.008, BLACK, 10)
+        tris += disc(at, -0.065, 0.075, 0.062 * g, 0.062 * g, 0.012, WHITE, 10, lit=0)
+        tris += disc(at, 0.07, -0.085, 0.028 * g, 0.028 * g, 0.012, WHITE, 6, lit=0)
         return tris, Cn, nrm
 
     def on(self, x, y, lift=0.012):
@@ -122,6 +172,27 @@ class Pet:
             nrm = normal_at(self.head_sdf, (a + b) / 2); s = np.cross(nrm, d) * w
             q = [a - s, a + s, b + s, b - s]
             tris.append(([q[0], q[1], q[2]], col, lit)); tris.append(([q[0], q[2], q[3]], col, lit))
+
+    def taper(self, tris, pts, w0, w1, col, lit=1, lift=0.014):
+        """A stroke that narrows from w0 to w1 along its points, drawn on the fur."""
+        pts = np.array(pts, float); seg = np.linspace(0, len(pts) - 1, 4 * (len(pts) - 1) + 1)
+        pts = np.stack([np.interp(seg, np.arange(len(pts)), pts[:, j]) for j in (0, 1)], -1)
+        P = [self.on(x, y, lift) for x, y in pts]; n = len(P) - 1
+        side = []
+        for i, p in enumerate(P):
+            d = P[min(i + 1, n)] - P[max(i - 1, 0)]; d /= np.linalg.norm(d)
+            w = w0 + (w1 - w0) * i / n
+            sv = np.cross(normal_at(self.head_sdf, p), d); sv /= np.linalg.norm(sv)
+            if side and np.dot(sv, side[-1]) < 0: sv = -sv       # keep each side on the same side
+            side.append(sv * w)
+        for i in range(n):
+            a, b = P[i], P[i + 1]
+            q = [a - side[i], a + side[i], b + side[i + 1], b - side[i + 1]]
+            tris.append(([q[0], q[1], q[2]], col, lit)); tris.append(([q[0], q[2], q[3]], col, lit))
+
+    def mark_triangles(self):
+        """Markings drawn on the face as strokes (v3.68.0), so they read clean at any size."""
+        return []
 
     def smile_triangles(self):
         """A small mouth under the nose: a short line down, then a curve each way, like a w."""
@@ -136,6 +207,53 @@ class Pet:
     def extra_nose_triangles(self):
         """Flat details that move with the nose (whiskers)."""
         return []
+
+    def with_blush(self, col, c):
+        if not self.BLUSH: return col
+        tone, k, bx, by, bz, r = self.BLUSH
+        d = np.minimum(*[length((c - [bx * s, by, bz]) / [1.0, 0.72, 1.0]) for s in (-1, 1)])
+        return mix(col, tone, sm(r, r * 0.35, d) * k * sm(0.2, 0.5, c[:, 2]))
+
+    def decals(self):
+        """Patches of colour round an eye that lie on the fur as their own thin layer, so their
+        edges stay round whatever the facets under them (v3.68.0):
+        (sides, width, height, tilt (negative: lower at the outside), offset, colour)."""
+        return []
+
+    def patch_triangles(self, side, ra, rb, tilt, off, col, rings=4, segs=22):
+        """An oval round one eye, laid on the face: a fan of rings, each point dropped onto the fur."""
+        C0, n0, u0, v0 = self.eye_frame(); m = np.array([side, 1, 1])
+        Cn = C0 * m; nrm = n0 * m
+        ux = np.cross([0, 1, 0], nrm); ux /= np.linalg.norm(ux); uy = np.cross(nrm, ux)
+        ct, st = math.cos(tilt), math.sin(tilt)
+        def drop(a, b):
+            a, b = a * ct - b * st, a * st + b * ct          # tilted, outer end towards +ux
+            a = (a + off[0]) * side; b = b + off[1]       # the outer side is +x on the right, -x on the left
+            P = Cn + ux * a + uy * b
+            lo, hi = -0.5, 0.5
+            for _ in range(40):
+                mid = (lo + hi) / 2
+                if self.head_sdf((P + nrm * mid)[None, :])[0] < 0: lo = mid
+                else: hi = mid
+            return P + nrm * (hi + 0.016)
+        pts = [[drop(0, 0)]]
+        for r in range(1, rings + 1):
+            f = r / rings
+            pts.append([drop(ra * f * math.cos(2 * math.pi * k / segs), rb * f * math.sin(2 * math.pi * k / segs)) for k in range(segs)])
+        tris = []
+        for k in range(segs):
+            j = (k + 1) % segs
+            tris.append(([pts[0][0], pts[1][k], pts[1][j]], col, 1))
+            for r in range(1, rings):
+                a0, a1, b0, b1 = pts[r][k], pts[r][j], pts[r + 1][k], pts[r + 1][j]
+                tris.append(([a0, b0, b1], col, 1)); tris.append(([a0, b1, a1], col, 1))
+        return tris, nrm
+
+    def hat(self):
+        """Where the Snow hat sits: on this animal's crown, as on the fox's."""
+        ys = np.linspace(2.0, 0, 2001); pts = np.stack([np.zeros_like(ys), ys, np.full_like(ys, 0.03)], -1)
+        top = ys[np.argmax(self.head_sdf(pts) < 0)]
+        return {'dy': round(float(top) - 1.06, 2), 'dz': self.HAT['dz']}
 
     def spots(self):
         e = self.EYE; b, up, fwd, ax, Ln = self.ear_frame(1); mid = b + up * Ln * 0.5
@@ -166,12 +284,18 @@ class Pet:
         v, f = simplify(v, f, self.HEAD_TARGET, border=False)
         v, f = mirrored(v, f)
         f, n, cen = outward(v, f, self.head_sdf)
-        add(v, f, n, jitter(self.head_colour(cen, n)), 0)
+        add(v, f, n, jitter(self.with_blush(self.head_colour(cen, n), cen)), 0)
+        for sides, ra, rb, tilt, off, col in self.decals():
+            for side in sides:
+                tris, toward = self.patch_triangles(side, ra, rb, tilt, off, col)
+                tris = [(p, c * (1 + RNG.uniform(-0.03, 0.03)), lit) for p, c, lit in tris]
+                add_tris(tris, 0, toward)
         v, f = mesh(self.nose_sdf, [0, self.NOSE_TIP[1] - 0.3, self.NOSE_TIP[2] - 0.35], [0.3, self.NOSE_TIP[1] + 0.25, self.NOSE_TIP[2] + 0.2], 0.01)
         v, f = simplify(v, f, 14, border=False)
         v, f = mirrored(v, f)
         f, n, cen = outward(v, f, self.nose_sdf)
         add(v, f, n, jitter(self.nose_colour(cen, n), 0.03), 1)
+        add_tris(self.mark_triangles(), 0, np.array([0, 0.3, 1.0]))
         add_tris(self.smile_triangles(), 1, np.array([0, -0.2, 1.0]))
         add_tris(self.extra_nose_triangles(), 1, np.array([0, 0, 1.0]))
         fn = lambda p: self.ear_sdf(p, 1)
@@ -209,7 +333,7 @@ class Pet:
               f'export const PIVOTS = {json.dumps(pivots)};\n'
               f'export const SPOTS = {json.dumps(self.spots())};\n'
               f'export const MOUTH = {json.dumps(mouth)};\n'
-              f'export const HAT = {json.dumps(self.HAT)};\n'
+              f'export const HAT = {json.dumps(self.hat())};\n'
               f'export const NECK = {json.dumps(self.NECK_AT)};\n'
               f'export const SKIN = {json.dumps(self.SKIN)};\n'
               f'// left, right, bottom, top: where anywhere on the animal counts as touching it\n'
@@ -231,111 +355,114 @@ def oval_ear(self, p, side, W, cL, hL, th, cup):
 
 # ------------------------------------------------------------------ the puppy
 class Puppy(Pet):
-    """Golden with a cream blaze, muzzle and bib, soft floppy brown ears, a patch round one eye, a big nose."""
+    """A golden puppy: a round head, big shiny eyes set low, a small cream muzzle with a button nose,
+    soft floppy brown ears framing its cheeks, a round patch round one eye and pink cheeks."""
     name = 'puppy'
-    HEAD_C = C(0, -0.06, 0); HEAD_R = C(1.12, 0.98, 0.94)
-    EYE = C(0.46, -0.20)
-    NOSE_TIP = C(0, -0.50, 1.33); NOSE_R = C(0.19, 0.13, 0.11)
-    EAR_BASE = C(0.78, 0.50, -0.02); EAR_TIP = C(1.36, -0.66, 0.16)
+    HEAD_C = C(0, -0.08, 0); HEAD_R = C(1.16, 0.94, 0.92)
+    EYE = C(0.45, -0.26); EYE_SIZE = 1.20; EYE_DEPTH = 0.06; GLINT = 1.25; EYE_SEAT = True; EYE_FACE = 0.55
+    NOSE_TIP = C(0, -0.56, 1.24); NOSE_R = C(0.15, 0.10, 0.09)
+    EAR_BASE = C(0.86, 0.40, 0.04); EAR_TIP = C(1.40, -0.72, 0.26)
     EAR_FWD = C(0.75, 0.15, 0.65)
-    EYE_IRIS = (C(0.28, 0.16, 0.08), C(0.44, 0.27, 0.13))
-    HAT = {'dy': -0.12, 'dz': -0.03}
-    GOLD = C(0.93, 0.71, 0.42); GOLD_DK = C(0.82, 0.56, 0.30); GOLD_LT = C(0.97, 0.80, 0.55)
-    CREAM = C(1.0, 0.95, 0.86); BROWN = C(0.52, 0.32, 0.20); BROWN_DK = C(0.40, 0.24, 0.15)
+    EYE_IRIS = (C(0.34, 0.20, 0.10), C(0.56, 0.36, 0.18))
+    MOUTH_W = 0.12
+    GOLD = C(0.95, 0.74, 0.45); GOLD_DK = C(0.86, 0.60, 0.33); GOLD_LT = C(0.98, 0.83, 0.58)
+    CREAM = C(1.0, 0.96, 0.88); BROWN = C(0.56, 0.35, 0.22); BROWN_DK = C(0.44, 0.27, 0.17)
+    BLUSH = (C(0.99, 0.60, 0.58), 0.70, 0.70, -0.56, 0.62, 0.30)
 
     def face(self, q):
         d = ellipsoid(q, self.HEAD_C, self.HEAD_R)
-        d = smin(d, ellipsoid(q, [0, 0.14, 0.40], [0.68, 0.52, 0.48]), 0.35)       # a full forehead
-        d = smin(d, ellipsoid(q, [0.62, -0.50, 0.32], [0.52, 0.46, 0.50]), 0.35)   # round cheeks
-        d = smin(d, ellipsoid(q, [0, -0.62, 0.86], [0.48, 0.33, 0.46]), 0.24)       # a big soft muzzle
-        d = smin(d, ellipsoid(q, [0.20, -0.74, 0.92], [0.24, 0.20, 0.26]), 0.10)    # the jowls
+        d = smin(d, ellipsoid(q, [0, 0.06, 0.34], [0.64, 0.46, 0.44]), 0.35)       # a soft forehead
+        d = smin(d, ellipsoid(q, [0.62, -0.56, 0.32], [0.54, 0.44, 0.50]), 0.36)   # round full cheeks
+        d = smin(d, ellipsoid(q, [0, -0.66, 0.82], [0.38, 0.25, 0.38]), 0.22)       # a short soft muzzle
+        d = smin(d, ellipsoid(q, [0.15, -0.72, 0.90], [0.19, 0.15, 0.20]), 0.10)    # in two, under the nose
         return d
 
     def ear_sdf(self, p, side=1):
-        return oval_ear(self, p, side, W=0.40, cL=0.50, hL=0.58, th=0.10, cup=-0.05)
+        return oval_ear(self, p, side, W=0.44, cL=0.50, hL=0.58, th=0.11, cup=-0.05)
 
     def head_colour(self, c, n):
         x, y, z = c[:, 0], c[:, 1], c[:, 2]; ax = np.abs(x)
-        col = mix(np.tile(self.GOLD, (len(c), 1)), self.GOLD_DK, sm(0.55, 1.1, ax) * 0.55 + sm(0.2, -0.5, z) * 0.35)
-        col = mix(col, self.GOLD_LT, sm(0.45, 0.0, ax) * sm(-0.3, 0.6, y) * sm(0.2, 0.8, z) * 0.6)
-        blaze = sm(0.16 + 0.10 * sm(-0.1, -0.45, y), 0.06, ax) * sm(0.75, 0.55, y) * sm(0.3, 0.7, z)          # a white stripe down the forehead
-        muzzle = sm(-0.36, -0.48, y - 0.10 * sm(0.0, 0.5, ax)) * sm(0.45, 0.72, z)
-        chin = sm(-0.80, -0.90, y) * sm(-1.15, -1.0, y) * sm(0.1, 0.4, z) * sm(0.6, 0.35, ax)
+        col = mix(np.tile(self.GOLD, (len(c), 1)), self.GOLD_DK, sm(0.60, 1.15, ax) * 0.50 + sm(0.2, -0.5, z) * 0.30)
+        col = mix(col, self.GOLD_LT, sm(0.50, 0.0, ax) * sm(-0.3, 0.6, y) * sm(0.2, 0.8, z) * 0.55)
+        muzzle = sm(-0.40, -0.50, y - 0.10 * sm(0.0, 0.5, ax)) * sm(0.45, 0.72, z)
+        chin = sm(-0.82, -0.92, y) * sm(-1.15, -1.0, y) * sm(0.1, 0.4, z) * sm(0.6, 0.35, ax)
         bib = sm(-0.95, -1.15, y) * sm(0.52, 0.32, ax + 0.18 * sm(-1.3, -2.0, y)) * sm(-0.05, 0.30, z)
-        col = mix(col, self.CREAM, np.maximum.reduce([blaze, muzzle, chin, bib]))
-        # a brown patch round its left eye (the viewer's right)
-        dp = length((c - [0.48, -0.16, 0.80]) / [1.0, 0.85, 1.0])
-        col = mix(col, self.BROWN, sm(0.36, 0.26, dp) * sm(0.15, 0.30, x) * 0.92)
-        db = [length((c - [0.62 * s, -0.48, 0.74]) / [1.0, 0.7, 1.0]) for s in (-1, 1)]
-        col = mix(col, C(0.99, 0.70, 0.62), sm(0.18, 0.07, np.minimum(*db)) * 0.40)
+        col = mix(col, self.CREAM, np.maximum.reduce([muzzle, chin, bib]))
         return col
+
+    def decals(self):
+        # a round brown patch round its left eye (the viewer's right)
+        return [((1,), 0.40, 0.38, 0.0, (0.03, 0.04), self.BROWN)]
 
     def ear_colour(self, c, n, side):
         b, up, fwd, ax, Ln = self.ear_frame(side)
         v = np.sum((c - b) * up, -1) / Ln
-        col = mix(np.tile(self.BROWN, (len(c), 1)), self.BROWN_DK, sm(0.3, 1.0, v) * 0.6)
+        col = mix(np.tile(self.BROWN, (len(c), 1)), self.BROWN_DK, sm(0.3, 1.0, v) * 0.5)
         inside = sm(-0.1, -0.5, np.sum(n * ax, -1) * side)
-        return mix(col, C(0.62, 0.42, 0.30), inside * 0.5)
+        return mix(col, C(0.68, 0.47, 0.34), inside * 0.5)
 
-    NOSE_COL = C(0.12, 0.08, 0.07)
+    NOSE_COL = C(0.14, 0.09, 0.08)
 
 
 # ------------------------------------------------------------------ the kitten
 class Kitten(Pet):
-    """A grey tabby: stripes on the forehead and cheeks, a white muzzle and bib, green eyes, a pink nose, whiskers."""
+    """A grey tabby kitten: a wide round head, big round green eyes, a white muzzle and bib,
+    three soft stripes on its forehead, a tiny pink nose, pink cheeks and whiskers."""
     name = 'kitten'
-    HEAD_C = C(0, -0.08, 0); HEAD_R = C(1.14, 0.94, 0.90)
-    EYE = C(0.47, -0.20); EYE_SIZE = 1.08
-    NOSE_TIP = C(0, -0.50, 1.06); NOSE_R = C(0.095, 0.065, 0.06)
-    EAR_BASE = C(0.60, 0.56, -0.10); EAR_TIP = C(0.94, 1.36, -0.16)
-    EYE_IRIS = (C(0.33, 0.58, 0.22), C(0.55, 0.78, 0.30))
-    GREY = C(0.66, 0.66, 0.70); GREY_DK = C(0.44, 0.44, 0.49); STRIPE = C(0.34, 0.34, 0.39)
-    WHITE_F = C(0.98, 0.97, 0.95); PINK = C(0.97, 0.66, 0.70); EAR_IN = C(0.98, 0.80, 0.82)
-    NOSE_COL = C(0.93, 0.55, 0.60)
+    HEAD_C = C(0, -0.10, 0); HEAD_R = C(1.20, 0.90, 0.90)
+    EYE = C(0.47, -0.27); EYE_SIZE = 1.24; EYE_DEPTH = 0.06; GLINT = 1.25; EYE_SEAT = True; EYE_FACE = 0.55
+    NOSE_TIP = C(0, -0.55, 1.04); NOSE_R = C(0.09, 0.06, 0.055)
+    EAR_BASE = C(0.62, 0.50, -0.10); EAR_TIP = C(0.98, 1.26, -0.14)
+    EYE_IRIS = (C(0.36, 0.66, 0.26), C(0.62, 0.86, 0.36))
+    MOUTH_W = 0.11
+    GREY = C(0.70, 0.70, 0.75); GREY_DK = C(0.52, 0.52, 0.58); STRIPE = C(0.46, 0.46, 0.53)
+    WHITE_F = C(0.99, 0.98, 0.97); PINK = C(0.98, 0.66, 0.72); EAR_IN = C(0.99, 0.82, 0.85)
+    NOSE_COL = C(0.95, 0.56, 0.64)
+    BLUSH = (C(0.99, 0.62, 0.70), 0.70, 0.68, -0.56, 0.62, 0.30)
 
     def face(self, q):
         d = ellipsoid(q, self.HEAD_C, self.HEAD_R)
-        d = smin(d, ellipsoid(q, [0, 0.10, 0.40], [0.64, 0.50, 0.44]), 0.35)
-        d = smin(d, ellipsoid(q, [0.70, -0.46, 0.22], [0.58, 0.46, 0.50]), 0.35)    # wide cat cheeks
-        d = smin(d, capsule(q, [0.98, -0.44, 0.06], [1.32, -0.56, -0.02], 0.20, 0.07), 0.12)
-        d = smin(d, ellipsoid(q, [0.15, -0.60, 0.80], [0.21, 0.16, 0.17]), 0.10)     # the whisker pads
-        d = smin(d, ellipsoid(q, [0, -0.74, 0.74], [0.16, 0.10, 0.14]), 0.10)        # a small chin
+        d = smin(d, ellipsoid(q, [0, 0.04, 0.34], [0.62, 0.42, 0.42]), 0.35)
+        d = smin(d, ellipsoid(q, [0.66, -0.52, 0.26], [0.58, 0.44, 0.50]), 0.36)    # wide round cheeks
+        d = smin(d, capsule(q, [0.96, -0.50, 0.08], [1.26, -0.60, 0.0], 0.18, 0.06), 0.12)   # a little fluff at each side
+        d = smin(d, ellipsoid(q, [0.13, -0.64, 0.80], [0.19, 0.14, 0.16]), 0.10)     # the whisker pads
         return d
 
     def ear_sdf(self, p, side=1):
         b, up, fwd, ax, Ln = self.ear_frame(side)
         u, v, w = ear_local(p, b, up, fwd, ax, Ln); v = v / Ln
         t1 = np.clip(1 - v, 0, 1)
-        hw = 0.46 * t1 ** 0.85 + 0.02
+        hw = 0.50 * t1 ** 0.75 + 0.03
         un = np.clip(u / np.maximum(hw, 1e-3), -1, 1)
         cup = 0.12 * (1 - un ** 2) * t1 ** 0.6
         th = 0.07 + 0.05 * t1
-        d = smax(np.abs(u) - hw, np.abs(w + cup - 0.03) - th, 0.04)
-        return smax(d, np.maximum(-v * Ln - 0.30, (v - 0.98) * Ln), 0.06)
+        d = smax(np.abs(u) - hw, np.abs(w + cup - 0.03) - th, 0.06)
+        return smax(d, np.maximum(-v * Ln - 0.30, (v - 0.96) * Ln), 0.10)
 
     def head_colour(self, c, n):
         x, y, z = c[:, 0], c[:, 1], c[:, 2]; ax = np.abs(x)
-        col = mix(np.tile(self.GREY, (len(c), 1)), self.GREY_DK, sm(0.55, 1.1, ax) * 0.5 + sm(0.2, -0.5, z) * 0.35)
-        # tabby stripes: three down the forehead, two curving across each cheek
-        fore = sm(-0.05, 0.25, y) * sm(0.2, 0.6, z)
-        bands = 0.5 + 0.5 * np.cos(ax * 15.0 + 0.3 * y)
-        col = mix(col, self.STRIPE, sm(0.62, 0.88, bands) * fore * sm(0.72, 0.4, ax) * 0.85)
-        cheekb = 0.5 + 0.5 * np.cos((y + 0.25 * ax) * 18.0)
-        col = mix(col, self.STRIPE, sm(0.7, 0.92, cheekb) * sm(0.62, 0.85, ax) * sm(-0.75, -0.25, y) * 0.75)
-        muzzle = sm(-0.36, -0.46, y - 0.12 * sm(0.0, 0.4, ax)) * sm(0.55, 0.78, z) * sm(0.45, 0.30, ax)
+        col = mix(np.tile(self.GREY, (len(c), 1)), self.GREY_DK, sm(0.60, 1.15, ax) * 0.45 + sm(0.2, -0.5, z) * 0.30)
+        muzzle = sm(-0.38, -0.48, y - 0.12 * sm(0.0, 0.4, ax)) * sm(0.55, 0.78, z) * sm(0.50, 0.34, ax)
         chin = sm(-0.66, -0.76, y) * sm(-1.15, -1.0, y) * sm(0.1, 0.4, z) * sm(0.55, 0.35, ax)
         bib = sm(-0.92, -1.12, y) * sm(0.50, 0.30, ax + 0.18 * sm(-1.3, -2.0, y)) * sm(-0.05, 0.30, z)
-        col = mix(col, self.WHITE_F, np.maximum.reduce([muzzle, chin, bib]))
-        db = [length((c - [0.68 * s, -0.46, 0.68]) / [1.0, 0.7, 1.0]) for s in (-1, 1)]
-        col = mix(col, self.PINK, sm(0.17, 0.07, np.minimum(*db)) * 0.40)
-        return col
+        return mix(col, self.WHITE_F, np.maximum.reduce([muzzle, chin, bib]))
+
+    def mark_triangles(self):
+        """Three short tabby stripes down the forehead and two little ones on each cheek."""
+        tris = []
+        self.taper(tris, [(0, 0.60), (0, 0.46), (0, 0.30)], 0.048, 0.012, self.STRIPE)
+        for s in (-1, 1):
+            self.taper(tris, [(0.21 * s, 0.56), (0.19 * s, 0.44), (0.15 * s, 0.32)], 0.040, 0.010, self.STRIPE)
+            self.taper(tris, [(1.02 * s, -0.34), (0.92 * s, -0.37), (0.82 * s, -0.40)], 0.034, 0.008, self.STRIPE)
+            self.taper(tris, [(1.04 * s, -0.48), (0.94 * s, -0.50), (0.84 * s, -0.52)], 0.030, 0.008, self.STRIPE)
+        return tris
 
     def ear_colour(self, c, n, side):
         b, up, fwd, ax, Ln = self.ear_frame(side)
         q = c - b; v = np.sum(q * up, -1) / Ln; u = np.sum(q * ax, -1)
-        hw = 0.46 * np.clip(1 - v, 0, 1) ** 0.85 + 0.02; un = np.abs(u) / hw
+        hw = 0.50 * np.clip(1 - v, 0, 1) ** 0.75 + 0.03; un = np.abs(u) / hw
         front = sm(-0.1, 0.3, np.sum(n * fwd, -1))
-        back = mix(np.tile(self.GREY_DK, (len(c), 1)), self.STRIPE, sm(0.5, 0.85, v))
+        back = mix(np.tile(self.GREY_DK, (len(c), 1)), self.STRIPE, sm(0.55, 0.9, v) * 0.6)
         inner = mix(np.tile(self.PINK, (len(c), 1)), self.EAR_IN, sm(0.35, 0.75, un))
         return mix(back, mix(inner, self.GREY, sm(0.80, 0.95, un)), front)
 
@@ -344,8 +471,8 @@ class Kitten(Pet):
         tris = []; col = C(0.97, 0.97, 0.98)
         for s in (-1, 1):
             for k, (dy, rise) in enumerate(((0.04, 0.10), (-0.02, 0.0), (-0.08, -0.10))):
-                a = np.array([0.24 * s, -0.58 + dy, 0.0]); a[2] = surface_at(self.head_sdf, a[0], a[1]) + 0.02
-                b = a + np.array([0.78 * s, rise, -0.14])
+                a = np.array([0.24 * s, -0.62 + dy, 0.0]); a[2] = surface_at(self.head_sdf, a[0], a[1]) + 0.02
+                b = a + np.array([0.70 * s, rise, -0.14])
                 d = b - a; d /= np.linalg.norm(d); side = np.cross([0, 0, 1], d) * 0.008
                 q = [a - side, a + side, b + side * 0.4, b - side * 0.4]
                 tris.append(([q[0], q[1], q[2]], col, 0)); tris.append(([q[0], q[2], q[3]], col, 0))
@@ -354,87 +481,87 @@ class Kitten(Pet):
 
 # ------------------------------------------------------------------ the bunny
 class Bunny(Pet):
-    """A fawn bunny with a cream muzzle and belly, long upright ears, pink inside, a small pink nose."""
+    """A fawn bunny: a round chubby head, big round eyes, a cream muzzle and belly, long soft ears
+    a little apart, pink inside, a tiny pink nose and pink cheeks."""
     name = 'bunny'
-    HEAD_C = C(0, -0.10, 0); HEAD_R = C(1.04, 0.94, 0.90)
-    EYE = C(0.46, -0.22)
-    NOSE_TIP = C(0, -0.50, 1.04); NOSE_R = C(0.085, 0.06, 0.055)
-    EAR_BASE = C(0.34, 0.66, -0.16); EAR_TIP = C(0.58, 2.02, -0.34)
+    HEAD_C = C(0, -0.14, 0); HEAD_R = C(1.12, 0.88, 0.88)
+    EYE = C(0.47, -0.28); EYE_SIZE = 1.24; EYE_DEPTH = 0.06; GLINT = 1.25; EYE_SEAT = True; EYE_FACE = 0.55
+    NOSE_TIP = C(0, -0.56, 1.02); NOSE_R = C(0.08, 0.055, 0.05)
+    EAR_BASE = C(0.36, 0.56, -0.14); EAR_TIP = C(0.72, 1.92, -0.30)
     EAR_FWD = C(0.10, 0.10, 1.0)
-    HAT = {'dy': -0.20, 'dz': -0.05}
-    FAWN = C(0.83, 0.66, 0.52); FAWN_DK = C(0.70, 0.52, 0.40); FAWN_LT = C(0.90, 0.76, 0.63)
-    CREAM = C(1.0, 0.96, 0.90); PINK = C(0.97, 0.68, 0.72); EAR_IN = C(0.98, 0.84, 0.84)
-    NOSE_COL = C(0.92, 0.55, 0.62)
+    EYE_IRIS = (C(0.36, 0.22, 0.13), C(0.58, 0.38, 0.22))
+    MOUTH_W = 0.11
+    FAWN = C(0.86, 0.70, 0.56); FAWN_DK = C(0.74, 0.57, 0.44); FAWN_LT = C(0.93, 0.80, 0.67)
+    CREAM = C(1.0, 0.97, 0.92); PINK = C(0.98, 0.68, 0.74); EAR_IN = C(0.99, 0.84, 0.86)
+    NOSE_COL = C(0.94, 0.56, 0.65)
+    BLUSH = (C(0.99, 0.60, 0.68), 0.70, 0.66, -0.58, 0.60, 0.30)
     EAR_TARGET = 80
 
     def face(self, q):
         d = ellipsoid(q, self.HEAD_C, self.HEAD_R)
-        d = smin(d, ellipsoid(q, [0, 0.08, 0.38], [0.60, 0.50, 0.44]), 0.35)
-        d = smin(d, ellipsoid(q, [0.64, -0.56, 0.24], [0.56, 0.48, 0.50]), 0.38)    # chubby cheeks, low
-        d = smin(d, ellipsoid(q, [0.13, -0.60, 0.78], [0.20, 0.17, 0.17]), 0.10)    # the muzzle, in two
+        d = smin(d, ellipsoid(q, [0, 0.0, 0.32], [0.58, 0.40, 0.42]), 0.35)
+        d = smin(d, ellipsoid(q, [0.64, -0.58, 0.26], [0.58, 0.48, 0.52]), 0.38)    # chubby cheeks, low
+        d = smin(d, ellipsoid(q, [0.12, -0.64, 0.76], [0.19, 0.15, 0.16]), 0.10)    # the muzzle, in two
         return d
 
     def ear_sdf(self, p, side=1):
-        return oval_ear(self, p, side, W=0.27, cL=0.52, hL=0.55, th=0.09, cup=0.10)
+        return oval_ear(self, p, side, W=0.31, cL=0.52, hL=0.55, th=0.10, cup=0.10)
 
     def head_colour(self, c, n):
         x, y, z = c[:, 0], c[:, 1], c[:, 2]; ax = np.abs(x)
-        col = mix(np.tile(self.FAWN, (len(c), 1)), self.FAWN_DK, sm(0.55, 1.05, ax) * 0.5 + sm(0.2, -0.5, z) * 0.35)
-        col = mix(col, self.FAWN_LT, sm(0.45, 0.0, ax) * sm(-0.3, 0.6, y) * sm(0.2, 0.8, z) * 0.6)
-        muzzle = sm(-0.38, -0.48, y - 0.10 * sm(0.0, 0.4, ax)) * sm(0.50, 0.74, z) * sm(0.50, 0.32, ax)
-        chin = sm(-0.68, -0.78, y) * sm(-1.15, -1.0, y) * sm(0.1, 0.4, z) * sm(0.55, 0.35, ax)
+        col = mix(np.tile(self.FAWN, (len(c), 1)), self.FAWN_DK, sm(0.60, 1.10, ax) * 0.45 + sm(0.2, -0.5, z) * 0.30)
+        col = mix(col, self.FAWN_LT, sm(0.45, 0.0, ax) * sm(-0.3, 0.6, y) * sm(0.2, 0.8, z) * 0.55)
+        muzzle = sm(-0.40, -0.50, y - 0.10 * sm(0.0, 0.4, ax)) * sm(0.50, 0.74, z) * sm(0.52, 0.34, ax)
+        chin = sm(-0.70, -0.80, y) * sm(-1.15, -1.0, y) * sm(0.1, 0.4, z) * sm(0.55, 0.35, ax)
         bib = sm(-0.92, -1.12, y) * sm(0.56, 0.34, ax + 0.18 * sm(-1.3, -2.0, y)) * sm(-0.05, 0.30, z)
-        col = mix(col, self.CREAM, np.maximum.reduce([muzzle, chin, bib]))
-        db = [length((c - [0.62 * s, -0.50, 0.70]) / [1.0, 0.7, 1.0]) for s in (-1, 1)]
-        col = mix(col, self.PINK, sm(0.20, 0.08, np.minimum(*db)) * 0.50)
-        return col
+        return mix(col, self.CREAM, np.maximum.reduce([muzzle, chin, bib]))
 
     def ear_colour(self, c, n, side):
         b, up, fwd, ax, Ln = self.ear_frame(side)
         q = c - b; v = np.sum(q * up, -1) / Ln; u = np.sum(q * ax, -1)
-        prof = 0.27 * np.sqrt(np.clip(1 - ((v - 0.52) / 0.55) ** 2, 0, 1)) + 1e-3; un = np.abs(u) / prof
+        prof = 0.31 * np.sqrt(np.clip(1 - ((v - 0.52) / 0.55) ** 2, 0, 1)) + 1e-3; un = np.abs(u) / prof
         front = sm(-0.1, 0.3, np.sum(n * fwd, -1))
-        back = mix(np.tile(self.FAWN, (len(c), 1)), self.FAWN_DK, sm(0.6, 1.0, v) * 0.5)
+        back = mix(np.tile(self.FAWN, (len(c), 1)), self.FAWN_DK, sm(0.6, 1.0, v) * 0.45)
         inner = mix(np.tile(self.PINK, (len(c), 1)), self.EAR_IN, sm(0.45, 0.85, un))
         return mix(back, mix(inner, self.FAWN, sm(0.85, 0.98, un)), front * sm(0.05, 0.18, v))
 
 
 # ------------------------------------------------------------------ the panda
 class Panda(Pet):
-    """White with black round ears, black patches round the eyes, a black nose and black shoulders."""
+    """A panda cub: white and round, black round ears, soft black patches round big eyes
+    that droop at the outside, a small black nose, pink cheeks and black shoulders."""
     name = 'panda'
-    HEAD_C = C(0, -0.08, 0); HEAD_R = C(1.16, 0.98, 0.94)
-    EYE = C(0.46, -0.22)
-    NOSE_TIP = C(0, -0.54, 1.22); NOSE_R = C(0.16, 0.10, 0.09)
-    EAR_BASE = C(0.66, 0.66, -0.20); EAR_TIP = C(0.90, 1.24, -0.26)
+    HEAD_C = C(0, -0.10, 0); HEAD_R = C(1.20, 0.94, 0.92)
+    EYE = C(0.46, -0.27); EYE_SIZE = 1.14; EYE_DEPTH = 0.06; GLINT = 1.35; EYE_SEAT = True; EYE_FACE = 0.55
+    NOSE_TIP = C(0, -0.58, 1.18); NOSE_R = C(0.13, 0.085, 0.08)
+    EAR_BASE = C(0.70, 0.58, -0.20); EAR_TIP = C(0.94, 1.18, -0.26)
     EAR_FWD = C(0.15, 0.2, 1.0)
-    EYE_IRIS = (C(0.20, 0.13, 0.09), C(0.34, 0.22, 0.14))
+    EYE_IRIS = (C(0.40, 0.27, 0.18), C(0.60, 0.42, 0.28))
     EYE_RING = C(0.03, 0.03, 0.035)
-    WHITE_F = C(0.97, 0.97, 0.95); WHITE_SH = C(0.88, 0.89, 0.90); INK = C(0.13, 0.13, 0.15)
+    MOUTH_W = 0.12
+    WHITE_F = C(0.98, 0.98, 0.96); WHITE_SH = C(0.89, 0.90, 0.91); INK = C(0.14, 0.14, 0.16)
+    BLUSH = (C(0.99, 0.66, 0.72), 0.70, 0.72, -0.58, 0.60, 0.30)
 
     def face(self, q):
         d = ellipsoid(q, self.HEAD_C, self.HEAD_R)
-        d = smin(d, ellipsoid(q, [0, 0.12, 0.40], [0.68, 0.52, 0.46]), 0.35)
-        d = smin(d, ellipsoid(q, [0.68, -0.50, 0.28], [0.58, 0.48, 0.52]), 0.38)
-        d = smin(d, ellipsoid(q, [0, -0.64, 0.80], [0.42, 0.29, 0.42]), 0.22)
+        d = smin(d, ellipsoid(q, [0, 0.06, 0.36], [0.64, 0.46, 0.44]), 0.35)
+        d = smin(d, ellipsoid(q, [0.68, -0.54, 0.28], [0.58, 0.48, 0.52]), 0.38)
+        d = smin(d, ellipsoid(q, [0, -0.66, 0.78], [0.36, 0.25, 0.38]), 0.22)
         return d
 
     def ear_sdf(self, p, side=1):
-        return oval_ear(self, p, side, W=0.38, cL=0.50, hL=0.62, th=0.15, cup=0.04)
+        return oval_ear(self, p, side, W=0.40, cL=0.50, hL=0.62, th=0.16, cup=0.04)
 
     def head_colour(self, c, n):
         x, y, z = c[:, 0], c[:, 1], c[:, 2]; ax = np.abs(x)
-        col = mix(np.tile(self.WHITE_F, (len(c), 1)), self.WHITE_SH, sm(0.6, 1.15, ax) * 0.6 + sm(0.2, -0.5, z) * 0.4)
-        # the patches: tilted ovals round the eyes, lower at the outside
-        q = c - np.stack([np.sign(x) * self.EYE[0], np.full_like(x, self.EYE[1] - 0.02), np.full_like(x, 0.8)], -1)
-        ang = -0.55 * np.sign(x)
-        qx = q[:, 0] * np.cos(ang) - q[:, 1] * np.sin(ang); qy = q[:, 0] * np.sin(ang) + q[:, 1] * np.cos(ang)
-        patch = np.sqrt((qx / 0.30) ** 2 + (qy / 0.21) ** 2 + (q[:, 2] / 0.6) ** 2)
-        col = mix(col, self.INK, sm(1.05, 0.92, patch) * sm(0.2, 0.5, z))
+        col = mix(np.tile(self.WHITE_F, (len(c), 1)), self.WHITE_SH, sm(0.6, 1.15, ax) * 0.55 + sm(0.2, -0.5, z) * 0.35)
         # black shoulders and arms, round the sides of the chest, the bib white
         sh = sm(-1.05, -1.30, y) * sm(0.32, 0.55, ax + 0.25 * sm(-1.4, -1.9, y)) * (1 - sm(0.45, 0.70, z) * sm(0.40, 0.20, ax))
-        col = mix(col, self.INK, sh)
-        return col
+        return mix(col, self.INK, sh)
+
+    def decals(self):
+        # the patches: soft ovals round the eyes, drooping a little at the outside
+        return [((-1, 1), 0.44, 0.33, -0.50, (0.07, -0.06), self.INK)]
 
     def ear_colour(self, c, n, side):
         return np.tile(self.INK, (len(c), 1)) * (1 + 0.15 * np.clip(n[:, 1:2], 0, 1))

@@ -164,4 +164,3 @@ function formatSpeed(s) {
 }
 
 export default SpeedMenu;
-export { PRESETS as SPEED_PRESETS, formatSpeed };

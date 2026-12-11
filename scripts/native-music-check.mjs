@@ -180,7 +180,9 @@ console.log('filters');
   for (const mode of MODES.map(m => m[0])) for (const voicefx of VOICES.map(v => v[0])) for (const key of [0, 4, -7]) for (const night of [false, true]) for (const crossfeed of [false, true]) for (const headroom of [false, true]) {
     const s = { mode, voicefx, key, night, crossfeed, headroom, voice: night, eq: EQ_FREQUENCIES.map((_, i) => (i % 3 ? 2.5 : -1)), preamp: 1.5,
       channels: night ? 'mono' : 'stereo', boost: night ? 1.5 : 1,
-      hp: crossfeed ? { name: 'x', gain: -3, bands: [['peak', 1000, 2, 1.4], ['lowshelf', 105, 4, 0.7], ['highshelf', 8000, -2, 0.7]] } : null };
+      hp: crossfeed ? { name: 'x', gain: -3, bands: [['peak', 1000, 2, 1.4], ['lowshelf', 105, 4, 0.7], ['highshelf', 8000, -2, 0.7]] } : null,
+      // v3.68.0: the parametric equaliser, every kind of band
+      peq: night ? { name: 'y', gain: -2.5, bands: [['peak', 3000, 4, 2], ['lowshelf', 100, 5, 0.7], ['highshelf', 9000, -3, 0.7], ['lowpass', 18000, 0, 0.707], ['highpass', 25, 0, 0.7], ['notch', 60, 0, 10]] } : null };
     const w = why(lavfi(s)); n++;
     if (w) bad.set(w, mode + '/' + voicefx);
   }

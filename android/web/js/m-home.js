@@ -34,7 +34,7 @@
  */
 import { $, esc, sheet, toast, artBg, fmtTime, onLongPress } from './m-ui.js';
 import { ICONS } from './icons.js';
-import { call, on, has, info } from './m-android.js';
+import { call, on } from './m-android.js';
 import { createFox } from './fox3d.js';
 import { FluidFX } from './fluid.js';
 import { ThemeFX } from './theme-fx.js';
@@ -231,7 +231,6 @@ function wireScene () {
 
 /** The Home tab shown (true) or another tab (false). */
 export function homeVisible (on) { h.visible = !!on; if (!on && !homeish()) setMode(homeMode0()); sync(); }
-export const homeMode = () => h.mode;
 
 /** Home as a home screen: the scene or the fox ('fox'), or the fox alone on the theme's background ('pet'), not a game. */
 const homeish = (m = h.mode) => m === 'fox' || m === 'pet';

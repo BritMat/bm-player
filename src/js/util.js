@@ -135,3 +135,21 @@ export function filmName(p){
   const m=tag.exec(n); if(m&&m.index>0) n=n.slice(0,m.index);
   return n.replace(/\(\s*\)/g,' ').replace(/\s*-\s*$/,'').replace(/\s+/g,' ').trim();
 }
+
+/**
+ * The graphics card's name (v3.69.0), read from a WebGL context the app made
+ * anyway: the fox's, the scenes' or the fluid's. Lite mode keeps it for the
+ * next start (modules/lite-mode.js), which made a context of its own only to
+ * ask, a few seconds after every start: a tenth of a second here, and a new
+ * context is slow on Windows too.
+ */
+let glName = null;
+export function noteGL (gl) {
+  if (glName || !gl) return;
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    glName = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || 'unknown');
+    localStorage.setItem('bm_gl_renderer', glName);
+  } catch (_) {}
+}
+export const glNoted = () => glName;

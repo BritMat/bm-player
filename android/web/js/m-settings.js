@@ -245,6 +245,8 @@ function licences () {
   const files = [['BM Player', 'LICENSE.txt'], ['mpv and FFmpeg (the video engine)', 'licenses/NOTICE.txt'],
     ['GNU GPL version 3 (mpv, FFmpeg)', 'licenses/GPL-3.0.txt'], ['GNU LGPL version 2.1', 'licenses/LGPL-2.1.txt'], ['mpv\'s licensing notes', 'licenses/mpv-Copyright.txt'],
     ['mpv-android', 'licenses/mpv-android-LICENSE.txt'], ['butterchurn (MilkDrop)', 'vendor/milkdrop/LICENSE.txt'], ['WebGL Fluid', 'vendor/webgl-fluid/LICENSE.txt'], ['pdf.js (the PDF reader)', 'vendor/pdfjs-LICENSE.txt'],
+    ['pdf-lib (the PDF tools)', 'vendor/pdf-lib-LICENSE.txt'], ['js-yaml (the YAML tool)', 'vendor/js-yaml/LICENSE.txt'], ['QR Code Generator', 'vendor/qrcode-generator/LICENSE.txt'],
+    ['The EFF\'s word list (passphrases)', 'vendor/eff-wordlist/NOTICE.txt'], ['OPRA (headphone correction)', 'vendor/opra/NOTICE.txt'],
     ['Outfit', 'fonts/OFL-Outfit.txt'], ['Unbounded', 'fonts/OFL-Unbounded.txt']];
   sheet({
     title: 'Licences', sub: 'BM Player and what it is built with.',

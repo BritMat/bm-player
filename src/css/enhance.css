@@ -296,14 +296,6 @@ body.pip-mode .controls-bar .ctrl-group.vol-group { display: none; }
   background:color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .dash-search::-webkit-search-cancel-button{ filter:grayscale(1) opacity(.6); cursor:pointer; }
-.dash-icon-btn{
-  width:28px; height:28px; border-radius:8px; flex-shrink:0;
-  display:flex; align-items:center; justify-content:center;
-  background:var(--bar-bg); border:1px solid var(--border);
-  color:var(--text-muted); font-size:13px; cursor:pointer; transition:.15s;
-}
-.dash-icon-btn:hover{ color:var(--text); border-color:var(--accent); }
-.dash-icon-btn.active{ background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 
 /* ── Gallery: missing files, filmstrip, info drawer ──────────────── */
 .g-card-missing{ opacity:.35; filter:grayscale(1); }
@@ -489,14 +481,6 @@ body.pip-mode .controls-bar .ctrl-group.vol-group { display: none; }
   flex:1; height:4px; accent-color:var(--accent);
   background:var(--bar-bg); border-radius:2px;
 }
-.ctx-close-btn{
-  position:absolute; top:6px; right:8px;
-  width:20px; height:20px; border-radius:5px;
-  display:flex; align-items:center; justify-content:center;
-  background:none; border:none; color:var(--text-muted);
-  font-size:10px; cursor:pointer;
-}
-.ctx-close-btn:hover{ color:var(--danger); }
 #ctx-sec-quick{ position:relative; }
 
 /* ── Panels: shared action rows ──────────────────────────────── */
@@ -541,8 +525,6 @@ body.pip-mode .controls-bar .ctrl-group.vol-group { display: none; }
 .plugin-theme-pill:hover, .plugin-theme-pill.active{
   background:var(--accent); border-color:var(--accent); color:var(--on-accent);
 }
-/* Marks the fox stage when the SVG fallback is in use rather than WebGL */
-.fox-geometric{ display:flex; align-items:center; justify-content:center; }
 
 .lite-mode .osd,
 .lite-mode .update-banner,

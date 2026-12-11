@@ -226,11 +226,11 @@
     const whyOf = r => (r && r.error) || 'no answer';
 
     async function online(m) {
-      let reached = false, failed = false, lost = false;
+      let failed = false, lost = false;
       why = '';
       // Once a question goes unanswered the rest are not asked (v3.50.0):
       // with the network down each waited its full time, one after another.
-      const ask = async url => { if (lost) return null; const r = await fetchJson(url, ua); if (unreached(r)) { failed = true; lost = true; why = whyOf(r); return null; } reached = true; return r; };
+      const ask = async url => { if (lost) return null; const r = await fetchJson(url, ua); if (unreached(r)) { failed = true; lost = true; why = whyOf(r); return null; } return r; };
       // The exact song first: it needs all four.
       if (m.artist && m.album && m.duration) {
         const r = await ask(`${LRCLIB}/api/get?${q({ artist_name: m.artist, track_name: m.title, album_name: m.album, duration: Math.round(m.duration) })}`);

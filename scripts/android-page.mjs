@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startMock, beatWav } from './android-mock.mjs';
+import { startMock } from './android-mock.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -184,7 +184,8 @@ try {
       if (k) { await t('touchEnd'); await sleep(500); head = await spot('head'); if (!head) break; }
       await t('touchStart', head[0] - 40, head[1]);
       for (let i = 0; i <= 16; i++) { await t('touchMove', head[0] - 40 + i * 5, head[1] + (i % 2)); await sleep(30); }
-      leaned = await ev(() => window.__bmHome.fox._state.pet > 0.3);
+      // the hand still on it, a moment for the lean to show on a slow machine (CI's Linux runner)
+      leaned = await until(() => window.__bmHome.fox._state.pet > 0.3, null, 1500);
     }
     ok(leaned, 'stroking it: it leans into the hand, eyes half shut');
     await t('touchEnd');
@@ -507,6 +508,19 @@ try {
   ok(await ev(() => Object.values(JSON.parse(localStorage.getItem('bm_m_hp') || '{}')).some(c => c?.name === 'Sony WH-1000XM4')), 'kept for the way out');
   await page.tap('#sheet .snd [data-hp-off]');
   ok(await until(() => /None for/.test(document.querySelector('#sheet .snd [data-hp-cur]')?.textContent || '') && !(window.bmLyrics.music.engine.chain?.live || []).some(x => /hp|correction/.test(x))), 'and off again');
+  // v3.68.0: the parametric equaliser on the phone: an AutoEq file read, the music through it, a video's
+  // sound given it too (and AfGuard.java takes it), and off again
+  ok(await until(() => !!document.querySelector('#sheet .snd')?.__peq && !!document.querySelector('#sheet .snd [data-peq-on]')), 'the parametric equaliser is in the sheet');
+  await ev(() => document.querySelector('#sheet .snd').__peq.load('Preamp: -5 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\nFilter 2: ON PK Fc 3049 Hz Gain 4 dB Q 2\nFilter 3: ON NO Fc 60 Hz Q 8\n', 'Phone test'));
+  ok(await until(() => document.querySelectorAll('#sheet .snd .peq-band').length === 3 && document.querySelector('#sheet .snd [data-peq-on]').checked), 'an AutoEq file read: three filters, and on');
+  ok(await until(() => (window.bmLyrics.music.engine.chain?.live || []).includes('peq')), `the music goes through it (${await ev(() => (window.bmLyrics.music.engine.chain?.live || []).join(','))})`);
+  const vaf = await ev(async () => (await import(new URL('js/m-sound.js', location.href).href)).videoAf());
+  ok(/lowshelf=f=105/.test(vaf) && /equalizer=f=3049/.test(vaf) && /bandreject=f=60/.test(vaf), 'a video\'s sound gets it too');
+  // v3.69.0: and saved into Downloads, as the Tools tab saves
+  await ev(() => document.querySelector('#sheet .snd [data-peq-save]').click());
+  ok(await until(() => (window.__bmSaved || []).some(f => f.name === 'Phone test ParametricEQ.txt' && f.mime === 'text/plain' && f.first.startsWith('# From '))), 'Save puts it in Downloads as an Equalizer APO file: ' + JSON.stringify(await ev(() => (window.__bmSaved || []).map(f => f.name))));
+  await page.tap('#sheet .snd [data-peq-on]');
+  ok(await until(() => !(window.bmLyrics.music.engine.chain?.live || []).includes('peq') && JSON.parse(localStorage.getItem('bm_peq') || '{}').on === false), 'and off again, kept off');
   // v3.66.0: the signal path with mpv in Android, as Java says how a song goes out (HiResOut.java)
   const sig = await ev(async () => {
     const { player: pl } = await import(new URL('js/m-player.js', location.href).href), was = pl.engine;
@@ -940,6 +954,7 @@ try {
     { const c = await page.context().newCDPSession(page); const t = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
       await t('touchStart', 330, 450); for (let i = 1; i <= 10; i++) { await t('touchMove', 330 - i * 25, 452); await sleep(16); } await t('touchEnd'); }
     ok(await until(() => document.getElementById('iv-count').textContent === '2 / 3'), 'a swipe goes to the next one');
+    await sleep(400);   // the slide settled, so the tap is not taken as part of the swipe
     await page.tap('#iv-share');
     ok(await until(() => /^\/media\/image\/30\d$/.test(window.__bmSharedFile?.[0] || '')), 'Share sends the picture itself');
     await page.tap('#iv-fav');
@@ -1396,6 +1411,169 @@ try {
   await page.tap('#gm-list [data-act="play"][data-id="pairs"]');
   ok(await until(() => document.getElementById('toast').classList.contains('on') && /could not be fetched: the server answered 404/.test(document.getElementById('toast').textContent)), 'a game that cannot be fetched: it says why');
   await ev(() => localStorage.removeItem('mock_games_fail'));
+  await page.tap('#nav button[data-tab="home"]');
+  }
+
+  // v3.69.0: the tabs shown chosen in Settings, TV off until switched on, a bar that slides when
+  // there are more than six, and the Tools tab with the tools that work in the page
+  step = 'tabs and tools';
+  console.log('\n' + step);
+  {
+  const bar = () => ev(() => { const n = document.getElementById('nav'); return { tabs: [...n.querySelectorAll('button[data-tab]')].filter(b => !b.hidden).map(b => b.dataset.tab), compact: n.classList.contains('compact'), slides: n.scrollWidth > n.clientWidth + 2, more: n.classList.contains('more-r') || n.classList.contains('more-l') }; });
+  let b = await bar();
+  ok(b.tabs.join() === 'home,music,videos,photos,games,tools,settings', 'the bar has Tools and no TV until it is switched on: ' + b.tabs.join());
+  ok(b.compact && b.slides && b.more, 'with seven tabs it is compact, slides sideways, and fades where more wait: ' + JSON.stringify(b));
+  ok(await ev(() => { const on = [...document.querySelectorAll('#nav button')].filter(x => !x.hidden); return on.every(x => x.querySelector('.nav-ico')); }), 'each tab keeps its icon');
+  await page.tap('#nav button[data-tab="settings"]');
+  ok(await until(() => [...document.querySelectorAll('#st-tabs [data-tab-switch]')].map(c => c.dataset.tabSwitch + ':' + c.checked).join() === 'music:true,videos:true,photos:true,tv:false,games:true,tools:true'), 'Settings, Tabs: a switch for each tab but Home and Settings, TV off');
+  ok(await ev(() => { const n = document.getElementById('nav'), on = n.querySelector('button.on'), r = on.getBoundingClientRect(), w = n.getBoundingClientRect(); return r.left >= w.left - 1 && r.right <= w.right + 1; }), 'the tab open is in view on the bar');
+  await page.tap('#st-tabs [data-tab-switch="tv"]');
+  ok(await until(() => !document.querySelector('#nav button[data-tab="tv"]').hidden && JSON.parse(localStorage.getItem('bm_m_tabs') || '{}').tv === true), 'TV switched on: its tab is on the bar, and kept');
+  await page.tap('#st-tabs [data-tab-switch="games"]');
+  ok(await until(() => document.querySelector('#nav button[data-tab="games"]').hidden), 'Games switched off: its tab is gone');
+  await page.tap('#st-tabs [data-tab-switch="games"]');
+  await page.tap('#st-tabs [data-tab-switch="tv"]');
+  ok(await until(() => document.querySelector('#nav button[data-tab="tv"]').hidden && !document.querySelector('#nav button[data-tab="games"]').hidden), 'and back as they were');
+  await page.tap('#nav button[data-tab="tools"]');
+  ok(await until(() => document.querySelectorAll('#tools-list .tl-tile').length > 40, null, 10000), `the Tools tab lists its tools (${await ev(() => document.querySelectorAll('#tools-list .tl-tile').length)})`);
+  ok(await ev(() => !document.querySelector('#tools-list [data-id="convertVideo"]') && !document.querySelector('#tools-list [data-id="screenRecord"]') && !!document.querySelector('#tools-list [data-id="qr"]') && !!document.querySelector('#tools-list [data-id="pdfMerge"]')), 'only those that work on the phone: no video conversion or screen recording, QR codes and PDFs there');
+  ok(await ev(() => getComputedStyle(document.querySelector('#tools-list .tl-tile')).borderRadius !== '0px'), 'with the tools\' own styles, loaded when the tab opened');
+  await page.fill('#tools-search', 'qr');
+  ok(await until(() => document.querySelector('#tools-list .tl-tile')?.dataset.id === 'qr'), 'a search finds the QR code first');
+  await page.tap('#tools-list .tl-tile[data-id="qr"]');
+  ok(await until(() => !document.getElementById('tools-open').hidden && !!document.querySelector('#tools-panel canvas, #tools-panel svg, #tools-panel img'), null, 8000), 'the QR code tool opens and draws one');
+  ok(await ev(() => !document.activeElement || !document.activeElement.matches('input, textarea')), 'with no field focused, so the keyboard stays down');
+  const saveBtn = await ev(() => { const b = [...document.querySelectorAll('#tools-panel button')].find(x => /PNG/.test(x.textContent)); if (b) b.click(); return !!b; });
+  ok(saveBtn && await until(() => window.__bmSaved?.some(f => /\.png$/.test(f.name) && f.mime === 'image/png' && f.first.startsWith('\x89PNG') && f.size > 100)), 'its PNG is saved into Downloads, sent to Android in pieces: ' + JSON.stringify(await ev(() => window.__bmSaved)));
+  ok(await until(() => /Saved in Download\/BM Player/.test(document.getElementById('toast').textContent)), 'and it says where');
+  await ev(() => window.BMNative.back());
+  ok(await until(() => document.getElementById('tools-open').hidden && !document.getElementById('tools-home').hidden), 'Back goes from the tool to the list');
+  await page.tap('#nav button[data-tab="home"]');
+  }
+
+  // v3.69.0: TV on the phone, against TvNet.java's stand-in (android-mock.mjs): a playlist fetched
+  // through the app and kept, its gzipped guide read in a worker and kept, now and next on each row,
+  // a channel's day, a programme, playing in mpv with the playlist's user agent, and catch-up
+  step = 'TV on the phone';
+  console.log('\n' + step);
+  {
+  // the rows in the list's order (the list reuses its rows, so the page's order is not always theirs)
+  const shown = () => ev(() => [...document.querySelectorAll('#tv-list .tv-row')].filter(r => r.style.display !== 'none' && r.querySelector('.tv-name')).sort((a, b) => a.dataset.i - b.dataset.i).map(r => r.querySelector('.tv-name').textContent));
+  const rowSel = name => ev(n => { const r = [...document.querySelectorAll('#tv-list .tv-row')].find(x => x.style.display !== 'none' && x.querySelector('.tv-name')?.textContent === n); return r ? `#tv-list .tv-row[data-i="${r.dataset.i}"]` : null; }, name);
+  const tvHits = what => (mock.hits.tv || []).filter(h => h.startsWith(what)).length;
+  const shownIs = async (want, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if ((await shown()).join() === want) return true; await sleep(100); } return false; };
+  await page.tap('#nav button[data-tab="settings"]');
+  await page.tap('#st-tabs [data-tab-switch="tv"]');
+  await until(() => !document.querySelector('#nav button[data-tab="tv"]').hidden);
+  await ev(() => localStorage.setItem('mock_mpv', '1'));
+  await page.reload();
+  await until(() => window.__bmStarted === true, null, 20000);
+  ok(await ev(() => !document.querySelector('#nav button[data-tab="tv"]').hidden), 'TV switched on is still on after a restart');
+  await page.tap('#nav button[data-tab="tv"]');
+  ok(await until(() => !document.getElementById('tv-empty').hidden && document.getElementById('tv-list').hidden), 'with no playlist yet, the tab asks for one');
+  await page.fill('#tv-url', 'https://tv.example/list.m3u');
+  await page.tap('#tv-url-go');
+  ok(await shownIs('News One,Films & More,No Guide Here'), 'a playlist from the web: three channels (' + (await shown()).join(', ') + ')');
+  ok(tvHits('/net/tv/list https://tv.example/list.m3u') === 1, 'fetched through the app, not by the page');
+  ok(await ev(() => document.getElementById('tv-pl-name').textContent === 'Test TV'), 'named as the playlist names itself');
+  ok(await until(() => /^Guide: 2 of 3 channels$/.test(document.getElementById('tv-line').textContent), null, 10000), `its gzipped guide is read in a worker, and two of the three channels found in it, by id and by name: "${await ev(() => document.getElementById('tv-line').textContent)}"`);
+  const rowsNow = () => ev(() => Object.fromEntries([...document.querySelectorAll('#tv-list .tv-row')].filter(r => r.style.display !== 'none' && r.querySelector('.tv-name')).map(r => [r.querySelector('.tv-name').textContent, { now: r.querySelector('.tv-now')?.textContent || '', next: r.querySelector('.tv-next')?.textContent || '', bar: !!r.querySelector('.tv-prog i'), info: !!r.querySelector('[data-info]') }])));
+  ok(await until(() => [...document.querySelectorAll('#tv-list .tv-now')].some(e => e.textContent === 'News at 0')), 'what is on now comes up on the rows');
+  let rn = await rowsNow();
+  ok(rn['News One']?.now === 'News at 0' && /News at 1$/.test(rn['News One']?.next) && rn['News One'].bar && rn['Films & More']?.now === 'Film 0' && /Film 1$/.test(rn['Films & More']?.next), 'each row in the guide: what is on, how far through, and what comes next: ' + JSON.stringify(rn));
+  ok(rn['News One']?.info && rn['Films & More']?.info && rn['No Guide Here'] && !rn['No Guide Here'].info && rn['No Guide Here'].now === 'News', 'the channel the guide does not have shows its group, and no ⓘ');
+  await shot('tv-1');
+  await page.tap('#tv-groups button[data-g="News"]');
+  ok(await shownIs('News One,No Guide Here'), 'a group chip shows that group: ' + (await shown()).join());
+  await page.tap((await rowSel('News One')) + ' [data-star]');
+  ok(await until(() => !!document.querySelector('#tv-list .tv-row .tv-star.on')), 'a star keeps a channel in the favourites');
+  await page.tap('#tv-groups button[data-g="__fav"]');
+  ok(await shownIs('News One'), 'and Favourites shows it alone');
+  await page.tap('#tv-groups button[data-g="all"]');
+  await page.fill('#tv-q', 'films');
+  ok(await shownIs('Films & More'), 'a search finds a channel by its name');
+  await page.fill('#tv-q', '');
+  await shownIs('News One,Films & More,No Guide Here');
+  // a channel's day, and a programme on now
+  await page.tap((await rowSel('News One')) + ' [data-info]');
+  ok(await until(() => !!document.querySelector('#sheet.on .tv-day .tv-p.live')), 'ⓘ opens the channel\'s day');
+  ok(await ev(() => document.querySelector('#sheet .tv-p.live b')?.textContent === 'News at 0' && document.querySelectorAll('#sheet .tv-p.past').length >= 1 && !!document.querySelector('#sheet .tv-days button.on')), 'with the programme on now marked, those over before it, and the days the guide has');
+  await sleep(350);
+  await page.tap('#sheet .tv-p.live');
+  ok(await until(() => document.querySelector('#sheet.on .sh-title')?.textContent === 'News at 0'), 'a programme opens');
+  ok(await ev(() => /The main stories/.test(document.querySelector('#sheet .tv-detail').textContent) && /Headlines and the weather/.test(document.querySelector('#sheet .tv-detail').textContent)), 'and says what it is');
+  ok(await ev(() => [...document.querySelectorAll('#sheet .sh-item .sh-lbl')].map(e => e.firstChild.textContent).join() === 'Watch live,Watch from the start,The rest of the day'), 'Watch live, from the start (the playlist has catch-up), or the rest of the day');
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Watch live")');
+  ok(await until(() => window.__bmStream?.url === 'https://tv.example/news/index.m3u8'), 'Watch live plays the channel in mpv');
+  ok(await ev(() => window.__bmStream.ua === 'TestAgent/1.0' && window.__bmStream.ref === ''), 'with the user agent the playlist gives it');
+  ok(await until(() => document.getElementById('vp')?.classList.contains('mpv') && /News One/.test(document.getElementById('vp').textContent)), 'in the player, named');
+  await shot('tv-2');
+  ok(await ev(() => window.BMNative.back()) === 'handled' && await until(() => document.body.dataset.tab === 'tv' && !document.getElementById('vp').classList.contains('on')), 'Back comes out of it to the channels');
+  // catch-up: a programme over, played from its start
+  await ev(() => { window.__bmStream = null; });
+  await page.tap((await rowSel('News One')) + ' [data-info]');
+  await until(() => !!document.querySelector('#sheet.on .tv-day .tv-p.past'));
+  await sleep(350);
+  const pastAt = await ev(() => { const p = [...document.querySelectorAll('#sheet .tv-p.past')].pop(); p.click(); return +p.dataset.s; });
+  ok(await until(() => [...document.querySelectorAll('#sheet.on .sh-item .sh-lbl')].some(e => e.firstChild.textContent === 'Watch')), 'a programme that is over can be watched, from the playlist\'s catch-up');
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Watch")');
+  ok(await until(at => new RegExp('^https://tv\\.example/news/index\\.m3u8\\?utc=' + at + '&lutc=\\d+$').test(window.__bmStream?.url || ''), pastAt), `from its start: ${await ev(() => window.__bmStream?.url)}`);
+  await ev(() => window.BMNative.back());
+  await until(() => document.body.dataset.tab === 'tv' && !document.getElementById('vp').classList.contains('on'));
+  // a channel with its own referrer, after a bar in its address
+  await page.tap((await rowSel('No Guide Here')) + ' .tv-name');
+  ok(await until(() => window.__bmStream?.url === 'https://tv.example/plain.ts' && window.__bmStream.ref === 'https://ref.example/'), 'a channel with a referrer after a bar is played with it: ' + JSON.stringify(await ev(() => window.__bmStream)));
+  await ev(() => window.BMNative.back());
+  await until(() => document.body.dataset.tab === 'tv' && !document.getElementById('vp').classList.contains('on'));
+  // logos, through the app and kept there
+  await page.tap('#tv-more');
+  await until(() => !!document.querySelector('#sheet.on .sh-item'));
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Channel logos")');
+  ok(await until(() => !!document.querySelector('#tv-list .tv-logo img[src^="/net/tv/logo?u="]')), 'logos switched on come through the app');
+  ok(await (async () => { for (let k = 0; k < 40 && !tvHits('/net/tv/logo https://logo.example/n1.png'); k++) await sleep(100); return tvHits('/net/tv/logo https://logo.example/n1.png') >= 1; })(), 'the logo is asked of the app');
+  // a second playlist, then back to the first
+  const guides = tvHits('/net/tv/guide');
+  await page.tap('#tv-pl');
+  await until(() => !!document.querySelector('#sheet.on .sh-item'));
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Add a playlist")');
+  await until(() => !!document.querySelector('#sheet.on .tv-add input'));
+  await page.fill('#sheet .tv-add input', 'https://tv.example/second.m3u');
+  await sleep(350);
+  await page.tap('#sheet .tv-add [data-go]');
+  ok(await until(() => document.getElementById('tv-pl-name').textContent === 'Second list'), 'a second playlist is added and shown');
+  ok(await until(() => /^1 channel\. No guide/.test(document.getElementById('tv-line').textContent)) && await shownIs('Only One'), 'with its one channel, and no guide: ' + await ev(() => document.getElementById('tv-line').textContent));
+  await page.tap('#tv-pl');
+  await until(() => document.querySelectorAll('#sheet.on .sh-item').length === 3);
+  ok(await ev(() => [...document.querySelectorAll('#sheet .sh-item')].map(b => b.querySelector('.sh-lbl').firstChild.textContent + (b.classList.contains('on') ? '*' : '')).join() === 'Second list*,Test TV,Add a playlist'), 'Playlists lists both, the one shown marked');
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Test TV")');
+  ok(await until(() => document.getElementById('tv-pl-name').textContent === 'Test TV' && /^Guide: 2 of 3 channels$/.test(document.getElementById('tv-line').textContent), null, 8000), 'switching back brings its channels and guide');
+  ok(tvHits('/net/tv/guide') === guides, 'its guide kept on the phone, not fetched again');
+  // after a restart: the playlist shown last, and its guide, with nothing fetched
+  const lists = tvHits('/net/tv/list');
+  await page.reload();
+  await until(() => window.__bmStarted === true, null, 20000);
+  await page.tap('#nav button[data-tab="tv"]');
+  ok(await until(() => document.getElementById('tv-pl-name').textContent === 'Test TV' && /^Guide: 2 of 3 channels$/.test(document.getElementById('tv-line').textContent), null, 10000), 'after a restart the playlist shown last is there, with its guide');
+  ok(await until(() => [...document.querySelectorAll('#tv-list .tv-now')].some(e => e.textContent === 'News at 0')) && tvHits('/net/tv/guide') === guides && tvHits('/net/tv/list') === lists, 'read from the phone, with nothing fetched');
+  ok(await ev(() => !!document.querySelector('#tv-list .tv-star.on')), 'the favourite kept');
+  // removing the second playlist
+  await page.tap('#tv-pl');
+  await until(() => !!document.querySelector('#sheet.on .sh-item'));
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Second list")');
+  await until(() => document.getElementById('tv-pl-name').textContent === 'Second list');
+  await page.tap('#tv-more');
+  await until(() => !!document.querySelector('#sheet.on .sh-item'));
+  await sleep(350);
+  await page.tap('#sheet .sh-item:has-text("Remove this playlist")');
+  ok(await until(() => document.getElementById('tv-pl-name').textContent === 'Test TV') && await shownIs('News One,Films & More,No Guide Here'), 'removing a playlist shows the other');
+  ok(await ev(async () => (await window.__bmTv.tv._api.playlists()).list.map(p => p.name).join()) === 'Test TV', 'and it is gone from the phone');
+  await ev(() => localStorage.removeItem('mock_mpv'));
   await page.tap('#nav button[data-tab="home"]');
   }
 

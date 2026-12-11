@@ -31,6 +31,8 @@ import { favs } from './m-favs.js';
 import { initUpdate, refreshUpdate } from './m-update.js';
 import { initSelect, endSelect } from './m-select.js';
 import { initDelete } from './m-delete.js';
+import { initTabs, reveal } from './m-tabs.js';          // v3.69.0: the tabs shown, and a bar that slides
+import { openTools, toolsBack } from './m-tools.js';     // v3.69.0: the Tools tab
 
 let tab = 'home';
 
@@ -43,10 +45,13 @@ function showTab (t) {
   for (const v of document.querySelectorAll('.m-view[data-tab]')) v.classList.toggle('hidden', v.dataset.tab !== t);
   for (const b of $('nav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === t);
   document.body.dataset.tab = t;                     // v3.61.0: Modern's Home shows the song itself, not the music bar
+  reveal();
   homeVisible(t === 'home');
   if (t === 'videos') loadVideos();
   if (t === 'photos') loadPhotos();
   if (t === 'games') loadGames();
+  if (t === 'tv') import('./m-tv.js').then(m => m.openTv()).catch(e => { console.error('[BM Player] TV:', e); toast('TV could not be opened'); });
+  if (t === 'tools') openTools().catch(e => { console.error('[BM Player] Tools:', e); toast('The tools could not be loaded'); });
   if (t === 'settings') { refreshSettings(); refreshUpdate(); }
 }
 
@@ -158,6 +163,7 @@ function boot () {
   });
   document.body.dataset.tab = tab;
   initGames();
+  initTabs({ hidden: id => { if (tab === id) showTab('home'); } });
   initHome({ open: openEntry, resume: openEntry, openFav, browse, openPlayer });
   homeVisible(true);
   initUpdate();
@@ -195,6 +201,7 @@ function boot () {
     if (closeSearch()) return 'handled';
     if (subOpen()) { closeSub(); return 'handled'; }
     if (detailOpen()) { closeDetail(); return 'handled'; }
+    if (tab === 'tools' && toolsBack()) return 'handled';   // v3.69.0: a tool goes back to the list
     if (tab === 'home' && homeBack()) return 'handled';
     if (tab !== 'home') { showTab('home'); return 'handled'; }
     return 'background';

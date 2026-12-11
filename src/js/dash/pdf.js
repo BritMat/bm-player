@@ -32,7 +32,6 @@ const pdflib = () => window.PDFLib ? Promise.resolve(window.PDFLib)
 const libFailed = (what, e) => { console.error('[PDFViewer]', e); alert(`The ${what} could not be loaded: ${e?.message || e}`); };
 
 export class PDFViewer{constructor(api){this.api=api;this.pdfDoc=null;this.pageNum=1;this.scale=1.4;this.fitScale=1.4;this.rendering=false;this._sr=[];this._si=-1;
-    console.log('[PDFViewer] Initialized, API:', !!api);
     this.filePath=null;this.pageRotations={};this.deletedPages=new Set();this.pageOrder=[];
     this.annotations={};this.annotateMode=false;this._pendingStamp=null;
     this._wire();this._wireEdit();}
@@ -44,6 +43,8 @@ _wire(){el('btn-pdf-open')?.addEventListener('click',()=>this._open());el('pdf-p
     el('btn-pdf-merge')   ?.addEventListener('click',()=>this._mergeWith());
     el('btn-pdf-annotate')?.addEventListener('click',()=>this._toggleAnnotate());
     el('btn-pdf-save')    ?.addEventListener('click',()=>this._saveAs());
+    // v3.68.0: the Tools tab's PDF tools, here, for the PDF that is open
+    el('btn-pdf-tools')   ?.addEventListener('click',e=>this._tools(e.currentTarget));
     // Annotation click-to-place
     const ac=el('pdf-annotate-canvas');
     ac?.addEventListener('click',e=>{
@@ -115,31 +116,39 @@ _wire(){el('btn-pdf-open')?.addEventListener('click',()=>this._open());el('pdf-p
     this._cancelStamp();
   }
   _cancelStamp(){this._pendingStamp=null;el('pdf-stamp-input')?.classList.add('hidden');}
+  /**
+   * The document as it is now, with this tab's edits (the pages' order,
+   * turns, deletions and stamps), as the bytes of a PDF (v3.68.0: shared by
+   * Save as and the PDF tools).
+   */
+  async editedBytes(){
+    const { PDFDocument, rgb, degrees }=await pdflib();
+    const srcBytes=this._sourceBytes||await(await fetch(fileURL(this.filePath))).arrayBuffer();
+    const srcDoc=await PDFDocument.load(srcBytes);
+    const outDoc=await PDFDocument.create();
+    const indices=this.pageOrder.map(p=>p-1);
+    const copied=await outDoc.copyPages(srcDoc,indices);
+    copied.forEach((page,i)=>{
+      outDoc.addPage(page);
+      const orig=this.pageOrder[i];
+      const rot=this.pageRotations[orig]||0;
+      if(rot)page.setRotation(degrees((page.getRotation().angle||0)+rot));
+      const anns=this.annotations[orig];
+      if(anns?.length){
+        const { height }=page.getSize();
+        const scaleFactor=1/this.scale;   // convert our canvas px back to PDF points
+        anns.forEach(a=>{
+          page.drawText(a.text,{x:a.x*scaleFactor,y:height-(a.y*scaleFactor)-16,size:14,color:rgb(0.87,0.16,0.32)});
+        });
+      }
+    });
+    return await outDoc.save();
+  }
   async _saveAs(){
     if(!this.pdfDoc)return;
-    let PDFLib;try{PDFLib=await pdflib();}catch(e){libFailed('PDF editor',e);return;}
+    try{await pdflib();}catch(e){libFailed('PDF editor',e);return;}
     try{
-      const { PDFDocument, rgb, degrees }=PDFLib;
-      const srcBytes=this._sourceBytes||await(await fetch(fileURL(this.filePath))).arrayBuffer();
-      const srcDoc=await PDFDocument.load(srcBytes);
-      const outDoc=await PDFDocument.create();
-      const indices=this.pageOrder.map(p=>p-1);
-      const copied=await outDoc.copyPages(srcDoc,indices);
-      copied.forEach((page,i)=>{
-        outDoc.addPage(page);
-        const orig=this.pageOrder[i];
-        const rot=this.pageRotations[orig]||0;
-        if(rot)page.setRotation(degrees((page.getRotation().angle||0)+rot));
-        const anns=this.annotations[orig];
-        if(anns?.length){
-          const { height }=page.getSize();
-          const scaleFactor=1/this.scale;   // convert our canvas px back to PDF points
-          anns.forEach(a=>{
-            page.drawText(a.text,{x:a.x*scaleFactor,y:height-(a.y*scaleFactor)-16,size:14,color:rgb(0.87,0.16,0.32)});
-          });
-        }
-      });
-      const outBytes=await outDoc.save();
+      const outBytes=await this.editedBytes();
       const defaultName=(this.filePath?this.filePath.split(/[\\/]/).pop().replace(/\.pdf$/i,''):'document')+'-edited.pdf';
       const savePath=await this.api?.dialog?.savePDF?.(defaultName);
       if(!savePath)return;
@@ -150,6 +159,31 @@ _wire(){el('btn-pdf-open')?.addEventListener('click',()=>this._open());el('pdf-p
       this.filePath=savePath;this._sourceBytes=null;
       window.bmApp?.showOSD?.('✓ PDF saved: '+savePath.split(/[\\/]/).pop(),2500);
     }catch(e){console.error('Save failed:',e);alert('Save failed: '+e.message);}
+  }
+  /**
+   * The PDF tools (v3.68.0): the Tools tab's own, in a sheet at the side,
+   * starting with the PDF that is open, edits and all. With none open they
+   * ask for a file as they do in the Tools tab.
+   */
+  async _tools(btn){
+    const { menu, PathFile, memFile }=await import('../tools/sheet.js');
+    const open=!!this.pdfDoc;
+    const cur=async()=>{
+      if(!this.pdfDoc)return [];
+      const name=(this.filePath?this.filePath.split(/[\\/]/).pop():'document.pdf');
+      // the file on disk when nothing was changed here (read when the tool needs it), the edited document otherwise
+      if(this.filePath&&!this._dirty&&!this._sourceBytes&&!this.filePath.startsWith('http'))return [new PathFile(this.filePath)];
+      return [memFile(await this.editedBytes(),name.replace(/\.pdf$/i,'')+(this._dirty?' (edited)':'')+'.pdf')];
+    };
+    menu(btn,[
+      {id:'pdfSplit',label:open?'Split this PDF':null,files:cur},
+      {id:'pdfCompress',label:open?'Make this PDF lighter':null,files:cur},
+      {id:'pdfText',label:open?'This PDF as text':null,files:cur},
+      {id:'pdfPages',label:open?'Its pages as pictures':null,files:cur},
+      {id:'pdfRotate',label:open?'Turn many of its pages':null,files:cur},
+      {id:'pdfMerge',label:open?'Merge it with other PDFs':null,note:open?'This PDF first, then the ones you add, in the order you set.':null,files:cur},
+      {id:'pdfImages',label:'Pictures to a new PDF'},
+    ]);
   }
   async _open(){
     if(!this.api?.dialog?.openPDF){
@@ -162,7 +196,7 @@ _wire(){el('btn-pdf-open')?.addEventListener('click',()=>this._open());el('pdf-p
     if(f) await this.load(f);
   }
   async load(fp,bytesOverride){let lib;try{lib=await pdfjs();}catch(e){libFailed('PDF reader',e);return;}
-    el('pdf-filename').textContent='Loading...';el('pdf-thumbs-list').innerHTML='';el('pdf-canvas').style.display='none';el('pdf-empty').style.display='flex';
+    el('pdf-filename').textContent='Loading...';el('pdf-thumbs-list').innerHTML='';el('pdf-canvas').style.display='none';el('pdf-empty').style.display='flex';el('pdf-main')?.classList.remove('has-doc');
     this.pageRotations={};this.annotations={};this.deletedPages=new Set();this._sourceBytes=null;this._dirty=false;
     try{
       let docSrc;
@@ -182,7 +216,7 @@ _wire(){el('btn-pdf-open')?.addEventListener('click',()=>this._open());el('pdf-p
       const nw=pg.getViewport({scale:1}).width;
       const vw=(el('pdf-main')?.clientWidth||600)-56;
       this.fitScale=Math.max(.5,Math.min(3,vw/nw));this.scale=this.fitScale;
-      el('pdf-empty').style.display='none';el('pdf-canvas').style.display='block';
+      el('pdf-empty').style.display='none';el('pdf-canvas').style.display='block';el('pdf-main')?.classList.add('has-doc');
       await this._render();this._buildThumbs();
     }catch(e){el('pdf-filename').textContent='Error loading PDF';console.error(e);}
   }

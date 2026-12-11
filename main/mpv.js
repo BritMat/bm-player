@@ -23,7 +23,7 @@ const PIPE = IS_WIN
   ? `\\\\.\\pipe\\bm-mpv-${process.pid}`
   : path.join(os.tmpdir(), `bm-mpv-${process.pid}.sock`);
 const MEDIA=new Set(['mp4','mkv','avi','mov','wmv','flv','webm','ts','m2ts','m4v','3gp','rmvb','ogv','mp3','flac','aac','ogg','wav','m4a','wma','opus','ape','mka','dsf','dff','wv','aif','aiff','vob','mpg','mpeg','m2v','divx','hevc','av1','m3u','m3u8','pls']);
-let trackList=[],currentSubDelay=0,currentAudioDelay=0,mediaProps={};
+let currentSubDelay=0,currentAudioDelay=0,mediaProps={};
 
 // mpv binary discovery — checks the app-bundled copy first (vendor/mpv,
 // same convention on every OS), then falls back to common system install
@@ -231,7 +231,6 @@ function handleMsg(msg){
   if(msg.event==='log-message'){aoLogPush(msg);return;}   // v3.66.0: kept here, not sent on to the page
   if(msg.event==='property-change'){
     if(msg.name==='current-vo'&&msg.data&&!voLocked){voLocked=true;mpvCmd('set_property','vo',msg.data).catch(()=>{});}
-    if(msg.name==='track-list')trackList=Array.isArray(msg.data)?msg.data:[];
     if(msg.name==='sub-delay')currentSubDelay=msg.data??0;
     if(msg.name==='audio-delay')currentAudioDelay=msg.data??0;
     if(['video-params','audio-params','video-codec','audio-codec','file-size','container-format','video-bitrate','audio-bitrate','duration','chapter-list','filename'].includes(msg.name)){mediaProps[msg.name]=msg.data;send('mpv:mediaProps',mediaProps);}
@@ -298,10 +297,6 @@ function register(ipcMain) {
   ipcMain.handle('mpv:getPlaylist',async()=>{try{return await mpvCmd('get_property','playlist');}catch(_){return[];}});
   // A picture of the film where the pointer is on the seek bar (v3.46.0).
   ipcMain.handle('media:thumbAt',(_,f,t)=>thumbs.thumbAt(f,t));
-  ipcMain.handle('show-context-menu',async()=>{
-    if(S.ipcOk){try{const t=await mpvCmd('get_property','track-list');if(Array.isArray(t))trackList=t;}catch(_){}}
-    send('mpv:trackList',trackList);
-  });
   ipcMain.handle('adj:subDelay',(_,d)=>{if(d===0)currentSubDelay=0;else currentSubDelay+=d;mpvCmd('set_property','sub-delay',currentSubDelay).catch(()=>{});send('mpv:prop',{name:'sub-delay',data:currentSubDelay});});
   ipcMain.handle('adj:audioDelay',(_,d)=>{if(d===0)currentAudioDelay=0;else currentAudioDelay+=d;mpvCmd('set_property','audio-delay',currentAudioDelay).catch(()=>{});send('mpv:prop',{name:'audio-delay',data:currentAudioDelay});});
   ipcMain.handle('reset:subDelay',()=>{currentSubDelay=0;mpvCmd('set_property','sub-delay',0).catch(()=>{});});

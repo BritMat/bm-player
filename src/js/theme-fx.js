@@ -448,8 +448,6 @@ export class ThemeFX {
   }
 
   _updateAndDrawRipples(ctx) {
-    const W = this.canvas.width, H = this.canvas.height;
-
     this.ripples = this.ripples.filter(r => {
       r.radius += r.speed;
       r.opacity *= 0.965;

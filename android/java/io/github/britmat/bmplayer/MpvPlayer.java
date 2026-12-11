@@ -96,6 +96,7 @@ final class MpvPlayer implements Mpv.User, SurfaceHolder.Callback, AudioManager.
     private volatile String hwdecNow, hwdecBefore;
     private volatile String hwdecAsked = "mediacodec,mediacodec-copy";
     private String pending;                 // what to open once the surface is there
+    private String pendingOpts = "";        // v3.69.0: a TV channel's own options for mpv (its user agent, referrer)
     private double pendingStart;
     private boolean pendingPaused;
     private boolean focus, resumeOnGain, ducked;
@@ -161,10 +162,41 @@ final class MpvPlayer implements Mpv.User, SurfaceHolder.Callback, AudioManager.
         // Kept until the first picture: if the app goes down before, the next run knows.
         prefs.edit().putString("mpv_opening", src).commit();
         pending = file;
+        pendingOpts = "";
         pendingStart = start;
         pendingPaused = startPaused;
         show(true);
         if (surface) loadPending();
+    }
+
+    /**
+     * A TV channel from the web (v3.69.0): mpv reads the stream itself, with
+     * the user agent and referrer the playlist gives it, and gives up on a
+     * channel after 20 seconds rather than a minute.
+     */
+    void openStream(String url, String ua, String ref, boolean startPaused) {
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) { error("That channel's address is not one mpv can open."); return; }
+        if (!Mpv.ensure(app, refreshRate())) {
+            Throwable t = MPVLib.loadError();
+            send("unavailable", "reason", Mpv.broken ? "mpv could not be started on this phone." : "mpv's files could not be loaded" + (t == null ? "." : " (" + t + ")."));
+            return;
+        }
+        take();
+        StringBuilder o = new StringBuilder("network-timeout=20");
+        if (ua != null && !ua.isEmpty()) o.append(",user-agent=").append(quoted(ua));
+        if (ref != null && !ref.isEmpty()) o.append(",referrer=").append(quoted(ref));
+        pending = url;
+        pendingStart = 0;
+        pendingPaused = startPaused;
+        pendingOpts = o.toString();
+        show(true);
+        if (surface) loadPending();
+    }
+
+    /** A value in mpv's own quoting, %length%value, so commas and quotes in it are kept. */
+    private static String quoted(String v) {
+        int n = v.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        return "%" + n + "%" + v;
     }
 
     /** Calls into mpv only while this window's videos have it. */
@@ -359,9 +391,12 @@ final class MpvPlayer implements Mpv.User, SurfaceHolder.Callback, AudioManager.
         // pause may not change (and so not be reported): the sound is asked for here too.
         paused = pendingPaused;
         if (!paused) { focus(true); listenNoisy(true); }
-        if (pendingStart > 0.5) MPVLib.command(new String[] { "loadfile", file, "replace", "-1", String.format(Locale.US, "start=%.3f", pendingStart) });
+        String opts = pendingOpts; pendingOpts = "";
+        if (pendingStart > 0.5) opts = String.format(Locale.US, "start=%.3f", pendingStart) + (opts.isEmpty() ? "" : "," + opts);
+        if (!opts.isEmpty()) MPVLib.command(new String[] { "loadfile", file, "replace", "-1", opts });
         else MPVLib.command(new String[] { "loadfile", file, "replace" });
-        BMLog.i("mpv: opening " + (file.startsWith("content://") ? file : "…" + file.substring(Math.max(0, file.lastIndexOf('/')))));
+        boolean web = file.startsWith("http://") || file.startsWith("https://");
+        BMLog.i("mpv: opening " + (web ? "a TV channel" : file.startsWith("content://") ? file : "…" + file.substring(Math.max(0, file.lastIndexOf('/')))));
     }
 
     // ── files ────────────────────────────────────────────────────────

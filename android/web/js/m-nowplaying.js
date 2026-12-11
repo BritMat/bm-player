@@ -128,7 +128,6 @@ export function closePlayer () {
   setTimeout(() => { if (!open) np.classList.add('hidden'); }, 300);
   return true;
 }
-export const playerOpen = () => open;
 
 /** Back in Now Playing: the innermost thing open closes. True when something did. */
 export function playerBack () {

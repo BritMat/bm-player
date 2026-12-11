@@ -2,7 +2,7 @@
  * The Tools tab's text and code tools (v3.67.0). Everything is worked out
  * as you type, in the page. The helpers are exported for the checks.
  */
-import { h, esc, field, row, input, area, select, check, buttons, drop, status, save, copy, textOut, facts, fmtBytes, baseName } from './ui.js';
+import { h, esc, field, row, input, area, select, check, buttons, drop, status, save, copy, textOut, facts, fmtBytes } from './ui.js';
 
 const yaml = () => import('../../vendor/js-yaml/js-yaml.mjs');
 const live = (els, fn) => { for (const e of els) e.addEventListener('input', fn); for (const e of els) e.addEventListener('change', fn); fn(); };
