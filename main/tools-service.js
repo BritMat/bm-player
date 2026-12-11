@@ -445,7 +445,7 @@ function makeTools ({ getMpv, userData, send, dialog = null, shell = null, getWi
       if (c.cancelled) {
         try { fs.rmSync(c.tmp, { recursive: true, force: true }); } catch (_) {}
         say('tools:done', { id, ok: false, cancelled: true });
-      } else if (code === 0) {
+      } else if (code === 0 || (c.kind === 'sheet' && sheetMade(c.tmp))) {   // a sheet is written before mpv stops, which once ended it by a signal
         try {
           if (c.kind === 'sheet') {
             const f = fs.readdirSync(c.tmp).find(x => /\.(jpe?g|png)$/i.test(x));
@@ -469,6 +469,8 @@ function makeTools ({ getMpv, userData, send, dialog = null, shell = null, getWi
     p.on('error', e => { err += e.message; });
     p.on('exit', finish);
   }
+
+  const sheetMade = dir => { try { return fs.readdirSync(dir).some(x => /\.(jpe?g|png)$/i.test(x) && fs.statSync(path.join(dir, x)).size > 0); } catch (_) { return false; } };
 
   /**
    * The silences taken out (v3.70.0). First mpv writes the sound to this process, one channel at
