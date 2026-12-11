@@ -332,7 +332,7 @@ public class MainActivity extends Activity {
             return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
         }
 
-        /** The page asks for the microphone (the fox listens): Access decides. */
+        /** The page asks for the microphone (the fox listens, the voice recorder) or the camera (v3.70.0): Access decides. */
         @Override
         public void onPermissionRequest(final PermissionRequest r) {
             ui.post(new Runnable() { public void run() { access.micRequest(r); } });

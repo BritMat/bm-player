@@ -126,6 +126,11 @@ mac:
   identity: "-"
   hardenedRuntime: false
   gatekeeperAssess: false
+  # v3.70.0: macOS asks before an app uses the camera or the microphone, and shows these words.
+  # Without them it closes the app the first time either is asked for.
+  extendInfo:
+    NSMicrophoneUsageDescription: "BM Player uses the microphone only when you ask: to record your voice, to record a video with its sound, or to talk to the fox."
+    NSCameraUsageDescription: "BM Player uses the camera only when you turn it on in the Tools tab, for a photo or a video."
 
 dmg:
   title: "BM Player Lite ${version}"

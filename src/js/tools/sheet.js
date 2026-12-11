@@ -12,7 +12,7 @@
  *   openSheet(id, files, o)    the tool in the sheet, resolving once it is open
  *   PathFile                   a file on disk, read only when a tool needs it
  */
-import { GROUPS, TOOLS } from './catalogue.js';
+import { TOOLS, modOf } from './catalogue.js';
 import { h } from './ui.js';
 import { fileURL } from '../util.js';
 import { setIcon } from '../icons.js';
@@ -120,7 +120,7 @@ export async function openSheet (id, files = [], o = {}) {
   requestAnimationFrame(() => s.classList.add('open'));
   current = { id, stop: null };
   try {
-    const mod = await GROUPS.find(g => g.id === t.group).mod();
+    const mod = await modOf(t);
     if (current?.id !== id) return null;
     const stop = await mod[id](P.body, c);
     current.stop = typeof stop === 'function' ? stop : null;

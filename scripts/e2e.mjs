@@ -110,6 +110,17 @@ const TONE = path.join(FIX, 'tone & one.wav');          // hostile name on purpo
 wav(TONE, 30, 330);
 const BEATS = path.join(FIX, 'beats.wav');
 wavBeats(BEATS, 30);
+// A talk with pauses (v3.70.0): 4 s of a tone, 3 s of nothing, 4 s of a tone, for taking the silences out
+const PAUSES = path.join(FIX, 'talk, with pauses.wav');
+{
+  const rate = 22050, n = rate * 11, d = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) { const t = i / rate; if (t < 4 || t >= 7) d.writeInt16LE(Math.round(6000 * Math.sin(2 * Math.PI * 440 * t)), i * 2); }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+  fs.writeFileSync(PAUSES, Buffer.concat([h, d]));
+}
 // A test video: ffmpeg if present, otherwise mpv's own encoder. Windows
 // machines rarely have ffmpeg, but anyone running BM Player has mpv.
 // 20 seconds: at 4 it could end before part C's PiP step on a slow run, and
@@ -775,7 +786,7 @@ if (PART === 'a') {
       return out;
     }, { tone: TONE, video: VIDEO });
     if (r.tiles < 60) throw new Error('only ' + r.tiles + ' tools listed');
-    if (r.groups.join() !== 'Video and sound,Images,PDF,Files,Text and code,Colour,Make,Numbers') throw new Error('groups: ' + r.groups.join());
+    if (r.groups.join() !== 'Video,Sound,Images,PDF,Files,Text and code,Colour,Make,Numbers') throw new Error('groups: ' + r.groups.join());
     if (r.gif !== 'Make a GIF' || !r.none) throw new Error(`search: "gif" found ${r.gif}, nonsense found ${r.none ? 'nothing' : 'something'}`);
     if (!/^Valid JSON/.test(r.json) || !r.jsonOut.includes('"a": [')) throw new Error('JSON: ' + r.json + ' / ' + r.jsonOut);
     if (r.sums['SHA-256'] !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' || r.sums.MD5 !== '900150983cd24fb0d6963f7d28e17f72') throw new Error('checksums of abc: ' + JSON.stringify(r.sums));
@@ -792,6 +803,68 @@ if (PART === 'a') {
     }
     if (!r.convertPage) throw new Error('the converter has no place to drop a file');
     console.log(`      (${r.tiles} tools; MP3 ${(r.mp3.size / 1024).toFixed(0)} KB in ${r.mp3.prog} steps${VIDEO ? ', GIF ' + (r.gif2.size / 1024).toFixed(0) + ' KB' : ''})`);
+  });
+
+  // v3.70.0: the new sound and video tools, in mpv for real: a song changed, songs and videos joined, the
+  // silences taken out, a sheet of stills and a video cut to a square and sped up; and the page's own
+  // sound tools open and work (a metronome that ticks, a phone number's tones saved).
+  await step('the Tools tab\'s new tools: a song changed, joins, the silences out, a sheet of stills, a video\'s shape and speed', async () => {
+    const r = await page.evaluate(async ({ tone, video, pauses }) => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      const out = {};
+      if (!window.__toolsSeen) { window.__toolsSeen = new Map(); window.__toolsProg = new Map(); window.api.tools.onDone(d => window.__toolsSeen.set(d.id, d)); window.api.tools.onProgress(d => { const l = window.__toolsProg.get(d.id) || []; l.push(d.pct); window.__toolsProg.set(d.id, l); }); }
+      const runJob = async job => {
+        const r = await window.api.tools.run(job);
+        if (r.error) return { error: r.error };
+        const t0 = Date.now();
+        while (Date.now() - t0 < 120000) { const d = window.__toolsSeen.get(r.id); if (d) return d; await wait(200); }
+        return { error: 'no answer in 120 s' };
+      };
+      const probe = f => window.api.tools.probe(f);
+      out.changed = await runJob({ kind: 'audio', file: tone, format: 'mp3', bitrate: 128, speed: 1.25, pitch: -2, gain: 3, label: 'changed' });
+      if (out.changed.out) out.changedInfo = await probe(out.changed.out);
+      out.joinedSound = await runJob({ kind: 'join', files: [tone, pauses], durations: [30, 11], mode: 'audio', format: 'mp3', bitrate: 128 });
+      if (out.joinedSound.out) out.joinedSoundInfo = await probe(out.joinedSound.out);
+      out.quiet = await runJob({ kind: 'quiet', file: pauses, duration: 11, threshold: -50, minGap: 1, leave: 0.4, format: 'wav' });
+      if (out.quiet.out) out.quietInfo = await probe(out.quiet.out);
+      out.none = await runJob({ kind: 'quiet', file: tone, duration: 30, threshold: -50, minGap: 1, leave: 0.4, format: 'mp3' });
+      if (video) {
+        const vi = await probe(video);
+        out.sheet = await runJob({ kind: 'sheet', file: video, duration: vi.duration, cols: 4, rows: 3, width: 160, format: 'png' });
+        out.shape = await runJob({ kind: 'video', file: video, codec: 'h264', format: 'mp4', quality: 'smaller', audio: vi.audio ? 'aac' : 'none', crop: '1:1', speed: 2, srcFps: vi.fps, rotate: vi.rotate, start: 0, end: 6, label: 'edited' });
+        if (out.shape.out) out.shapeInfo = await probe(out.shape.out);
+        out.joinedVideo = await runJob({ kind: 'join', files: [video, video], durations: [vi.duration, vi.duration], rotations: [0, 0], mode: 'video', w: 320, h: 320, fps: 25, quality: 'smaller', audio: vi.audio ? 'aac' : 'none' });
+        if (out.joinedVideo.out) out.joinedVideoInfo = await probe(out.joinedVideo.out);
+        out.joinProg = (window.__toolsProg.get([...window.__toolsSeen.keys()].pop()) || []).length;
+      }
+      // the page's own: the metronome ticks, the phone's tones are saved as a WAV
+      bmApp.switchDest('tools');
+      for (let i = 0; i < 50 && !window.bmTools; i++) await wait(100);
+      await window.bmTools.show('metronome');
+      [...document.querySelectorAll('#tools-panel button')].find(b => b.textContent === 'Start').click();
+      await wait(1300);
+      out.beat = document.querySelectorAll('#tools-panel .tl-beats i.on').length;
+      out.tiles = [...document.querySelectorAll('#tools-list .tl-tile')].length;
+      window.bmTools.back();
+      out.stopped = !document.querySelector('#tools-panel .tl-beats');
+      bmApp.switchDest('video');
+      return out;
+    }, { tone: TONE, video: VIDEO, pauses: PAUSES });
+    const bad = (what, d) => { throw new Error(what + ': ' + JSON.stringify(d).slice(0, 300)); };
+    if (!r.changed.ok || !(Math.abs(r.changedInfo?.duration - 24) < 0.5)) bad('a song 1.25 times as fast should last 24 s', [r.changed, r.changedInfo]);
+    if (!r.joinedSound.ok || !(Math.abs(r.joinedSoundInfo?.duration - 41) < 0.6)) bad('30 s and 11 s joined', [r.joinedSound, r.joinedSoundInfo]);
+    if (!r.quiet.ok || r.quiet.cut !== 1 || !(Math.abs(r.quietInfo?.duration - 8.4) < 0.15)) bad('the 3 s pause taken out, 0.4 s left', [r.quiet, r.quietInfo]);
+    if (r.none.ok || !r.none.none) bad('a tone with no pause', r.none);
+    if (VIDEO) {
+      if (!r.sheet.ok || !/ \(stills\)\.png$/.test(r.sheet.out) || !fs.existsSync(r.sheet.out)) bad('a sheet of stills', r.sheet);
+      const png = fs.readFileSync(r.sheet.out), w = png.readUInt32BE(16), hh = png.readUInt32BE(20);
+      if (w < 4 * 160 || w > 4 * 160 + 60 || hh < 3 * 90 || hh > 3 * 90 + 60) bad('the sheet\'s size', [w, hh]);
+      if (!r.shape.ok || r.shapeInfo?.w !== r.shapeInfo?.h || !(Math.abs(r.shapeInfo?.duration - 3) < 0.3)) bad('6 s cut square and twice as fast', [r.shape, r.shapeInfo]);
+      if (!r.joinedVideo.ok || r.joinedVideoInfo?.w !== 320 || r.joinedVideoInfo?.h !== 320 || !(r.joinedVideoInfo?.duration > 115)) bad('a video joined to itself, fitted to 320 square', [r.joinedVideo, r.joinedVideoInfo]);
+    }
+    if (r.beat !== 1) bad('the metronome lit no beat', r.beat);
+    for (const k of ['changed', 'joinedSound', 'quiet', 'sheet', 'shape', 'joinedVideo']) if (r[k]?.out) try { fs.rmSync(r[k].out, { force: true }); } catch {}
+    console.log(`      (changed ${r.changedInfo.duration.toFixed(1)} s, joined ${r.joinedSoundInfo.duration.toFixed(1)} s, pause out: ${r.quietInfo.duration.toFixed(2)} s${VIDEO ? ', square ' + r.shapeInfo.w + 'x' + r.shapeInfo.h + ' ' + r.shapeInfo.duration.toFixed(1) + ' s, joined video ' + r.joinedVideoInfo.duration.toFixed(0) + ' s in ' + r.joinProg + ' steps' : ''})`);
   });
 
   // Control icons (v3.25.0): the music player, mini player, PiP bar, prompts

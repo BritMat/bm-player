@@ -33,6 +33,7 @@
 .tl-note { font-size: 12px; line-height: 1.5; color: var(--text-muted); margin: 0; }
 .tl-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .tl-row > * { flex: 1 1 180px; }
+.tl-row[hidden] { display: none; }
 .tl-in, .tl-area { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: 13.5px/1.4 var(--font-ui, inherit); }
 .tl-in[type="color"] { padding: 2px; height: 36px; width: 52px; flex: none; cursor: pointer; }
 .tl-in[type="range"] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
@@ -129,6 +130,39 @@
 .tl-screen span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-screen.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tl-clock { font-size: 13px; font-weight: 600; color: var(--c-bad, #e5484d); font-variant-numeric: tabular-nums; }
+
+/* v3.70.0: the camera, the voice recorder's level, the metronome, the phone's keypad, GIFs */
+.tl-cam-wrap { position: relative; align-self: flex-start; max-width: 100%; border-radius: 12px; overflow: hidden; background: #000; line-height: 0; }
+.tl-cam-wrap[hidden] { display: none; }
+.tl-cam { display: block; max-width: 100%; max-height: 56vh; }
+.tl-cam.mirror { transform: scaleX(-1); }
+.tl-cam-wrap::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .18s ease-out; }
+.tl-cam-wrap.flash::after { opacity: .7; transition: none; }
+.tl-cam-count { position: absolute; inset: 0; display: grid; place-items: center; font: 700 96px/1 var(--font-ui, system-ui, sans-serif); color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .6); font-variant-numeric: tabular-nums; }
+.tl-cam-count[hidden] { display: none; }
+.tl-meter { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.tl-meter i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--c-done, #3bb273); transition: width .06s linear; }
+.tl-meter.hot i { background: var(--c-bad, #e5484d); }
+.tl-audio { width: 100%; max-width: 520px; }
+.tl-audio[hidden] { display: none; }
+.tl-bpm { font: 300 44px/1.1 var(--font-ui, system-ui, sans-serif); color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tl-beats { display: flex; gap: 10px; flex-wrap: wrap; }
+.tl-beats i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); transition: background .06s, border-color .06s; }
+.tl-beats i.one { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.tl-beats i.on { background: var(--text-muted); border-color: var(--text-muted); }
+.tl-beats i.one.on { background: var(--accent); border-color: var(--accent); }
+.tl-keypad { display: grid; grid-template-columns: repeat(4, minmax(0, 72px)); gap: 8px; }
+.tl-key { height: 56px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 22px/1 var(--font-ui, system-ui, sans-serif); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.tl-key.x { color: var(--text-muted); font-size: 17px; }
+.tl-key:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.tl-key:active { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.tl-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tools-panel h4.tl-sub { margin: 10px 0 0; font-size: 13px; }
+.tl-gif { align-self: flex-start; max-width: 100%; border-radius: 8px; image-rendering: auto; }
+.tl-frames { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tl-frames:empty { display: none; }
+.tl-frames canvas { width: 120px; height: auto; border-radius: 4px; border: 1px solid var(--border); background: repeating-conic-gradient(color-mix(in srgb, var(--text) 6%, transparent) 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+@media (prefers-reduced-motion: reduce) { .tl-cam-wrap::after, .tl-meter i, .tl-beats i { transition: none; } }
 
 .tools-panel h4 { color: var(--text-muted); font-weight: 650; }
 @media (max-width: 720px) { .tools-bar, .tools-scroll, .tools-open-bar { padding-left: 14px; padding-right: 14px; } .tl-tr { grid-template-columns: 1fr; gap: 2px; } }

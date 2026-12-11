@@ -118,6 +118,8 @@ const FROM_DESKTOP = [
   // v3.69.0: the Tools tab, the tools that work in the page, and what they load
   'js/dash/tools.js', 'js/tools/catalogue.js', 'js/tools/ui.js', 'js/tools/media.js', 'js/tools/images.js', 'js/tools/pdf.js', 'js/tools/files.js',
   'js/tools/text.js', 'js/tools/regex-worker.js', 'js/tools/colour.js', 'js/tools/make.js', 'js/tools/numbers.js', 'js/lazy.js', 'css/tools.css',
+  // v3.70.0: the sound tools made in the page, and the GIF tools
+  'js/tools/sound.js', 'js/tools/gif.js',
   'vendor/pdf-lib.min.js', 'vendor/pdf-lib-LICENSE.txt', 'vendor/js-yaml/js-yaml.mjs', 'vendor/js-yaml/LICENSE.txt', 'vendor/qrcode-generator/qrcode.mjs', 'vendor/qrcode-generator/LICENSE.txt',
   'vendor/eff-wordlist/eff-large.js', 'vendor/eff-wordlist/NOTICE.txt',
   // v3.69.0: TV, the desktop's channels, guide helpers and guide reader

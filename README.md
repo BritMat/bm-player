@@ -8,7 +8,7 @@ A desktop media player built on [Electron](https://www.electronjs.org), with
 [mpv](https://mpv.io) doing the playback. It plays video and music, with
 lyrics that follow the song and a music visualiser in ten styles, MilkDrop
 among them. It has an image gallery with image tools, PDF tools, TV
-(IPTV), a few games, and a Tools tab with 68 small tools for video, sound,
+(IPTV), a few games, and a Tools tab with 81 small tools for video, sound,
 pictures and files, all done on your computer. The sound goes as far as
 hi-res and bit-perfect output, a parametric equaliser, room correction and
 headphone surround for films. There are 18 themes, scenes for the home
@@ -133,6 +133,23 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Sound and video tools (3.70.0). Thirteen more tools in the Tools tab,
+  which now has Video and Sound as groups of their own. In the app's own
+  mpv: change a song's speed, key, tempo or volume, or turn it backwards,
+  join videos or songs into one (videos of different shapes are fitted
+  with black bars), take the long silences out of a recording or a talk,
+  make a sheet of stills from all through a film, and crop a video to a
+  square, 9:16 or 16:9, turn or mirror it, and make it faster or slower
+  with the sound keeping its key. The sheet reads only the moments it
+  shows, so a long film takes seconds. Made in the page, so they work on
+  the phone too: a camera for photos and videos, a voice recorder with a
+  level meter, a metronome with tap tempo and a click track to save, a
+  picture of a song's frequencies, binaural beats, the keypad's phone
+  tones with a call's dial, ringing and busy tones, a GIF made from
+  pictures, and a GIF's frames saved as pictures. The camera and the
+  microphone are only asked for when you turn them on. A phone's video
+  now shows the size it plays at, upright, and a WAV the tools write no
+  longer ends with the third of a second of silence mpv added.
 - TV and Tools on the phone (3.69.0). The phone has a TV tab, off until
   you switch it on in Settings, Tabs. It reads M3U playlists from your TV
   provider's address or a file on the phone, keeps more than one, and has
