@@ -7,6 +7,17 @@
    Accents below match the fox PALETTES entries exactly.
    ═══════════════════════════════════════════════════════════════════ */
 
+/* Harvest (v3.71.0): the colours of the Crow Field at golden hour, its own Home
+   scene. Low warm light on dark soil, the straw's gold as the one accent. */
+:root[data-theme="harvest"]{--on-accent:#2A1704;
+  --bg:#17100a;--bg2:#1f160d;--surface:#251a10;--surface2:#2f2215;
+  --border:rgba(242,178,76,.15);--text:#fff3e2;--text-muted:#bb9c7a;
+  --accent:#F2B24C;--accent2:#D9793A;--accent-glow:rgba(242,178,76,.30);
+  --bar-bg:rgba(242,178,76,.08);--hover:rgba(242,178,76,.10);
+  --menu-bg:#1f160d;--danger:#ff5a46;
+}
+[data-theme="harvest"] .titlebar{background:linear-gradient(90deg,#120c07,#1f150c);border-bottom-color:rgba(242,178,76,.18);}
+[data-theme="harvest"] #welcome-screen{background:#17100a;}
 :root[data-theme="ocean"]{--on-accent:#0B0D14;
   --bg:#04121c;--bg2:#071c2a;--surface:#0a2436;--surface2:#0e2c42;
   --border:rgba(0,212,255,.13);--text:#dff2fb;--text-muted:#5f8fa8;

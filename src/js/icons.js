@@ -91,6 +91,9 @@ export const ICONS = {
   left:       S(`<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
   right:      S(`<path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
   gift:       S(`<rect x="3.5" y="9" width="17" height="11" rx="1.6" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M2.5 9h19M12 9v11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 9c-1.4-3.2-5.6-4.4-5.6-1.6C6.4 9 12 9 12 9zM12 9c1.4-3.2 5.6-4.4 5.6-1.6C17.6 9 12 9 12 9z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/>`),
+  // v3.71.0: the Films tab (a clapperboard) and a film's chapters (a bar in parts)
+  films:     S(`<path d="M3 10h18v8.5A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5V10z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M3.2 10l-.7-2.9a1.2 1.2 0 0 1 .9-1.4l13.4-3.2a1.2 1.2 0 0 1 1.4.9l.7 2.9L3.2 10z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M7.4 5.6l2.4 3.4M12.2 4.5l2.4 3.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
+  chapters:  S(`<rect x="2.5" y="8" width="19" height="8" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9 8v8M15 8v8" stroke="currentColor" stroke-width="2"/><path d="M5 4h4M5 20h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
   tools:      S(`<path d="M14.7 6.3a4 4 0 0 0-5.3 5L3.8 17a1.9 1.9 0 0 0 2.7 2.7l5.7-5.6a4 4 0 0 0 5-5.3l-2.4 2.4-2.2-.5-.5-2.2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/>`),
   resume:     S(`<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 4v4.5h4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M10.5 9.3v5.4l4.3-2.7-4.3-2.7z" fill="currentColor"/>`),
 };
@@ -114,7 +117,7 @@ export function applyIcons() {
   const mu = document.getElementById('btn-mute');
   if (mu) mu.innerHTML = pair('volHigh','volMuted','ico-vol-on','ico-vol-off');
   // Sidebar icons
-  const dest2icon = { video:'video', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games', tools:'tools' };
+  const dest2icon = { video:'video', films:'films', music:'music', images:'images', pdf:'pdf', tv:'tv', games:'games', tools:'tools' };
   document.querySelectorAll('.sidebar-btn[data-dest]').forEach(btn => {
     const ico = ICONS[dest2icon[btn.dataset.dest]];
     // v3.51.0 (Studio): the section's name under its icon

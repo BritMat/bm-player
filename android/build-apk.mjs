@@ -115,6 +115,8 @@ const FROM_DESKTOP = [
   'js/modules/opra-db.js', 'vendor/opra/opra-logo.png', 'vendor/opra/NOTICE.txt',
   // v3.68.0: the parametric equaliser on the phone
   'js/modules/peq.js',
+  // v3.71.0: series found from the videos' names, for the Videos tab's Shows
+  'js/modules/film-names.js',
   // v3.69.0: the Tools tab, the tools that work in the page, and what they load
   'js/dash/tools.js', 'js/tools/catalogue.js', 'js/tools/ui.js', 'js/tools/media.js', 'js/tools/images.js', 'js/tools/pdf.js', 'js/tools/files.js',
   'js/tools/text.js', 'js/tools/regex-worker.js', 'js/tools/colour.js', 'js/tools/make.js', 'js/tools/numbers.js', 'js/lazy.js', 'css/tools.css',

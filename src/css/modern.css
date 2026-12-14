@@ -111,8 +111,11 @@
 .mh-ctl svg { width: 20px; height: 20px; }
 
 /* Recent and Favourites as quiet rows on the right */
-:root[data-theme^="modern"] .welcome-recent-section { grid-column: 2; grid-row: 2 / span 3; align-self: end; width: auto; max-width: none; margin: 0; padding: 0; background: none; border: 0; }
-:root[data-theme^="modern"] #welcome-fav-section { grid-row: 1; margin-bottom: 26px; }
+/* v3.71.0: in one column, Continue watching and the favourites over the recent files */
+:root[data-theme^="modern"] .welcome-rows { grid-column: 2; grid-row: 1 / span 4; align-self: end; display: flex; flex-direction: column; align-items: stretch; gap: 26px; min-width: 0; width: auto; }
+:root[data-theme^="modern"] .welcome-recent-section { width: auto; max-width: none; margin: 0; padding: 0; background: none; border: 0; }
+:root[data-theme^="modern"] #welcome-fav-section { order: -1; }
+:root[data-theme^="modern"] #welcome-cont-section { order: -2; }
 :root[data-theme^="modern"] .recent-header { margin-bottom: 8px; padding: 0; }
 :root[data-theme^="modern"] .recent-label { font: 500 12px/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
 :root[data-theme^="modern"] .recent-grid { display: flex; flex-direction: column; gap: 0; overflow: visible; padding: 0; scroll-snap-type: none; }
@@ -144,7 +147,7 @@
 
 @media (max-width: 960px) {
   :root[data-theme^="modern"] .welcome-center { grid-template-columns: minmax(0, 1fr); }
-  :root[data-theme^="modern"] .welcome-recent-section { display: none; }
+  :root[data-theme^="modern"] .welcome-rows { display: none; }
   .mh-time { font-size: 84px; }
   :root[data-theme^="modern"] :is(.welcome-title, .mh-title) { font-size: 48px; }
 }

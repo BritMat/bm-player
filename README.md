@@ -6,12 +6,13 @@
 
 A desktop media player built on [Electron](https://www.electronjs.org), with
 [mpv](https://mpv.io) doing the playback. It plays video and music, with
-lyrics that follow the song and a music visualiser in ten styles, MilkDrop
+your film folders as a library where each series is kept in order, lyrics
+that follow the song and a music visualiser in ten styles, MilkDrop
 among them. It has an image gallery with image tools, PDF tools, TV
 (IPTV), a few games, and a Tools tab with 81 small tools for video, sound,
 pictures and files, all done on your computer. The sound goes as far as
 hi-res and bit-perfect output, a parametric equaliser, room correction and
-headphone surround for films. There are 18 themes, scenes for the home
+headphone surround for films. There are 19 themes, scenes for the home
 screen, a 3D fox with four friends, and a plugin system. There is an
 Android app too (a preview): the phone's music with the same visualiser,
 lyrics and themes, its videos played by mpv as on the desktop, TV with
@@ -36,7 +37,7 @@ a guide, and the Tools tab.
     <td><img src="docs/media/smoke.jpg" alt="The Smoke visualiser"><br><sub>Smoke</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 18 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
+    <td colspan="2"><img src="docs/media/themes.jpg" alt="Four of the themes: Ocean, Forest, Sakura and Cyberpunk"><br><sub>Four of the 19 themes: Ocean, Forest, Sakura and Cyberpunk, each with a scene of its own</sub></td>
   </tr>
 </table>
 
@@ -133,6 +134,32 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Films and series (3.71.0). A Films tab beside Music: add the folders
+  where your films and series are kept and they become a library. Series
+  are found from their files' names (S01E02, 1x02, a "Season 2" folder, or
+  a folder of numbered files) and put in order season by season, a frame
+  from a little way into each film is its picture, and Continue watching
+  sits at the top, with what you stopped part of the way through and the
+  next episode of a show you finished one of. It is on Home too, over the
+  recent files. A film or an episode counts as watched once it is played to
+  92%, to its credits or to the next episode's card, and can be marked by
+  hand. At an episode's credits, or 15 seconds before its end, a card
+  offers the next one and plays it after 10 seconds unless you say Not
+  now, also when the episode was opened on its own from a folder. Where a
+  file has chapters they show as marks on the seek bar and in a Chapters
+  panel with a picture of each, and an opening, a recap or the credits
+  get a Skip button while they play. The playlist panel was rebuilt: drag
+  a file to another place (or press Alt and an arrow key), add a whole
+  folder in order, open and save .m3u playlists, and take files out. Media,
+  Play a Folder does the same from the menu. Home has a new scene, the
+  Crow Field: a half-cut wheat field at golden hour, with hay bales, a
+  fence, an old oak and a scarecrow, where crows walk, peck and call and
+  fly up when you tap near them or shake the scarecrow, and creep back for
+  grain when you hold still; morning or evening, with or without wind, and
+  a gust through the crop on each beat of the music. The new Harvest theme
+  takes its colours and has it as its own Home. On the phone, the Videos
+  tab has Shows, each with its episodes in order, and an episode plays on
+  to the next one wherever it was opened from.
 - Sound and video tools (3.70.0). Thirteen more tools in the Tools tab,
   which now has Video and Sound as groups of their own. In the app's own
   mpv: change a song's speed, key, tempo or volume, or turn it backwards,
@@ -390,7 +417,7 @@ read by BM Player's built-in updater. You don't need to download them.
   recognition are often wrong.
 - An image gallery, PDF tools and IPTV.
 - Picture-in-picture, in a small window that stays on top.
-- 18 themes: Modern and Modern Dawn (3.60.0), Stage and Daylight, four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
+- 19 themes: Modern and Modern Dawn (3.60.0), Harvest (3.71.0, with the Crow Field as its Home), Stage and Daylight, four standard ones (Dark, Light, Dracula and Snow), Flow (a flowing
   fluid of light whose colours, intensity, size, swirl and trails you can set), and
   nine artistic ones, each with an animated scene of its own: ocean light and
   bubbles, forest fireflies, city lights in neon rain, falling cherry blossom, and
@@ -439,7 +466,10 @@ read by BM Player's built-in updater. You don't need to download them.
   in deep water, their bells pulsing in time with the music. Rest the
   pointer and they drift to its light, tap the water to send a current,
   natural colours or glowing. Or the **Koi Pond** at night, with petals,
-  food to give the fish, and koi that swim round with the music. A scene rests when the home screen is out of sight or a film plays, and
+  food to give the fish, and koi that swim round with the music. Or the
+  **Crow Field** (3.71.0, drawn by hand): crows in a half-cut wheat field at
+  golden hour, which fly up from a tap or a shaken scarecrow and creep back
+  for grain when you hold still, morning or evening. A scene rests when the home screen is out of sight or a film plays, and
   in Lite it is a still picture that moves for a moment when you touch it.
 - The app's windows run in Chromium's sandbox, as web pages in a browser do,
   and stay on the app: a link or a stray dropped file can no longer replace

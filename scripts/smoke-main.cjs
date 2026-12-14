@@ -1586,6 +1586,52 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     if (T.outFor({ kind: 'sheet', format: 'png' }, '/a/Film.mkv').base !== 'Film (stills)' || T.outFor({ kind: 'quiet', as: 'video' }, '/a/Talk.mov').ext !== 'mp4' || T.outFor({ kind: 'join', mode: 'audio', format: 'flac' }, '/a/x.mp3').ext !== 'flac') throw new Error('names');
   });
 
+  /* ── 7h. Films (v3.71.0): the folders read, the files beside one, a picture of each made once ── */
+  await step('7h. the Films service: video files found in folders and season folders, the files around one, posters made once and the newest asked for first', async () => {
+    const F = require(path.join(ROOT, 'main/films-service.js'));
+    const lib = fs.mkdtempSync(path.join(TMP, 'films7h-'));
+    const put = rel => { const f = path.join(lib, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); return f; };
+    const s1e1 = put('Shows/Breaking Bad/Season 1/Breaking.Bad.S01E01.mkv'); put('Shows/Breaking Bad/Season 1/Breaking.Bad.S01E02.mkv');
+    const s2e1 = put('Shows/Breaking Bad/Season 2/Breaking.Bad.S02E01.mkv'); put('Shows/Breaking Bad/Season 2/notes.txt');
+    const film = put('Films/The Matrix (1999).mp4'); put('Films/.hidden/secret.mkv'); put('Films/poster.jpg');
+    const r = await F.scan([lib, path.join(lib, 'nope')]);
+    const names = r.files.map(f => path.basename(f.path)).sort();
+    if (names.join() !== 'Breaking.Bad.S01E01.mkv,Breaking.Bad.S01E02.mkv,Breaking.Bad.S02E01.mkv,The Matrix (1999).mp4') throw new Error('scan: ' + names);
+    if (!r.folders[0].ok || r.folders[0].count !== 4 || r.folders[1].ok || r.capped) throw new Error('folders: ' + JSON.stringify(r.folders));
+    if (!r.files.every(f => f.size === 1 && f.mtime > 0)) throw new Error('sizes and times');
+    const capped = await F.scan([lib], { maxFiles: 2 });
+    if (capped.files.length !== 2 || !capped.capped) throw new Error('the cap');
+    // the files beside an episode: its season and the seasons next to it, nothing else
+    const near = F.around(s1e1).map(f => path.basename(f.path)).sort();
+    if (near.join() !== 'Breaking.Bad.S01E01.mkv,Breaking.Bad.S01E02.mkv,Breaking.Bad.S02E01.mkv') throw new Error('around: ' + near);
+    if (F.around(film).length !== 1) throw new Error('around a film');
+    // posters: a pretend mpv writes a JPEG where it is told; the picture is kept and not made again
+    const calls = [];
+    const fakeSpawn = (exe, args) => {
+      const ev = new (require('events'))(), out = args.find(a => a.startsWith('--vo-image-outdir=')).slice(18), input = args[args.length - 1];
+      calls.push(input.startsWith('edl://') ? 'edl' : path.basename(input));
+      const n = +args.find(a => a.startsWith('--frames=')).slice(9);
+      setTimeout(() => { for (let i = 1; i <= n; i++) fs.writeFileSync(path.join(out, String(i).padStart(8, '0') + '.jpg'), 'jpg' + i); ev.emit('exit', 0); }, 30);
+      ev.pid = process.pid; ev.kill = () => {}; return ev;
+    };
+    const posters = path.join(lib, '..', 'films7h-posters');
+    const films = F.makeFilms({ getMpv: () => 'mpv', dir: posters, spawnFn: fakeSpawn });
+    const [a, b, c] = await Promise.all([films.poster(s1e1), films.poster(s2e1), films.poster(film)]);
+    if (![a, b, c].every(p => typeof p === 'string' && fs.readFileSync(p, 'utf8') === 'jpg1')) throw new Error('posters: ' + [a, b, c]);
+    // the first starts at once; of those waiting, the newest asked for goes next
+    if (calls.join() !== 'Breaking.Bad.S01E01.mkv,The Matrix (1999).mp4,Breaking.Bad.S02E01.mkv') throw new Error('order: ' + calls);
+    if (await films.poster(s1e1) !== a || calls.length !== 3) throw new Error('a poster was made again');
+    if (await films.poster(path.join(lib, 'Films/poster.jpg')) !== null || await films.poster(path.join(lib, 'gone.mkv')) !== null) throw new Error('a picture or a missing file');
+    const pics = await films.chapterPics(film, [0, 60, 120]);
+    if (pics.length !== 3 || calls[3] !== 'edl' || pics.map(p => fs.readFileSync(p, 'utf8')).join() !== 'jpg1,jpg2,jpg3') throw new Error('chapter pictures: ' + pics);
+    if ((await films.chapterPics(film, [0, 60, 120])).join() !== pics.join() || calls.length !== 4) throw new Error('chapter pictures made again');
+    // the page's channels: only absolute paths
+    for (const ch of ['films:scan', 'films:poster', 'films:chapterPics', 'films:around']) if (!rec.handlers.has(ch)) throw new Error('no handler for ' + ch);
+    if (await rec.handlers.get('films:poster')({}, 'relative.mkv') !== null) throw new Error('a relative path was taken');
+    const sc = await rec.handlers.get('films:scan')({}, ['relative', lib]);
+    if (sc.folders.length !== 1 || sc.files.length !== 4) throw new Error('films:scan: ' + JSON.stringify(sc.folders));
+  });
+
   await step('every invoked preload channel has a handler', () => {
     const preload = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
     const invoked = [...preload.matchAll(/inv\(\s*'([^']+)'/g)].map(m => m[1]);

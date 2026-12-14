@@ -27,8 +27,8 @@ const playPart = name => once('play:' + name, { voice: () => import('../play/fox
 
 // The scenes Home can show instead of the theme's own (v3.48.0), each loaded
 // the first time it is chosen. 'theme' is the theme's own background.
-const SCENES = [['theme', 'The theme\'s own'], ['sky', 'Above the Clouds'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['koi', 'Koi Pond']];   // v3.62.0: the Butterfly Garden is gone
-const scenePart = id => once('scene:' + id, { sky: () => import('../scenes/sky.js'), aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), koi: () => import('../scenes/koi.js') }[id]);
+const SCENES = [['theme', 'The theme\'s own'], ['sky', 'Above the Clouds'], ['aurora', 'Aurora Lake'], ['jellyfish', 'Jellyfish Drift'], ['koi', 'Koi Pond'], ['crows', 'Crow Field']];   // v3.62.0: the Butterfly Garden is gone; v3.71.0: Crow Field
+const scenePart = id => once('scene:' + id, { sky: () => import('../scenes/sky.js'), aurora: () => import('../scenes/aurora.js'), jellyfish: () => import('../scenes/jellyfish.js'), koi: () => import('../scenes/koi.js'), crows: () => import('../scenes/crows.js') }[id]);
 const AURORA_COLOURS = [['green', 'Green'], ['violet', 'Violet'], ['both', 'Both']];
 // v3.49.0: Jellyfish Drift's two looks (scenes/jellyfish.js LOOKS)
 const JELLY_LOOKS = [['natural', 'Natural'], ['glow', 'Glow']];
@@ -37,8 +37,11 @@ const KOI_TAPS = [['touch', 'Touch the water'], ['feed', 'Feed']];
 // v3.60.0: Above the Clouds' three looks and its times of day (scenes/sky.js LOOKS, SKIES)
 const SKY_LOOKS = [['photo', 'Living sky'], ['print', 'Silver print'], ['planes', 'Screen print'], ['range', 'The song\'s range']];
 const SKY_TIMES = [['auto', 'Follows the clock'], ['dawn', 'First light'], ['day', 'Daylight'], ['dusk', 'Dusk'], ['night', 'Night']];
-// The Modern themes' own scene is Above the Clouds, Modern Dawn's in its Silver print look.
+// v3.71.0: Crow Field's times of day (scenes/crows.js LOOKS)
+const CROW_LOOKS = [['evening', 'Evening'], ['morning', 'Morning']];
+// The Modern themes' own scene is Above the Clouds, Modern Dawn's in its Silver print look. Harvest's is Crow Field (v3.71.0).
 const isModern = () => (document.documentElement.getAttribute('data-theme') || '').startsWith('modern');
+const ownScene = () => isModern() ? 'sky' : document.documentElement.getAttribute('data-theme') === 'harvest' ? 'crows' : null;
 const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const skyLookOf = () => document.documentElement.getAttribute('data-theme') === 'modern-dawn' ? 'print' : (store('bm_sky_look') || 'photo');
 const skyOpts = () => ({ look: skyLookOf(), sky: store('bm_sky') || 'auto', clock: hhmm,
@@ -421,7 +424,10 @@ export default class EffectsFeature {
       +'<div class="scene-opts" id="scene-koi-opts"><div class="scene-opt-row" role="group" aria-label="What a tap does">'
       +KOI_TAPS.map(([k,l])=>`<button type="button" data-koi-tap="${k}">${l}</button>`).join('')
       +'</div><label class="scene-opt-check"><input type="checkbox" id="scene-petals"> Petals</label>'
-      +'<label class="scene-opt-check"><input type="checkbox" id="scene-dance"> With music, they swim round in time</label></div></div>';
+      +'<label class="scene-opt-check"><input type="checkbox" id="scene-dance"> With music, they swim round in time</label></div>'
+      +'<div class="scene-opts" id="scene-crows-opts"><div class="scene-opt-row" role="group" aria-label="Time of day">'
+      +CROW_LOOKS.map(([k,l])=>`<button type="button" data-crow-look="${k}">${l}</button>`).join('')
+      +'</div><label class="scene-opt-check"><input type="checkbox" id="scene-wind"> Wind</label></div></div>';
     ws.appendChild(pick);
     const menu=el('scene-menu'), btn=el('scene-btn');
     const open=on=>{ menu.classList.toggle('hidden',!on); btn.setAttribute('aria-expanded',String(on)); if(on)this._sceneMarks(); };
@@ -436,10 +442,13 @@ export default class EffectsFeature {
       if(st) this.setSky(st.dataset.sky);
       if(lk){ store('bm_jelly_look',lk.dataset.look); this._sceneRunner?.set('look',lk.dataset.look); this._sceneMarks(); }
       if(kt){ store('bm_koi_tap',kt.dataset.koiTap); this._sceneRunner?.set('tap',kt.dataset.koiTap); this._sceneMarks(); }
+      const cl=e.target.closest('[data-crow-look]');
+      if(cl){ store('bm_crow_look',cl.dataset.crowLook); this._sceneRunner?.set('look',cl.dataset.crowLook); this._sceneMarks(); }
     });
     el('scene-shoot')?.addEventListener('change',e=>{ store('bm_aurora_shoot',e.target.checked?'1':'0'); this._sceneRunner?.set('shoot',e.target.checked); });
     el('scene-petals')?.addEventListener('change',e=>{ store('bm_koi_petals',e.target.checked?'1':'0'); this._sceneRunner?.set('petals',e.target.checked); });
     el('scene-dance')?.addEventListener('change',e=>{ store('bm_koi_dance',e.target.checked?'1':'0'); this._sceneRunner?.set('dance',e.target.checked); });
+    el('scene-wind')?.addEventListener('change',e=>{ store('bm_crow_wind',e.target.checked?'1':'0'); this._sceneRunner?.set('wind',e.target.checked); });
     document.addEventListener('click',e=>{ if(!menu.classList.contains('hidden')&&!e.target.closest('#scene-pick')) open(false); });
     document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!menu.classList.contains('hidden')){ e.__bmHandled=true; open(false); } },true);
     // a touch on the sky or the water, not on the fox or a button
@@ -455,7 +464,7 @@ export default class EffectsFeature {
   }
   _sceneMarks(){
     const id=this._sceneId||'theme', colour=store('bm_aurora_colour')||'green';
-    const lbl=el('scene-btn-label'); if(lbl) lbl.textContent=id==='theme'?(isModern()?'Above the Clouds':'Scene'):SCENES.find(x=>x[0]===id)[1];
+    const own=ownScene(), lbl=el('scene-btn-label'); if(lbl) lbl.textContent=id==='theme'?(own?SCENES.find(x=>x[0]===own)[1]:'Scene'):SCENES.find(x=>x[0]===id)[1];
     for(const b of document.querySelectorAll('#scene-menu [data-scene]')){ const on=b.dataset.scene===id; b.classList.toggle('on',on); b.setAttribute('aria-checked',String(on)); }
     for(const b of document.querySelectorAll('#scene-menu [data-colour]')){ const on=b.dataset.colour===colour; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     el('scene-aurora-opts')?.classList.toggle('hidden',id!=='aurora');
@@ -469,6 +478,10 @@ export default class EffectsFeature {
     el('scene-sky-opts')?.classList.toggle('hidden',!skyOn);
     for(const b of document.querySelectorAll('#scene-menu [data-sky-look]')){ const on=b.dataset.skyLook===skyLook; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
     for(const b of document.querySelectorAll('#scene-menu [data-sky]')){ const on=b.dataset.sky===skyT; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
+    const crowsOn=id==='crows'||(id==='theme'&&own==='crows'), clook=store('bm_crow_look')||'evening';
+    el('scene-crows-opts')?.classList.toggle('hidden',!crowsOn);
+    for(const b of document.querySelectorAll('#scene-menu [data-crow-look]')){ const on=b.dataset.crowLook===clook; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
+    const wd=el('scene-wind'); if(wd) wd.checked=store('bm_crow_wind')!=='0';
     const pt=el('scene-petals'); if(pt) pt.checked=store('bm_koi_petals')!=='0';
     const dn=el('scene-dance'); if(dn) dn.checked=store('bm_koi_dance')!=='0';
     const sh=el('scene-shoot'); if(sh) sh.checked=store('bm_aurora_shoot')!=='0';
@@ -491,12 +504,13 @@ export default class EffectsFeature {
     const ws=el('welcome-screen'), cv=el('scene-canvas'); if(!ws||!cv)return;
     const id=this._sceneId||'theme', tok=++this._sceneTok, lite=!!this.isLite;
     let def=null, opts={};
-    // the Modern themes' own scene is Above the Clouds (v3.60.0)
-    const sid=id==='theme'&&isModern()?'sky':id;   // in Lite too, as one still picture
+    // the Modern themes' own scene is Above the Clouds (v3.60.0), Harvest's Crow Field (v3.71.0)
+    const sid=id==='theme'&&ownScene()?ownScene():id;   // in Lite too, as one still picture
     if(sid!=='theme'){
       try{ def=(await scenePart(sid)).default; }
       catch(e){ console.error('[BM Player] the scene '+sid+' could not be loaded:',e); this.showOSD('That scene could not be loaded'); }
-      opts=sid==='sky'?{ ...skyOpts(), still: lite }:{ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: store('bm_koi_tap')||'touch', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0', still: lite };
+      opts=sid==='sky'?{ ...skyOpts(), still: lite }:sid==='crows'?{ look: store('bm_crow_look')||'evening', wind: store('bm_crow_wind')!=='0', still: lite }
+        :{ colour: store('bm_aurora_colour')||'green', shoot: store('bm_aurora_shoot')!=='0', look: store('bm_jelly_look')||'natural', tap: store('bm_koi_tap')||'touch', petals: store('bm_koi_petals')!=='0', dance: store('bm_koi_dance')!=='0', still: lite };
     } else if(lite) def=themeScene(document.documentElement.getAttribute('data-theme')||'dark');
     if(tok!==this._sceneTok)return;
     this._sceneOn=!!def&&sid!=='theme';

@@ -179,6 +179,30 @@ try {
   } catch { VIDEO = null; }
 }
 
+// v3.71.0: a small library for the Films tab (part B): three episodes of a show in two season
+// folders, each 130 seconds with chapters (a recap, an opening, the story, the credits), and a film.
+// Made with FFmpeg only: without it the steps that need it say so and pass.
+let FILMS = null;
+if (PART === 'b') {
+  try {
+    const root = path.join(FIX, 'films library'), meta = path.join(FIX, 'chapters.txt');
+    const ch = [['Recap', 0, 4], ['Opening', 4, 14], ['The story', 14, 110], ['End Credits', 110, 125], ['Next time', 125, 130]];
+    fs.writeFileSync(meta, ';FFMETADATA1\n' + ch.map(([t, a, b]) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${a * 1000}\nEND=${b * 1000}\ntitle=${t}\n`).join(''));
+    const make = (rel, secs, chapters) => {
+      const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true });
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=320x180:rate=12:duration=${secs}`, '-f', 'lavfi', '-i', `sine=frequency=330:duration=${secs}`,
+        ...(chapters ? ['-i', meta, '-map', '0', '-map', '1', '-map_chapters', '2'] : []), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', f],
+        { timeout: 60000, stdio: 'ignore', windowsHide: true });
+      return f;
+    };
+    FILMS = { root,
+      e1: make('Shows/Clip Show/Season 1/Clip.Show.S01E01.Pilot.mkv', 130, true),
+      e2: make('Shows/Clip Show/Season 1/Clip.Show.S01E02.mkv', 130, true),
+      e3: make('Shows/Clip Show/Season 2/Clip.Show.S02E01.mkv', 130, true),
+      film: make('Films/A Test Film (2020).mp4', 20, false) };
+  } catch { FILMS = null; }
+}
+
 console.log(`\nBM Player: end-to-end in real Electron (part ${PART.toUpperCase()})\n`);
 
 // Part C runs the normal two-window layout. Its front window is transparent,
@@ -1630,6 +1654,90 @@ if (PART === 'b') {
         mini: document.getElementById('music-mini-player').classList.contains('hidden') }));
       if (s.p || !s.home || !s.mini) throw new Error(JSON.stringify(s));
     });
+
+    // v3.71.0: films and series, with the real mpv: the library, the pictures, chapters, the next episode,
+    // Continue watching, and the playlist moved and filled from a folder
+    if (!FILMS) console.log('      (no FFmpeg here to make the test library: the Films steps are not run)');
+    else {
+      const mpvGet = k => page.evaluate(async k => { const v = await bmApp.api.mpv.cmd('get_property', k); return v && typeof v === 'object' && !Array.isArray(v) && v.error ? null : v; }, k);
+      const waitFor = async (fn, arg, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(200); } return false; };
+      await step('Films: a folder read as a library, the show in order, a frame of each as its picture', async () => {
+        const r = await page.evaluate(async root => {
+          bmApp.switchDest('films'); const d = await bmApp.part('films');
+          d.folders = [root]; localStorage.setItem('bm_film_folders', JSON.stringify([root])); await d.scan(true);
+          const sh = d.lib.shows[0];
+          return { shows: d.lib.shows.length, films: d.lib.films.map(f => f.info.title + ' ' + f.info.year), name: sh?.name, order: sh?.episodes.map(e => e.info.season + '.' + e.info.episode).join(), cards: document.querySelectorAll('#films-view .fl-card').length };
+        }, FILMS.root);
+        if (r.shows !== 1 || r.name !== 'Clip Show' || r.order !== '1.1,1.2,2.1' || r.films.join() !== 'A Test Film 2020' || r.cards !== 2) throw new Error(JSON.stringify(r));
+        if (!await waitFor(() => document.querySelectorAll('#films-view .fl-pic.ok img').length === 2, null, 20000)) throw new Error('no pictures came: ' + await page.evaluate(() => document.querySelectorAll('#films-view .fl-pic.ok').length));
+        await shot('films-tab');
+        await page.evaluate(() => bmFilms.showPage(bmFilms.lib.shows[0].key));
+        const s = await page.evaluate(() => ({ seasons: [...document.querySelectorAll('#fs-seasons button')].map(b => b.textContent).join(), eps: document.querySelectorAll('#fs-eps .fl-ep').length, play: document.getElementById('fs-play').textContent }));
+        if (s.seasons !== 'Season 1,Season 2' || s.eps !== 2 || s.play !== 'Play S1 E1') throw new Error('the show: ' + JSON.stringify(s));
+      });
+      await step('chapters: marks on the seek bar, Skip intro, the chapters panel with a picture of each', async () => {
+        await page.evaluate(() => document.querySelector('#fs-eps .fl-ep').click());
+        if (!await waitFor(() => bmApp.currentTime > 0.5 && bmApp._ep?.chapters?.length === 5, null, 15000)) throw new Error('it did not play with its chapters: ' + await page.evaluate(() => bmApp._ep?.chapters?.length));
+        const marks = await page.evaluate(() => ({ marks: document.querySelectorAll('#seek-chapters .seek-chapter').length, btn: !document.getElementById('btn-chapters').classList.contains('hidden'), kinds: bmApp._ep.chapters.map(c => c.kind).join() }));
+        if (marks.marks !== 4 || !marks.btn || marks.kinds !== 'recap,intro,,credits,') throw new Error(JSON.stringify(marks));
+        await page.evaluate(() => bmApp.seekTo(6));
+        if (!await waitFor(() => document.getElementById('ep-skip').textContent === 'Skip intro' && !document.getElementById('ep-skip').classList.contains('hidden'))) throw new Error('no Skip intro in the opening');
+        await page.evaluate(() => document.getElementById('ep-skip').click());
+        if (!await waitFor(() => bmApp.currentTime >= 13.9 && document.getElementById('ep-skip').classList.contains('hidden'))) throw new Error('Skip intro did not go past it: ' + await page.evaluate(() => bmApp.currentTime));
+        await page.evaluate(() => bmApp.openPanel('chapters'));
+        if (!await waitFor(() => document.querySelectorAll('#ch-list .ch-row').length === 5 && [...document.querySelectorAll('#ch-list .ch-pic')].every(p => /url\(/.test(p.style.backgroundImage)), null, 20000)) throw new Error('the chapters panel had no pictures');
+        await shot('chapters-panel');
+        await page.evaluate(() => document.querySelectorAll('#ch-list .ch-row')[3].click());
+        if (!await waitFor(() => Math.abs(bmApp.currentTime - 110) < 2)) throw new Error('a chapter did not take you there');
+        await page.evaluate(() => document.getElementById('panel-chapters').classList.remove('open'));
+      });
+      await step('the next episode: a card at the credits, Not now, then counting down and playing it, both kept as watched', async () => {
+        if (!await waitFor(() => !document.getElementById('ep-next').classList.contains('hidden'))) throw new Error('no card at the credits');
+        const c = await page.evaluate(() => ({ meta: document.getElementById('ep-next-meta').textContent, count: document.getElementById('ep-next-count').textContent, watched: Object.keys(JSON.parse(localStorage.getItem('bm_watched') || '{}')).length }));
+        if (c.meta !== 'Clip Show · S1 E2' || !/^Next episode in \d+$/.test(c.count) || c.watched !== 1) throw new Error(JSON.stringify(c));
+        await shot('next-episode-card');
+        await page.evaluate(() => document.getElementById('ep-next-stop').click());
+        await page.evaluate(() => bmApp.seekTo(100)); await page.waitForTimeout(600); await page.evaluate(() => bmApp.seekTo(112)); await page.waitForTimeout(1200);
+        if (await page.evaluate(() => !document.getElementById('ep-next').classList.contains('hidden'))) throw new Error('Not now: the card came back');
+        // the second, from Continue watching's next: the card counts down and the season's next plays
+        await page.evaluate(f => bmApp.playFile(f), FILMS.e2);
+        if (!await waitFor(() => bmApp.currentTime > 0.5 && bmApp._ep?.next?.path, null, 15000)) throw new Error('the second did not play');
+        await page.evaluate(() => bmApp.seekTo(111));
+        if (!await waitFor(() => !document.getElementById('ep-next').classList.contains('hidden'))) throw new Error('no card on the second');
+        if (!await waitFor(async f => (await bmApp.api.mpv.cmd('get_property', 'path')) === f, FILMS.e3, 16000)) throw new Error('the next episode did not start after the count: ' + await mpvGet('path'));
+        const w = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('bm_watched') || '{}')).length);
+        if (w !== 2) throw new Error(`${w} kept as watched, not 2`);
+      });
+      await step('Continue watching: stopped part of the way, on Home and in the Films tab, and it starts where it stopped', async () => {
+        if (!await waitFor(() => bmApp.currentTime > 0.5, null, 10000)) throw new Error('the third did not play');
+        await page.evaluate(() => bmApp.seekTo(70)); await page.waitForTimeout(1500);
+        await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(800);
+        const home = await page.evaluate(() => ({ shown: !document.getElementById('welcome-cont-section').classList.contains('hidden'), cards: [...document.querySelectorAll('#cont-grid .cont-card')].map(c => c.dataset.f.split(/[\\/]/).pop() + '@' + c.dataset.at) }));
+        if (!home.shown || home.cards.length !== 1 || !/^Clip\.Show\.S02E01\.mkv@(6[89]|7[0-2])$/.test(home.cards[0])) throw new Error('Home: ' + JSON.stringify(home));
+        await page.evaluate(() => bmApp.switchDest('films')); await page.waitForTimeout(400);
+        await page.evaluate(() => bmFilms.home());
+        if (!await waitFor(() => document.querySelectorAll('#films-cont .fl-card').length === 1)) throw new Error('not in the Films tab');
+        await page.evaluate(() => document.querySelector('#films-cont .fl-card').click());
+        if (!await waitFor(() => bmApp.currentTime > 60 && bmApp.currentTime < 80 && document.getElementById('resume-prompt').classList.contains('hidden'), null, 12000)) throw new Error('it did not start where it stopped: ' + await page.evaluate(() => bmApp.currentTime));
+      });
+      await step('the playlist: a folder played in order, a file moved by dragging and with the keys, one taken out', async () => {
+        await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(500);
+        await page.evaluate(d => bmApp.playFolder(d), path.join(FILMS.root, 'Shows'));
+        const names = async () => (await page.evaluate(() => bmApp.api.mpv.getPlaylist())).map(x => x.filename.split(/[\\/]/).pop()).join();
+        if (!await waitFor(async () => (await bmApp.api.mpv.getPlaylist()).length === 3, null, 10000)) throw new Error('the folder: ' + await names());
+        if (await names() !== 'Clip.Show.S01E01.Pilot.mkv,Clip.Show.S01E02.mkv,Clip.Show.S02E01.mkv') throw new Error('not in order: ' + await names());
+        await page.evaluate(() => bmApp.openPanel('playlist')); await page.waitForTimeout(500);
+        await page.dragAndDrop('#pl-list .pl-item:nth-child(1)', '#pl-list .pl-item:nth-child(3)', { targetPosition: { x: 40, y: 30 } });
+        await page.waitForTimeout(500);
+        if (await names() !== 'Clip.Show.S01E02.mkv,Clip.Show.S02E01.mkv,Clip.Show.S01E01.Pilot.mkv') throw new Error('the drag: ' + await names());
+        await page.focus('#pl-list .pl-item:nth-child(3)'); await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(400);
+        if (await names() !== 'Clip.Show.S01E02.mkv,Clip.Show.S01E01.Pilot.mkv,Clip.Show.S02E01.mkv') throw new Error('Alt and up: ' + await names());
+        await page.evaluate(() => document.querySelectorAll('#pl-list .pl-item-rm')[2].click()); await page.waitForTimeout(500);
+        if (await names() !== 'Clip.Show.S01E02.mkv,Clip.Show.S01E01.Pilot.mkv') throw new Error('taken out: ' + await names());
+        await page.evaluate(() => { document.getElementById('panel-playlist').classList.remove('open'); bmApp.stop(); });
+        await page.waitForTimeout(600);
+      });
+    }
 
     // v3.52.0: the TV tab, through the real app and the real mpv. A playlist
     // on this computer whose first channel is the test clip and whose second

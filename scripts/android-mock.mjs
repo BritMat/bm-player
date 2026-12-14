@@ -84,6 +84,12 @@ export function makeLibrary (media, big = 0) {
   // A desktop Chromium has no H.264: the WebM copy is played when there is one (phones play both).
   const v1 = has('v1.webm') ? 'v1.webm' : has('v1.mp4') ? 'v1.mp4' : null;
   if (v1) { videos.push({ i: 201, t: 'Test card', fn: v1, d: 20000, s: fs.statSync(path.join(media, v1)).size, w: 1280, h: 720, da: 1700000300, m: TYPES[v1.split('.').pop()], f: 'Camera', p: '/storage/emulated/0/DCIM/Camera/' + v1 }); files.set('video/201', path.join(media, v1)); }
+  // v3.71.0: three episodes of a show in two season folders (the test card again), older than the rest
+  if (v1) [[211, 1, 1, 1700000100], [212, 1, 2, 1700000110], [213, 2, 1, 1700000090]].forEach(([i, se, ep, da]) => {
+    const fn = `Test.Show.S0${se}E0${ep}.${v1.split('.').pop()}`;
+    videos.push({ i, t: '', fn, d: 20000, s: fs.statSync(path.join(media, v1)).size, w: 1280, h: 720, da, m: TYPES[v1.split('.').pop()], f: 'Season ' + se, p: `/storage/emulated/0/Movies/Test Show/Season ${se}/${fn}` });
+    files.set('video/' + i, path.join(media, v1));
+  });
   if (has('v2.webm')) { videos.push({ i: 202, t: 'Portrait clip', fn: 'v2.webm', d: 12000, s: fs.statSync(path.join(media, 'v2.webm')).size, w: 720, h: 1280, da: 1700000200, m: 'video/webm', f: 'Download', p: '/storage/emulated/0/Download/v2.webm' }); files.set('video/202', path.join(media, 'v2.webm')); }
   // v3.42.0: pictures (made by scripts/android-page.mjs: p1.jpg, p2.jpg, p3.jpg) in two albums
   const images = [];

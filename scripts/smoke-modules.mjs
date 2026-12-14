@@ -1047,6 +1047,74 @@ async function main() {
     if (c.name !== 'Sennheiser HD 600' || c.gain !== -6.1 || c.bands.length !== 2 || c.bands[0][0] !== 'lowshelf' || c.skipped !== 1) throw new Error('the curve: ' + JSON.stringify(c));
   });
 
+  // v3.71.0: films and series
+  await step('film names: episodes from S01E02, 1x02, a season\'s folder and a folder of numbered files; films with their year; extras and samples left out', async () => {
+    const F = await load('src/js/modules/film-names.js');
+    const P = p => F.parseName(p);
+    const ep = (p, show, s, e, title) => { const i = P(p); if (!i || i.kind !== 'episode' || i.show !== show || i.season !== s || i.episode !== e || (title !== undefined && i.title !== title)) throw new Error(p + ': ' + JSON.stringify(i)); };
+    ep('D:/TV/Breaking Bad/Season 1/Breaking.Bad.S01E02.Cats.in.the.Bag.720p.BluRay.x264.mkv', 'Breaking Bad', 1, 2, 'Cats in the Bag');
+    ep('D:/TV/Breaking Bad/Season 1/S01E03.mkv', 'Breaking Bad', 1, 3, null);
+    ep('D:/TV/The Office (US)/Series 2/02 - The Fire.mp4', 'The Office (US)', 2, 2, 'The Fire');
+    ep('D:/TV/The Office (US)/Season 3/Episode 4.mkv', 'The Office (US)', 3, 4);
+    ep('D:/TV/Show/show.1x05.title.avi', 'Show', 1, 5);
+    if (P('D:/TV/Show/Show S02E05E06 Double.mkv').last !== 6) throw new Error('a double episode');
+    const film = (p, title, year) => { const i = P(p); if (!i || i.kind !== 'film' || i.title !== title || (i.year || null) !== year) throw new Error(p + ': ' + JSON.stringify(i)); };
+    film('D:/Films/The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv', 'The Matrix', 1999);
+    film('D:/Films/Blade Runner 2049 (2017).mkv', 'Blade Runner 2049', 2017);
+    film('D:/Films/2001 A Space Odyssey (1968) [1080p].mp4', '2001 A Space Odyssey', 1968);
+    film('C:/Down/12. Battle of Assassin.mkv', 'Battle of Assassin', null);
+    if (P('D:/Films/Extras/Making of.mkv') !== null || P('D:/Films/Movie.Name.2010.sample.mkv') !== null) throw new Error('extras or a sample was kept');
+    const files = ['D:/TV/Breaking Bad/Season 1/S01E03.mkv', 'D:/TV/Breaking Bad/Season 2/Breaking.Bad.S02E01.mkv', 'D:/TV/Breaking Bad/Season 1/Breaking.Bad.S01E02.mkv',
+      'D:/Anime/Kimi/01. Start.mkv', 'D:/Anime/Kimi/03. End.mkv', 'D:/Anime/Kimi/02. Middle.mkv', 'D:/Films/Inception.mkv', 'D:/Films/Top/1. One.mkv'].map(path => ({ path }));
+    const lib = F.buildLibrary(files);
+    const names = lib.shows.map(s => s.name + ':' + s.episodes.map(e => F.episodeLabel(e.info)).join(','));
+    if (names.join('|') !== 'Breaking Bad:S1 E2,S1 E3,S2 E1|Kimi:S1 E1,S1 E2,S1 E3') throw new Error('the shows: ' + names.join('|'));
+    if (lib.films.map(f => f.info.title).join() !== 'Inception,One') throw new Error('the films: ' + lib.films.map(f => f.info.title));
+    const bb = lib.shows[0];
+    if (F.nextIn(bb, 'D:\\TV\\Breaking Bad\\Season 1\\S01E03.mkv')?.path !== 'D:/TV/Breaking Bad/Season 2/Breaking.Bad.S02E01.mkv') throw new Error('the next episode, across seasons and slashes');
+    if (F.nextIn(bb, 'D:/TV/Breaking Bad/Season 2/Breaking.Bad.S02E01.mkv') !== null) throw new Error('after the last episode there is no next');
+  });
+
+  await step('what you are watching: watched, up next, Continue watching from the history, how far in', async () => {
+    const W = await load('src/js/modules/watching.js');
+    const recs = [
+      { key: 'd:/a.mkv', path: 'D:\\a.mkv', lastPosition: 600, duration: 6000, lastPlayed: 30, kind: 'video' },     // part of the way
+      { key: 'd:/b.mkv', path: 'D:/b.mkv', lastPosition: 20, duration: 6000, lastPlayed: 40, kind: 'video' },         // only just started
+      { key: 'd:/c.mkv', path: 'D:/c.mkv', lastPosition: 5900, duration: 6000, lastPlayed: 50, kind: 'video' },       // as good as finished
+      { key: 'd:/song.mp3', path: 'D:/song.mp3', lastPosition: 100, duration: 200, lastPlayed: 60, kind: 'audio' },   // a song
+      { key: 'http://x', path: 'http://x/s.m3u8', lastPosition: 900, duration: 3000, lastPlayed: 70, kind: 'video' }, // a stream
+    ];
+    let list = W.continueList(recs);
+    if (list.length !== 1 || list[0].path !== 'D:\\a.mkv' || list[0].kind !== 'resume') throw new Error('continue: ' + JSON.stringify(list));
+    W.setUpNext('Show', 'D:/show/S01E02.mkv', 'D:/show/S01E01.mkv');
+    list = W.continueList(recs);
+    if (list.length !== 2 || list[0].kind !== 'next' || list[0].show !== 'Show') throw new Error('the next episode first, as the newest: ' + JSON.stringify(list));
+    W.setUpNext('Show', 'D:/show/S01E03.mkv', 'D:/show/S01E02.mkv');
+    if (W.upNext().filter(x => x.show === 'Show').length !== 1) throw new Error('a show keeps one next episode');
+    W.started('D:\\show\\S01E03.mkv');
+    if (W.upNext().length) throw new Error('a started episode is still up next');
+    W.setWatched('D:/a.mkv');
+    if (!W.isWatched('D:\\a.mkv') || W.continueList(recs).length) throw new Error('a watched film is still in Continue watching');
+    const at = W.progressMap(recs);
+    if (at('D:/a.mkv') !== 1 || Math.abs(at('d:/b.mkv') - 20 / 6000) > 1e-9 || at('D:/none.mkv') !== 0) throw new Error('how far in');
+    W.setWatched('D:/a.mkv', false);
+    if (W.isWatched('D:/a.mkv')) throw new Error('could not be marked as not watched');
+    if (!JSON.parse(localStorage.getItem('bm_watched') || '{}') || localStorage.getItem('bm_up_next') == null) throw new Error('nothing was kept');
+  });
+
+  await step('chapters: openings, recaps and credits found by name, each chapter\'s end, and when the next episode\'s card shows', async () => {
+    const E = await load('src/js/app/episodes.js');
+    const k = t => E.chapterKind(t);
+    const want = { 'Intro': 'intro', 'Opening': 'intro', 'OP': 'intro', 'Opening Credits': 'intro', 'Recap': 'recap', 'Previously on': 'recap', 'End Credits': 'credits', 'Ending': 'credits', 'ED': 'credits', 'Outro': 'credits', 'Chapter 3': '', 'Post-Intro': '', '': '' };
+    for (const [t, v] of Object.entries(want)) if (k(t) !== v) throw new Error(`"${t}" is "${k(t)}", not "${v}"`);
+    const cs = E.chaptersOf([{ title: 'Recap', time: 0 }, { title: 'Intro', time: 60 }, { title: 'Part A', time: 150 }, { title: 'Credits', time: 1300 }, { title: 'Preview', time: 1380 }], 1400);
+    if (cs.map(c => c.kind).join() !== 'recap,intro,,credits,' || cs[1].end !== 150 || cs[4].end !== 1400) throw new Error('chapters: ' + JSON.stringify(cs));
+    if (E.cardAt(cs, 1400) !== 1300) throw new Error('the card at the credits: ' + E.cardAt(cs, 1400));
+    if (E.cardAt([], 1400) !== 1385) throw new Error('the card 15 seconds before the end');
+    if (E.cardAt([], 90) !== null) throw new Error('a clip under two minutes gets no card');
+    if (E.cardAt(E.chaptersOf([{ title: 'Credits', time: 100 }, { title: 'Story', time: 200 }], 1400), 1400) !== 1385) throw new Error('credits early in a file are not the end');
+  });
+
   const bad = results.filter(r => !r).length;
   console.log(`\n${results.length - bad}/${results.length} checks passed.\n`);
   process.exit(bad ? 1 : 0);

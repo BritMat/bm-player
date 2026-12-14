@@ -56,6 +56,7 @@ export default class ThemeCustomizerFeature {
     const presets=[
       {name:'modern',  icon:'🏔️', colors:['#0D0F12','#161A20','#EEF0F3','#E8907A','#F0AA97']},
       {name:'modern-dawn',icon:'🌄', colors:['#F3F4F6','#FFFFFF','#14171C','#A9533F','#8F4433']},
+      {name:'harvest', icon:'🌾', colors:['#17100A','#251A10','#FFF3E2','#F2B24C','#D9793A']},
       {name:'dark',    icon:'🌙', colors:['#080b14','#111624','#e4eaf6','#5B6FF8','#00D4FF']},
       {name:'light',   icon:'☀️', colors:['#f0f2fa','#ffffff','#1a1d2b','#4757e3','#0098cf']},
       {name:'stage',   icon:'🎤', colors:['#0E0C0A','#1A1612','#F6EFE6','#FFB454','#FFC77D']},
@@ -91,6 +92,7 @@ export default class ThemeCustomizerFeature {
 
   _getBuiltinTokens(n){
     const m={
+      harvest: {bg:'#17100a',surface:'#251a10',text:'#fff3e2',accent:'#F2B24C',accent2:'#D9793A'},
       dark:    {bg:'#080b14',surface:'#111624',text:'#e4eaf6',accent:'#5B6FF8',accent2:'#00D4FF'},
       light:   {bg:'#f0f2fa',surface:'#ffffff',text:'#1a1d2b',accent:'#4757e3',accent2:'#0098cf'},
       glass:   {bg:'#0a0c1a',surface:'#14162e',text:'#e0e0ff',accent:'#8d7bff',accent2:'#43e0ff'},
