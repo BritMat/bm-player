@@ -1701,7 +1701,8 @@ if (PART === 'b') {
         if (await page.evaluate(() => !document.getElementById('ep-next').classList.contains('hidden'))) throw new Error('Not now: the card came back');
         // the second, from Continue watching's next: the card counts down and the season's next plays
         await page.evaluate(f => bmApp.playFile(f), FILMS.e2);
-        if (!await waitFor(() => bmApp.currentTime > 0.5 && bmApp._ep?.next?.path, null, 15000)) throw new Error('the second did not play');
+        // the second itself loaded and its next one found (the first's position and next one are there until it has)
+        if (!await waitFor(async f => (await bmApp.api.mpv.cmd('get_property', 'path')) === f && bmApp._ep?.path === f && bmApp.currentTime > 0.5 && bmApp.currentTime < 30 && !!bmApp._ep?.next, FILMS.e2, 15000)) throw new Error('the second did not play');
         await page.evaluate(() => bmApp.seekTo(111));
         if (!await waitFor(() => !document.getElementById('ep-next').classList.contains('hidden'))) throw new Error('no card on the second');
         if (!await waitFor(async f => (await bmApp.api.mpv.cmd('get_property', 'path')) === f, FILMS.e3, 16000)) throw new Error('the next episode did not start after the count: ' + await mpvGet('path'));
@@ -1709,7 +1710,7 @@ if (PART === 'b') {
         if (w !== 2) throw new Error(`${w} kept as watched, not 2`);
       });
       await step('Continue watching: stopped part of the way, on Home and in the Films tab, and it starts where it stopped', async () => {
-        if (!await waitFor(() => bmApp.currentTime > 0.5, null, 10000)) throw new Error('the third did not play');
+        if (!await waitFor(f => bmApp._ep?.path === f && bmApp.currentTime > 0.5 && bmApp.currentTime < 30, FILMS.e3, 10000)) throw new Error('the third did not play');
         await page.evaluate(() => bmApp.seekTo(70)); await page.waitForTimeout(1500);
         await page.evaluate(() => bmApp.stop()); await page.waitForTimeout(800);
         const home = await page.evaluate(() => ({ shown: !document.getElementById('welcome-cont-section').classList.contains('hidden'), cards: [...document.querySelectorAll('#cont-grid .cont-card')].map(c => c.dataset.f.split(/[\\/]/).pop() + '@' + c.dataset.at) }));

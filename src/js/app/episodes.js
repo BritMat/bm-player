@@ -68,6 +68,8 @@ export default class EpisodesFeature {
       else if (p.name === 'eof-reached' && p.data === true) this._epEnded();
     });
     this.api?.mpv.onEvent?.(async ev => {
+      // another file starting: the last one's card and next episode go at once, not when the new one has loaded
+      if (ev?.event === 'start-file') { this._ep.path = null; this._ep.next = null; this._epHideCard(); el('ep-skip')?.classList.add('hidden'); return; }
       if (ev?.event !== 'file-loaded') return;
       let path = null;
       try { path = await this.api.mpv.cmd('get_property', 'path'); } catch (_) {}
