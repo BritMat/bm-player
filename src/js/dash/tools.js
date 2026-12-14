@@ -10,7 +10,7 @@
  *
  * Nothing leaves the computer: no tool sends a file or a word anywhere.
  */
-import { GROUPS, TOOLS, find } from '../tools/catalogue.js';
+import { GROUPS, TOOLS, find, modOf } from '../tools/catalogue.js';
 import { h } from '../tools/ui.js';
 
 export class ToolsDash {
@@ -82,14 +82,13 @@ export class ToolsDash {
     const t = TOOLS.find(x => x.id === id);
     if (!t || (t.app && !this.inApp)) return false;
     this._stop();
-    const g = GROUPS.find(x => x.id === t.group);
     this.root.querySelector('#tools-open-title').textContent = t.name;
     this.root.querySelector('#tools-open-sub').textContent = t.blurb;
     this.panel.innerHTML = '';
     this.home.hidden = true; this.open.hidden = false;
     this.current = { id, stop: null };
     try {
-      const mod = await g.mod();
+      const mod = await modOf(t);
       if (this.current?.id !== id) return false;
       const stop = await mod[id](this.panel, this.ctx);
       this.current.stop = typeof stop === 'function' ? stop : null;

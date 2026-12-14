@@ -905,7 +905,76 @@ async function main() {
     const C = await load('src/js/tools/catalogue.js');
     if (!['compressVideo', 'imageConvert', 'pdfCompress'].every(id => C.find('compress').slice(0, 4).some(t => t.id === id)) || !C.find('qr').some(t => t.id === 'qr') || C.find('nonsenseword').length) throw new Error('search');
     const ids = new Set(); for (const t of C.TOOLS) { if (ids.has(t.id)) throw new Error('two tools called ' + t.id); ids.add(t.id); }
-    for (const g of C.GROUPS) { const m = await g.mod(); for (const t of C.TOOLS.filter(x => x.group === g.id)) if (typeof m[t.id] !== 'function') throw new Error(g.id + ' has no tool ' + t.id); }
+    for (const t of C.TOOLS) { if (!C.GROUPS.some(g => g.id === t.group)) throw new Error(t.id + ' is in no group'); const m = await C.modOf(t); if (typeof m[t.id] !== 'function') throw new Error((t.mod || t.group) + ' has no tool ' + t.id); }
+  });
+
+  // v3.70.0: the GIF maker's colours and LZW (read back by a small decoder here), the frequencies, a click
+  // track, the keypad's and a call's tones, binaural beats, a WAV's header and times written out
+  await step('Tools: a GIF made and read back, a spectrum, a click track, phone tones, binaural beats, WAV headers and times (v3.70.0)', async () => {
+    const U = await load('src/js/tools/ui.js');
+    if ([0, 5, 5.25, 59.96, 90, 3725].map(U.fmtTime).join() !== '0:00,0:05,0:05.3,1:00,1:30,1:02:05') throw new Error('times: ' + [0, 5, 5.25, 59.96, 90, 3725].map(U.fmtTime).join());
+    const G = await load('src/js/tools/gif.js');
+    const W = 61, H = 37, rgba = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) { rgba[i * 4] = (i * 7) % 256; rgba[i * 4 + 1] = (i * 13) % 256; rgba[i * 4 + 2] = i % W * 4; rgba[i * 4 + 3] = 255; }
+    const q1 = G.quantize(rgba, W, H, { dither: false }), q2 = G.quantize(rgba, W, H, { dither: true });
+    if (q1.palette.length > 768 || q1.indices.length !== W * H || Math.max(...q2.indices) * 3 >= q2.palette.length) throw new Error('colours');
+    const two = { palette: new Uint8Array([0, 0, 0, 255, 255, 255]), indices: Uint8Array.from({ length: W * H }, (_, i) => (i >> 3) & 1), delay: 7 };
+    const gif = G.encodeGif([{ ...q1, delay: 25 }, two], W, H);
+    // read it back: the frames' colour tables and LZW, as any GIF reader would
+    const readGif = b => {
+      let o = 13; const frames = [];
+      if (String.fromCharCode(...b.subarray(0, 6)) !== 'GIF89a' || (b[6] | b[7] << 8) !== W || (b[8] | b[9] << 8) !== H) throw new Error('GIF header');
+      let delay = 0;
+      while (b[o] !== 0x3b) {
+        if (b[o] === 0x21) { if (b[o + 1] === 0xf9) delay = b[o + 4] | b[o + 5] << 8; o += 2; while (b[o]) o += b[o] + 1; o++; continue; }
+        if (b[o] !== 0x2c) throw new Error('GIF block ' + b[o]);
+        const size = 1 << ((b[o + 9] & 7) + 1), pal = b.subarray(o + 10, o + 10 + size * 3); o += 10 + size * 3;
+        const min = b[o++]; const data = []; while (b[o]) { data.push(...b.subarray(o + 1, o + 1 + b[o])); o += b[o] + 1; } o++;
+        const out = []; let cs = min + 1, dict = [], bit = 0, prev = null;
+        const clear = 1 << min, reset = () => { dict = Array.from({ length: clear }, (_, i) => [i]); dict.push(null, null); cs = min + 1; };
+        reset();
+        for (;;) {
+          let code = 0; for (let k = 0; k < cs; k++, bit++) code |= ((data[bit >> 3] >> (bit & 7)) & 1) << k;
+          if (code === clear) { reset(); prev = null; continue; }
+          if (code === clear + 1) break;
+          const e = code < dict.length ? dict[code] : [...prev, prev[0]];
+          out.push(...e);
+          if (prev) dict.push([...prev, e[0]]);
+          prev = e;
+          if (dict.length === 1 << cs && cs < 12) cs++;
+        }
+        frames.push({ delay, rgb: out.map(i => [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]]) });
+      }
+      return frames;
+    };
+    const fr = readGif(gif);
+    const same = (f, q) => f.rgb.length === W * H && f.rgb.every((c, i) => c[0] === q.palette[q.indices[i] * 3] && c[1] === q.palette[q.indices[i] * 3 + 1] && c[2] === q.palette[q.indices[i] * 3 + 2]);
+    if (fr.length !== 2 || !same(fr[0], q1) || !same(fr[1], two) || fr[0].delay !== 25 || fr[1].delay !== 7) throw new Error('the GIF read back differs: ' + fr.length + ' frames');
+    if (G.animType(gif) !== 'image/gif' || G.animType(new Uint8Array([0x89, 0x50, 0x4e, 0x47])) !== 'image/png' || G.animType(new Uint8Array(12))) throw new Error('kinds');
+    const S = await load('src/js/tools/sound.js');
+    const n = 2048, re = Float64Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * 37 * i / n)), im = new Float64Array(n);
+    S.makeFFT(n)(re, im);
+    const mag = Array.from({ length: n / 2 }, (_, i) => Math.hypot(re[i], im[i])), peak = mag.indexOf(Math.max(...mag));
+    if (peak !== 37 || Math.abs(mag[37] - n / 2) > 1e-6) throw new Error('FFT: peak at ' + peak);
+    const tone = Float32Array.from({ length: 44100 }, (_, i) => Math.sin(2 * Math.PI * 1000 * i / 44100));
+    const sp = await S.spectrum(tone, 2048, 4), col = sp.subarray(1024 * 2, 1024 * 3), top = col.indexOf(Math.max(...col));
+    if (Math.abs(top - 1000 / (44100 / 2048)) > 1 || Math.abs(col[top]) > 2) throw new Error('spectrum: band ' + top + ' at ' + col[top].toFixed(1) + ' dB');
+    const ct = S.clickTrack({ bpm: 120, beats: 4, secs: 4, sound: 'beep' });
+    let on = 0; for (let i = 0, quiet = 9999; i < ct.length; i++) { if (Math.abs(ct[i]) > 0.02 && quiet > 2000) on++; quiet = Math.abs(ct[i]) > 0.02 ? 0 : quiet + 1; }
+    if (on !== 8) throw new Error('click track: ' + on + ' beats in 4 s at 120');
+    if (S.clickOf('beep', 2).f <= S.clickOf('beep', 1).f || S.clickOf('click', 0).gain >= S.clickOf('click', 1).gain) throw new Error('the one is higher, between the beats quieter');
+    const goe = (x, f) => { const c = 2 * Math.cos(2 * Math.PI * f / 44100); let a = 0, b = 0; for (const v of x) { const t = v + c * a - b; b = a; a = t; } return Math.sqrt(a * a + b * b - c * a * b) / x.length; };
+    const five = S.toneParts(S.dialParts('5', 0.2, 0));
+    if (!(goe(five, 770) > 0.1 && goe(five, 1336) > 0.1 && goe(five, 697) < 0.01 && goe(five, 1209) < 0.01)) throw new Error('DTMF 5 is 770 and 1336 Hz');
+    if (Math.abs(S.toneParts(S.dialParts('12,3', 0.1, 0.1)).length / 44100 - 1.6) > 0.001 || S.dialParts('x?').length) throw new Error('a number dialled');
+    const ring = S.callParts('uk', 'ring', 6);
+    if (JSON.stringify(ring.slice(0, 4).map(x => [!!x[0], x[1]])) !== '[[true,0.4],[false,0.2],[true,0.4],[false,2]]' || Math.abs(ring.reduce((t, x) => t + x[1], 0) - 6) > 1e-9) throw new Error('UK ringing: ' + JSON.stringify(ring));
+    if (S.callParts('us', 'busy', 2).length !== 4 || S.CALL.europe.dial[0][0] !== 425 || S.callParts('europe', 'dial', 3).length !== 1) throw new Error('call tones');
+    const [L, R] = S.binauralSamples({ base: 200, beat: 6, secs: 3 });
+    const zc = x => { let c = 0; for (let i = 22053; i < 22053 + 88200; i++) if (x[i - 1] < 0 && x[i] >= 0) c++; return c / 2; };   // two seconds, not starting where a wave does
+    if (zc(L) !== 200 || zc(R) !== 206 || L[0] !== 0) throw new Error('binaural: ' + zc(L) + ' and ' + zc(R) + ' Hz');
+    const w = S.pcm16([new Float32Array(10), new Float32Array(10)], 48000), dv = new DataView(w.buffer);
+    if (w.length !== 44 + 40 || dv.getUint16(22, true) !== 2 || dv.getUint32(24, true) !== 48000 || dv.getUint16(32, true) !== 4) throw new Error('WAV header');
   });
 
   await step('Tools: MD5 and CRC-32, a file\'s kind from its bytes, photo details taken out and the turn kept, PDF page lists, colours and sums (v3.67.0)', async () => {

@@ -1523,6 +1523,69 @@ await step('PiP size button cycles three sizes, anchored and on screen', async (
     if (tools.reveal('/etc/passwd')) throw new Error('showed a file the tools did not make');
   });
 
+  /* ── 7g. Tools (v3.70.0): a song changed, a video cropped, turned and sped up, joins, a sheet of stills, the silences found ── */
+  await step('7g. the Tools service: speed, key and tempo, shapes and turns, joins, a sheet of stills and the quiet stretches, every value checked', async () => {
+    const T = require(path.join(ROOT, 'main/tools-service.js'));
+    const caps = { ovc: ['libx264', 'gif'], oac: ['aac', 'libmp3lame', 'pcm_s16le'] };
+    // atempo only ever between 0.5 and 2, which every FFmpeg takes
+    if (JSON.stringify(T.tempoSteps(4)) !== '[2,2]' || JSON.stringify(T.tempoSteps(0.25)) !== '[0.5,0.5]' || JSON.stringify(T.tempoSteps(3)) !== '[2,1.5]' || T.tempoSteps(1).length) throw new Error('tempo steps: ' + JSON.stringify([T.tempoSteps(4), T.tempoSteps(0.25), T.tempoSteps(3)]));
+    // a song: faster with its key, a tone lower, its tempo alone, louder with a limiter, backwards
+    const s = T.argsFor({ kind: 'audio', format: 'mp3', speed: 1.25, pitch: -2, tempo: 0.9, gain: 3, reverse: true }, caps, '/x/o.mp3').find(x => x.startsWith('--af='));
+    const r = 1.25 * Math.pow(2, -2 / 12);
+    for (const want of [`asetrate=${Math.round(48000 * r)}`, `atempo=${+(0.9 / Math.pow(2, -2 / 12)).toFixed(6)}`, 'volume=3dB,alimiter', 'areverse']) if (!s?.includes(want)) throw new Error('song: ' + want + ' missing in ' + s);
+    const s2 = T.argsFor({ kind: 'audio', format: 'mp3', speed: 7, pitch: 99, tempo: '2;rm', gain: 'loud' }, caps, '/x/o.mp3').join(' ');
+    if (s2.includes('rm') || s2.includes('loud') || /asetrate=(?!96000)\d+/.test(s2) || s2.includes('volume')) throw new Error('song limits: ' + s2);   // an unknown speed is none, the key at most an octave up
+    // a phone's video turned upright first, then cut to 9:16, turned, mirrored and twice as fast at its own frame rate
+    const v = T.argsFor({ kind: 'video', codec: 'h264', crop: '9:16', turn: 90, flip: 'h', speed: 2, rotate: 270, srcFps: 29.97, audio: 'aac' }, caps, '/x/o.mp4');
+    const vf = v.find(x => x.startsWith('--vf=')) || '';
+    if (!v.includes('--video-rotate=no') || !/transpose=2\].*crop=w=trunc\(min\(iw\\,ih\*0\.5625/.test(vf) || !/crop.*transpose=1.*hflip.*setpts=PTS\/2.*fps=29\.97/.test(vf)) throw new Error('shape: ' + vf);
+    if (!v.some(x => x === '--af=lavfi=[atempo=2]')) throw new Error('the sound at the same speed: ' + v.join(' '));
+    const v2 = T.argsFor({ kind: 'video', codec: 'h264', crop: 'circle', turn: 45, flip: 'x', speed: 9 }, caps, '/x/o.mp4');
+    if (v2.includes('--video-rotate=no') || v2.join(' ').match(/crop|transpose|flip|setpts|atempo/)) throw new Error('unknown shapes taken: ' + v2.join(' '));
+    // a sheet of stills: short stretches from the middle of equal parts, none past the end, written as one picture
+    const sh = { kind: 'sheet', file: '/films/a, b;c é.mkv', duration: 100, start: 0, end: 0, cols: 4, rows: 3, width: 320, rotate: 90 };
+    const e = T.inputsFor(sh)[0], len = Buffer.byteLength('/films/a, b;c é.mkv');
+    const parts = e.slice(6).split(';').map(x => x.split(',').slice(-2).map(Number));
+    if (!e.startsWith(`edl://%${len}%/films/a, b;c é.mkv,`) || e.split(`%${len}%`).length !== 13) throw new Error('sheet EDL: ' + e.slice(0, 120));
+    if (Math.abs(parts[0][0] - (100 / 12 / 2 - 0.25)) > 0.01 || parts.some(([t, l]) => t < 0 || t + l > 100.001)) throw new Error('sheet times: ' + JSON.stringify(parts));
+    const sa = T.argsFor(sh, caps, '/x/out').join(' ');
+    if (!sa.includes('--frames=1') || !sa.includes('tile=4x3') || !sa.includes('transpose=1,fps=2') || sa.includes('--start')) throw new Error('sheet: ' + sa);
+    let threw = ''; try { T.inputsFor({ ...sh, duration: 0.3 }); } catch (x) { threw = x.message; }
+    if (!/too short/.test(threw)) throw new Error('a sheet of a very short video: ' + threw);
+    // a join: each video file its own turn, fitted to one size; the sound alone at one rate
+    const j = { kind: 'join', mode: 'video', files: ['/a/1.mp4', '/a/2.mp4'], rotations: [0, 90], w: 1281, h: 720, fps: 30 };
+    const ji = T.inputsFor(j);
+    if (ji.length !== 8 || ji[0] !== '--{' || ji[3] !== '--}' || !ji[5].includes('transpose=1,scale=w=1282:h=720') || ji[1].includes('transpose')) throw new Error('join inputs: ' + JSON.stringify(ji));
+    if (!T.argsFor(j, caps, '/x/o.mp4').includes('--video-rotate=no')) throw new Error('join: mpv would turn them again');
+    const ja = T.argsFor({ kind: 'join', mode: 'audio', format: 'mp3', rate: 12345 }, caps, '/x/o.mp3');
+    if (!ja.includes('--audio-samplerate=48000') || !ja.includes('--no-video')) throw new Error('join sound: ' + ja.join(' '));
+    // the quiet stretches: a gap long enough goes, leaving a little; a short one stays; the start's and end's too
+    const peaks = new Float32Array(1500).fill(0.5);
+    peaks.fill(0, 0, 50); peaks.fill(0, 300, 500); peaks.fill(0, 700, 750); peaks.fill(0, 1400, 1500);
+    const q = T.quietParts(peaks, 0.01, 15, { threshold: -50, minGap: 1, keep: 0.4 });
+    const near = (x, y) => Math.abs(x - y) < 0.011;
+    if (q.cut !== 2 || q.parts.length !== 2 || !near(q.parts[0][0], 0) || !near(q.parts[0][1], 3.2) || !near(q.parts[1][0], 4.8) || !near(q.parts[1][1], 9.4) || !near(q.saved, 2.4)) throw new Error('quiet stretches: ' + JSON.stringify(q));
+    const q2 = T.quietParts(peaks, 0.01, 15, { threshold: -50, minGap: 0.4, keep: 0.4 });
+    if (q2.cut !== 4) throw new Error('shorter gaps: ' + JSON.stringify(q2));
+    // what the page sends as stretches is not used: they are worked out here
+    const dir = fs.mkdtempSync(path.join(TMP, 'tools7g-')), f = path.join(dir, 'a.wav');
+    fs.writeFileSync(f, 'x');
+    const tools = T.makeTools({ getMpv: () => path.join(dir, 'no-mpv'), userData: dir, send: () => {} });
+    let rr = await tools.run({ kind: 'join', files: [f] }).catch(x => ({ error: x.message }));
+    if (!/2 to 200/.test(rr.error || '')) throw new Error('a join of one file: ' + JSON.stringify(rr));
+    rr = await tools.run({ kind: 'join', files: [f, '/no/such.wav'] }).catch(x => ({ error: x.message }));
+    if (!/not there: such\.wav/.test(rr.error || '')) throw new Error('a join with a missing file: ' + JSON.stringify(rr));
+    // mpv's silence at the end of a WAV is taken off, and its header follows
+    const wf = path.join(dir, 'w.wav'), pcm = Buffer.alloc(4 * 600);
+    for (let i = 0; i < 100; i++) { pcm.writeInt16LE(1000, i * 4); pcm.writeInt16LE(-1000, i * 4 + 2); }
+    const wh = Buffer.alloc(44); wh.write('RIFF', 0); wh.writeUInt32LE(36 + pcm.length, 4); wh.write('WAVEfmt ', 8); wh.writeUInt32LE(16, 16); wh.writeUInt16LE(1, 20); wh.writeUInt16LE(2, 22);
+    wh.writeUInt32LE(8000, 24); wh.writeUInt32LE(32000, 28); wh.writeUInt16LE(4, 32); wh.writeUInt16LE(16, 34); wh.write('data', 36); wh.writeUInt32LE(pcm.length, 40);
+    fs.writeFileSync(wf, Buffer.concat([wh, pcm]));
+    const cut = T.trimWavTail(wf), wb = fs.readFileSync(wf);
+    if (cut !== 500 || wb.length !== 44 + 400 || wb.readUInt32LE(40) !== 400 || wb.readUInt32LE(4) !== 436 || T.trimWavTail(wf) !== 0) throw new Error('WAV tail: ' + cut + ', ' + wb.length);
+    if (T.outFor({ kind: 'sheet', format: 'png' }, '/a/Film.mkv').base !== 'Film (stills)' || T.outFor({ kind: 'quiet', as: 'video' }, '/a/Talk.mov').ext !== 'mp4' || T.outFor({ kind: 'join', mode: 'audio', format: 'flac' }, '/a/x.mp3').ext !== 'flac') throw new Error('names');
+  });
+
   await step('every invoked preload channel has a handler', () => {
     const preload = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
     const invoked = [...preload.matchAll(/inv\(\s*'([^']+)'/g)].map(m => m[1]);

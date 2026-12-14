@@ -29,6 +29,9 @@
          the web engine needs to record at all. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- v3.70.0: the Tools tab's camera tool, a photo or a video, asked for only
+         when the camera is turned on there. Phones with no camera still install. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Playing on behind other apps, with the media notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -38,6 +41,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- mpv's libraries (lib/arm64-v8a, lib/armeabi-v7a) are packed compressed,
          which keeps the APK small, and Android unpacks them when it installs

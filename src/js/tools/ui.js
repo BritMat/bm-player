@@ -47,7 +47,13 @@ export function buttons (...list) {
   return h('div', { class: 'tl-btns' }, list.filter(Boolean).map(([l, fn, o = {}]) => h('button', { type: 'button', class: 'dash-action-btn' + (o.primary ? ' tl-primary' : ' st-quiet'), id: o.id, onclick: fn, text: l })));
 }
 export const fmtBytes = n => n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
-export const fmtTime = s => { s = Math.max(0, +s || 0); const hh = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = (s % 60).toFixed(s < 60 && s % 1 ? 1 : 0).padStart(hh || m ? 2 : 1, '0'); return (hh ? hh + ':' + String(m).padStart(2, '0') : m) + ':' + sec; };
+// v3.70.0: seconds always in two figures (0:05, not 0:5), and rounded before the minutes are counted (1:00, not 0:60)
+export const fmtTime = s => {
+  s = Math.max(0, +s || 0);
+  const tenths = s < 59.95 && s % 1 !== 0, t = tenths ? Math.round(s * 10) / 10 : Math.round(s);
+  const hh = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+  return (hh ? hh + ':' + String(m).padStart(2, '0') : m) + ':' + (tenths ? sec.toFixed(1).padStart(4, '0') : String(Math.round(sec)).padStart(2, '0'));
+};
 /** "1:23.5" or "83.5" or "1:02:03" in seconds; NaN when it is not a time. */
 export const parseTime = s => { s = String(s || '').trim(); if (!s) return NaN; const p = s.split(':').map(Number); if (p.some(x => !Number.isFinite(x))) return NaN; return p.reduce((a, x) => a * 60 + x, 0); };
 

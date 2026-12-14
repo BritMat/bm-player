@@ -108,7 +108,8 @@ function makePdf (lines) {
 
 const mock = await startMock({ media: ffmpeg ? media : null, big: 0 });
 const URL0 = `http://127.0.0.1:${mock.port}/index.html`;
-const browser = await chromium.launch({ executablePath: chrome, args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-networking', '--no-first-run', '--mute-audio'] });
+// v3.70.0: a stand-in camera and microphone, allowed, as Access.java allows the page's own after Android's yes
+const browser = await chromium.launch({ executablePath: chrome, args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-networking', '--no-first-run', '--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 892 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   // As the app's WebView says it (MainActivity adds BMPlayerAndroid/VERSION)
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 BMPlayerAndroid/3.48.0' });
@@ -1448,6 +1449,34 @@ try {
   ok(await until(() => /Saved in Download\/BM Player/.test(document.getElementById('toast').textContent)), 'and it says where');
   await ev(() => window.BMNative.back());
   ok(await until(() => document.getElementById('tools-open').hidden && !document.getElementById('tools-home').hidden), 'Back goes from the tool to the list');
+  // v3.70.0: the new tools made in the page are here; those that need mpv are not
+  await page.fill('#tools-search', '');
+  await until(() => document.querySelectorAll('#tools-list .tl-tile').length > 40);
+  ok(await ev(() => ['metronome', 'voiceRecord', 'webcam', 'phoneTones', 'binaural', 'spectrogram', 'gifMake', 'gifFrames'].every(id => document.querySelector(`#tools-list [data-id="${id}"]`)) && !document.querySelector('#tools-list [data-id="changeSong"]') && !document.querySelector('#tools-list [data-id="joinMedia"]')),
+    'the new tools that work in the page are listed (a metronome, the voice recorder, the camera, tones, GIFs), and not those that need mpv');
+  ok(await ev(() => [...document.querySelectorAll('#tools-cats button')].map(b => b.textContent).join() === 'All,Video,Sound,Images,PDF,Files,Text and code,Colour,Make,Numbers'), 'Video and Sound are groups of their own');
+  await ev(() => window.__bmTools.show('phoneTones'));
+  ok(await until(() => document.querySelectorAll('#tools-panel .tl-key').length === 16), 'the phone\'s keypad has its 16 keys');
+  await page.tap('#tools-panel .tl-key:nth-child(1)'); await page.tap('#tools-panel .tl-key:nth-child(10)');
+  ok(await ev(() => document.querySelector('#tools-panel input.tl-in').value === '18'), 'a key tapped plays its tone and is written down');
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Save WAV').click());
+  ok(await until(() => window.__bmSaved?.some(f => f.name === 'Tones 18.wav' && f.first.startsWith('RIFF') && f.size > 10000)), 'the number\'s tones are saved as a WAV');
+  await ev(() => window.__bmTools.show('voiceRecord'));
+  await until(() => !!document.querySelector('#tools-panel .tl-meter'));
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Record').click());
+  ok(await until(() => [...document.querySelectorAll('#tools-panel button')].some(x => x.textContent === 'Stop'), null, 8000), 'the voice recorder records from the microphone, once it is allowed');
+  await sleep(1200);
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Stop').click());
+  ok(await until(() => !document.querySelector('#tools-panel audio').hidden, null, 8000), 'and plays it back');
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Save it').click());
+  ok(await until(() => window.__bmSaved?.some(f => /^Recording .+\.(webm|ogg|m4a)$/.test(f.name) && f.size > 1000)), 'and saves it: ' + JSON.stringify(await ev(() => (window.__bmSaved || []).slice(-1))));
+  await ev(() => window.__bmTools.show('webcam'));
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Turn the camera on').click());
+  ok(await until(() => document.querySelector('#tools-panel video')?.videoWidth > 0, null, 8000), 'the camera shows its picture');
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Take a photo').click());
+  ok(await until(() => window.__bmSaved?.some(f => /^Photo .+\.jpg$/.test(f.name) && f.first.startsWith('\xff\xd8'))), 'a photo is saved into Downloads');
+  await ev(() => window.BMNative.back());
+  ok(await until(() => document.getElementById('tools-open').hidden), 'leaving the camera turns it off');
   await page.tap('#nav button[data-tab="home"]');
   }
 
