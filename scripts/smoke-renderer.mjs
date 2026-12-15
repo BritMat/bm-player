@@ -146,6 +146,8 @@ function installBrowserStubs(win) {
     return ctx2d();
   };
   win.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,';
+  // a path drawn in one go (the Crow Field's stubble and wheat, v3.71.0)
+  win.Path2D = globalThis.Path2D = class { moveTo () {} lineTo () {} quadraticCurveTo () {} bezierCurveTo () {} arc () {} ellipse () {} rect () {} closePath () {} };
   win.HTMLMediaElement.prototype.play = () => Promise.resolve();
   win.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 0);
   win.cancelAnimationFrame = clearTimeout;
@@ -2479,13 +2481,13 @@ async function main() {
     // panel beside the songs, and the folder's albums as tiles.
     await step('Studio: the rail names its sections, themes open from one button, the side panel opens and closes and is remembered, album tiles show one album', async () => {
       const labels = [...doc.querySelectorAll('.sidebar-btn[data-dest] .sb-label')].map(x => x.textContent);
-      if (labels.join() !== 'Video,Music,Images,PDF,TV,Games,Tools') throw new Error('the rail: ' + labels);   // v3.67.0: Tools
+      if (labels.join() !== 'Video,Films,Music,Images,PDF,TV,Games,Tools') throw new Error('the rail: ' + labels);   // v3.67.0: Tools, v3.71.0: Films
       const tb = doc.getElementById('theme-menu-btn'), list = doc.getElementById('theme-selector');
       if (list.classList.contains('open')) throw new Error('the themes list is open at the start');
       click(tb);
       if (!list.classList.contains('open') || tb.getAttribute('aria-expanded') !== 'true') throw new Error('the Themes button did not open the list');
       const names = [...list.querySelectorAll('.tp .tp-name')].map(x => x.textContent);
-      if (names.length !== 18 || names.slice(0, 10).join() !== 'Modern,Modern Dawn,Dark,Light,Stage,Daylight,Glass,Flow,Ocean,Snow') throw new Error('the themes: ' + names);   // v3.60.0: Modern first
+      if (names.length !== 19 || names.slice(0, 11).join() !== 'Modern,Modern Dawn,Harvest,Dark,Light,Stage,Daylight,Glass,Flow,Ocean,Snow') throw new Error('the themes: ' + names);   // v3.60.0: Modern first, v3.71.0: Harvest
       if (/\p{Extended_Pictographic}/u.test(list.textContent)) throw new Error('an emoji in the themes list');
       click(list.querySelector('.tp[data-theme="ocean"]'));
       if (doc.documentElement.getAttribute('data-theme') !== 'ocean' || list.classList.contains('open')) throw new Error('choosing a theme: ' + doc.documentElement.getAttribute('data-theme') + ', open ' + list.classList.contains('open'));
@@ -3680,6 +3682,39 @@ async function main() {
       r.stop();
       perf.setSessionTier('low');
       if (!r.run(koi, {})) throw new Error('it did not start at low quality');
+      tick(6);
+      if (r.cost().errors) throw new Error('at low quality: ' + said);
+    } finally { perf.setSessionTier(keepSession || null); console.warn = warn; r.destroy(); }
+  });
+
+  // v3.71.0: the Crow Field, Harvest's own scene
+  await step('the Crow Field runs on the scene runner: a tap, a shake of the scarecrow, grain from a still hand, morning, no wind, the beat, a new size', async () => {
+    const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
+    const crows = (await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/crows.js')).href)).default;
+    const { perf } = await import(pathToFileURL(path.join(ROOT, 'src/js/perf.js')).href);
+    let clock = 0, beat = 0; const queue = []; const opts = { raf: f => queue.push(f), caf: () => {}, now: () => clock, gap: () => 12 };
+    let box = { left: 0, top: 0, width: 240, height: 150 };
+    const cv = window.document.createElement('canvas'); cv.getBoundingClientRect = () => box;
+    const r = new SceneRunner(cv, { ...opts, level: () => beat });
+    const warn = console.warn; let said = ''; console.warn = (...a) => { said += a.join(' '); };
+    const tick = n => { for (let i = 0; i < n; i++) { clock += 16; queue.splice(0).forEach(f => f()); } };
+    const keepSession = perf._session;
+    try {
+      if (!r.run(crows, { look: 'evening', wind: true }) || crows.id !== 'crows' || crows.name !== 'Crow Field') throw new Error('it did not start: ' + said);
+      tick(10);
+      r.pointer('down', 120, 120); tick(6);              // in the stubble: the crows go up
+      r.pointer('down', 60, 75); tick(6);                // near where the scarecrow stands
+      r.pointer('move', 100, 130); tick(100);            // held still: grain falls
+      r.pointer('move', 10, 130); r.pointer('move', 230, 130); tick(4);   // a quick sweep
+      r.set('look', 'morning'); r.set('look', 'nonsense'); r.set('wind', false); tick(6);
+      beat = 0.9; tick(4); beat = 0.1; tick(4); beat = 0.95; tick(4);
+      box = { left: 0, top: 0, width: 320, height: 200 }; r.resize(); tick(8);
+      r.pointer('leave', 0, 0);
+      const c = r.cost();
+      if (c.errors || c.frames < 60) throw new Error(`${JSON.stringify(c)} ${said}`);   // at most 45 a second, so about half the ticks
+      r.stop();
+      perf.setSessionTier('low');
+      if (!r.run(crows, {})) throw new Error('it did not start at low quality');
       tick(6);
       if (r.cost().errors) throw new Error('at low quality: ' + said);
     } finally { perf.setSessionTier(keepSession || null); console.warn = warn; r.destroy(); }

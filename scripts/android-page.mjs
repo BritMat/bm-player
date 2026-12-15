@@ -861,6 +861,17 @@ try {
     await page.tap('#vd-list .vfolder .txt');
     ok(await until(() => document.getElementById('v-sub').classList.contains('on') && document.querySelectorAll('#sub-list .vrow.video').length > 0), 'a folder opens over the tab, with its videos');
     ok(await ev(() => window.BMNative.back()) === 'handled' && await until(() => !document.getElementById('v-sub').classList.contains('on')), 'Back closes the folder');
+    // v3.71.0: the series among the videos, each in order, an episode playing on to the next
+    await page.tap('#vd-chips .chip[data-k="shows"]');
+    ok(await until(() => document.querySelectorAll('#vd-list .vshow').length === 1 && /2 seasons · 3 episodes/.test(document.querySelector('#vd-list .vshow .t2')?.textContent || '')), 'Shows: the test show, with its two seasons');
+    await page.tap('#vd-list .vshow .txt');
+    ok(await until(() => [...document.querySelectorAll('#sub-list .vrow.video .t2')].map(e => e.textContent.split(' · ')[0]).join() === 'Season 1,Season 1,Season 2'
+      && /^Episode 2/.test(document.querySelectorAll('#sub-list .vrow.video .t1')[1]?.textContent || '')), 'its episodes in order, season by season');
+    const nextOf = await ev(async () => { const m = await import('./js/modules/film-names.js'); const files = [1, 2, 3].map(k => ({ path: `/a/Test Show/Season ${k > 2 ? 2 : 1}/Test.Show.S0${k > 2 ? 2 : 1}E0${k > 2 ? 1 : k}.webm` })); const sh = m.buildLibrary(files).shows[0]; return m.nextIn(sh, files[1].path)?.path; });
+    ok(nextOf === '/a/Test Show/Season 2/Test.Show.S02E01.webm', 'after the last of a season comes the first of the next');
+    ok(await ev(() => window.BMNative.back()) === 'handled' && await until(() => !document.getElementById('v-sub').classList.contains('on')), 'Back closes the show');
+    await page.tap('#vd-chips .chip[data-k="folders"]');
+    await until(() => document.querySelectorAll('#vd-list .vfolder').length > 0);
     await page.tap('#vd-view-btn');
     ok(await until(() => document.querySelectorAll('#vd-list .vcard').length > 0), 'a grid of folders');
     await page.tap('#vd-chips .chip[data-k="all"]');
@@ -1220,7 +1231,8 @@ try {
       await page.tap('#sel-acts button[aria-label="Delete"]');
       ok(await sheetSays('Delete this video\\?'), 'Delete: the page asks first');
       await page.tap('#sheet .sh-item:has-text("Delete")');
-      ok(await until(() => /No videos found/.test(document.getElementById('vd-empty').textContent)), 'the video goes from the list');
+      // v3.71.0: the show's three episodes stay (the mock has them since then)
+      ok(await until(n => [...document.querySelectorAll('#vd-list .vrow.video')].filter(r => r.style.display !== 'none').length === n - 1 && !document.querySelector('#vd-list .vrow.video[data-id="201"]'), mock.lib.videos.length), 'the video goes from the list');
       ok(await ev(() => !JSON.parse(localStorage.getItem('bm_m_vpos') || '{}').v201 && !JSON.parse(localStorage.getItem('bm_m_recent') || '[]').some(e => e.key === 'v201')), 'and where it was left, and from the recent things');
       ok(!(await bar()).on, 'the choosing ends with it');
     }

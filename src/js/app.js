@@ -56,6 +56,8 @@ import SleepFeature from './app/sleep.js';
 import ThemeCustomizerFeature from './app/theme-customizer.js';
 import TvTabFeature from './app/tv-tab.js';
 import PartsFeature from './app/parts.js';
+import EpisodesFeature from './app/episodes.js';   // v3.71.0: chapters, Skip intro and the next episode
+import PlaylistFeature from './app/playlist.js';   // v3.71.0: the playlist panel, rebuilt
 import { mixin } from './app/mixin.js';
 import { wireStudio } from './modules/studio.js';
 
@@ -193,7 +195,7 @@ class BMPlayer {
     this.wireDialogs();this.wireOverlayKeys();this.wireKeyboard();this.wireDragDrop();this.wireControlsHide();
     this.wirePiP();this.wireMiniPlayer();this.wireVizOverlay();this.wireCtxMenu();this.wireFluidPointer();this.wirePlayModes();this.wireScenes();this.wireDiagnostics();
     this.wireUpdate();this.wireDefaultPrompt();this.listenMpv();this.renderRecent();this.renderTrackMenus([]);
-    this.wireABRepeat();this.wireBookmarks();this.wireHistory();this.wireSettings();this.wireSubSearch();this.wireResumePrompt();this.wirePlaylistIO();this.wireBookmarkControls();
+    this.wireABRepeat();this.wireBookmarks();this.wireHistory();this.wireSettings();this.wireSubSearch();this.wireResumePrompt();this.wirePlaylistIO();this.wireBookmarkControls();this.wireEpisodes();
     // Power (v3.39.0): the battery, and the home screen's background resting
     // while nothing plays and no one is there.
     startPower({ api: this.api, playing: () => this._anyPlaying() || !!(window.bmMusic?.engine?.el && !window.bmMusic.engine.el.paused) });
@@ -376,7 +378,7 @@ class BMPlayer {
     // the order of the folder scan, whatever it was sorted or searched by.
     if(window.bmMusic){window.bmMusic.currentPath=null;window.bmMusic._markPlaying?.();window.bmMusic._renderQueue?.();}
   }
-  playMedia(files){
+  playMedia(files,opts={}){
     this._lastOpened=Array.isArray(files)?String(files[0]||''):'';
     if(!this.api?.mpv||!files?.length)return;
     this._tvLeave?.(files);   // anything but the TV channel playing ends it (v3.52.0)
@@ -411,7 +413,7 @@ class BMPlayer {
     files.forEach(f=>!f.startsWith('http')&&this.addRecent(f));
     this.emitPlugin('playback-start',{files});
     // ── v1.7.0: resume playback prompt ──
-    this._maybePromptResume(files[0]);
+    if(!opts?.noPrompt)this._maybePromptResume(files[0]);   // v3.71.0: not when Continue watching says where to start
     // ── v1.7.0: notify history store about new playback ──
     if(this._currentFilePath){
       // isVideo is a best guess here: the track-list property from mpv
@@ -423,7 +425,7 @@ class BMPlayer {
   }
 }
 // The features' methods, onto the player (v3.47.0).
-mixin(BMPlayer, ChromeFeature, NowPlayingFeature, PanelsFeature, EffectsFeature, MpvEventsFeature, KeyboardFeature, PipFeature, LibraryFeature, PreferencesFeature, SleepFeature, ThemeCustomizerFeature, TvTabFeature, PartsFeature);
+mixin(BMPlayer, ChromeFeature, NowPlayingFeature, PanelsFeature, EffectsFeature, MpvEventsFeature, KeyboardFeature, PipFeature, LibraryFeature, PreferencesFeature, SleepFeature, ThemeCustomizerFeature, TvTabFeature, PartsFeature, EpisodesFeature, PlaylistFeature);
 
 // ── Plugin System ────────────────────────────────────────────────
 // Plugins are plain ES modules dropped in a plugins/<name>/ folder with a

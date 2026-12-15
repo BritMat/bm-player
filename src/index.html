@@ -134,6 +134,10 @@
   <link rel="modulepreload" href="js/modules/hifi.js">
   <link rel="modulepreload" href="js/modules/peq.js">
   <link rel="modulepreload" href="js/modules/from-audio.js">
+  <link rel="modulepreload" href="js/app/episodes.js">
+  <link rel="modulepreload" href="js/app/playlist.js">
+  <link rel="modulepreload" href="js/modules/film-names.js">
+  <link rel="modulepreload" href="js/modules/watching.js">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
   <!-- Critical inline styles - MUST override external style.css -->
@@ -500,6 +504,7 @@
   <link rel="stylesheet" href="css/enhance.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/tools.css">
+  <link rel="stylesheet" href="css/films.css">
   <link rel="stylesheet" href="css/lyrics.css">
   <link rel="stylesheet" href="css/md-browser.css">
   <link rel="stylesheet" href="css/play.css">
@@ -544,6 +549,7 @@
     <div class="mi-drop">
       <div class="mr" data-a="open">Open File… <kbd>Ctrl+O</kbd></div>
       <div class="mr" data-a="open-url">Open URL… <kbd>Ctrl+U</kbd></div>
+      <div class="mr" data-a="open-folder">Play a Folder…</div>
       <div class="mr" data-a="open-sub">Load Subtitle…</div>
       <div class="ms"></div>
       <div class="mr" data-a="quit">Quit <kbd>Ctrl+Q</kbd></div>
@@ -608,6 +614,7 @@
       <div class="mr" data-a="aspect-4:3">Aspect: 4:3</div>
       <div class="mr" data-a="aspect-21:9">Aspect: 21:9</div>
       <div class="ms"></div>
+      <div class="mr" data-a="open-chapters">Chapters…</div>
       <div class="mr" data-a="open-picture">Picture: Colour and Zoom…</div>
       <div class="mr" data-a="fill-screen">Fill the Screen</div>
       <div class="mr" data-a="zoom-in">Zoom In <kbd>Alt+=</kbd></div>
@@ -678,6 +685,7 @@
     <!-- v3.51.0: a few themes first, the rest under More. A colour dot and a name each, no emoji. -->
     <button class="tp" data-theme="modern" title="Modern" aria-label="Modern"><i class="tp-dot" style="background:#E8907A" aria-hidden="true"></i><span class="tp-name">Modern</span></button>
     <button class="tp" data-theme="modern-dawn" title="Modern Dawn" aria-label="Modern Dawn"><i class="tp-dot" style="background:#A9533F" aria-hidden="true"></i><span class="tp-name">Modern Dawn</span></button>
+    <button class="tp" data-theme="harvest" title="Harvest" aria-label="Harvest"><i class="tp-dot" style="background:#F2B24C" aria-hidden="true"></i><span class="tp-name">Harvest</span></button>
     <button class="tp active" data-theme="dark" title="Dark" aria-label="Dark"><i class="tp-dot" style="background:#6C8CFF" aria-hidden="true"></i><span class="tp-name">Dark</span></button>
     <button class="tp" data-theme="light" title="Light" aria-label="Light"><i class="tp-dot" style="background:#4757e3" aria-hidden="true"></i><span class="tp-name">Light</span></button>
     <button class="tp" data-theme="stage" title="Stage" aria-label="Stage"><i class="tp-dot" style="background:#FFB454" aria-hidden="true"></i><span class="tp-name">Stage</span></button>
@@ -706,6 +714,7 @@
   <button class="sidebar-btn active" data-dest="video"  title="Video" aria-label="Video">
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 9l5-3v12l-5-3V9z" fill="currentColor"/></svg><span class="sb-label">Video</span>
   </button>
+  <button class="sidebar-btn"        data-dest="films"  title="Films" aria-label="Films"></button>
   <button class="sidebar-btn"        data-dest="music"  title="Music" aria-label="Music">
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13" stroke="currentColor" fill="none"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="sb-label">Music</span>
   </button>
@@ -760,6 +769,16 @@
       <button id="btn-open-url-welcome" class="btn-open-ghost">Open URL</button>
     </div>
     <p class="drop-hint">or drag &amp; drop files anywhere</p>
+    <!-- The rows of files, in one column (v3.71.0), which Modern sets on the right -->
+    <div class="welcome-rows" id="welcome-rows">
+    <!-- v3.71.0: films and episodes stopped part of the way, and the next episode (favourites.js) -->
+    <div class="welcome-recent-section hidden" id="welcome-cont-section">
+      <div class="recent-header">
+        <span class="recent-label">Continue watching</span>
+        <span class="recent-btns"><button class="recent-clear-btn" id="btn-hide-cont" title="Hide this row (Preferences shows it again)">Hide</button></span>
+      </div>
+      <div id="cont-grid" class="recent-grid"></div>
+    </div>
     <div class="welcome-recent-section" id="welcome-recent-section">
       <div class="recent-header">
         <span class="recent-label">Recent Files</span>
@@ -774,6 +793,7 @@
         <span class="recent-btns"><button class="recent-clear-btn" id="btn-clear-favs">Clear all</button><button class="recent-clear-btn" id="btn-hide-favs" title="Hide this row (Preferences shows it again)">Hide</button></span>
       </div>
       <div id="fav-grid" class="recent-grid"></div>
+    </div>
     </div>
   </div>
 </div>
@@ -849,6 +869,7 @@
       <div class="ctrl-group right-group">
         <button class="ctrl-btn" id="btn-stop"     title="Stop (S)" aria-label="Stop (S)"></button>
         <button class="ctrl-btn" id="btn-playlist" title="Playlist (Ctrl+L)" aria-label="Playlist (Ctrl+L)"></button>
+        <button class="ctrl-btn hidden" id="btn-chapters" title="Chapters" aria-label="Chapters" data-icon="chapters"></button>
         <button class="ctrl-btn" id="btn-bookmark" title="Add Bookmark (Ctrl+B)" aria-label="Add Bookmark (Ctrl+B)" data-icon="bookmark"></button>
         <button class="ctrl-btn" id="btn-history"  title="Watch History (Ctrl+H)" aria-label="Watch History (Ctrl+H)" data-icon="clock"></button>
         <button class="ctrl-btn" id="btn-eq"       title="Equalizer" aria-label="Equalizer"></button>
@@ -1312,15 +1333,34 @@
 
 <div class="side-panel" id="panel-playlist">
   <div class="panel-hdr">
-    <span>Playlist</span>
+    <span>Playlist <span class="pl-count" id="pl-count"></span></span>
     <div style="display:flex;gap:6px">
-      <button class="pl-act-btn" id="pl-add">+ Add</button>
-      <button class="pl-act-btn" id="pl-clear">Clear</button>
       <button class="panel-close" data-panel="playlist" aria-label="Close playlist panel">✕</button>
     </div>
   </div>
+  <!-- v3.71.0: add files or a folder, open and save a playlist; drag a file to move it (app/playlist.js) -->
+  <div class="pl-acts">
+    <button class="pl-act-btn" id="pl-add" type="button">Add files</button>
+    <button class="pl-act-btn" id="pl-folder" type="button" title="Every video and song in a folder, in order">Add a folder</button>
+    <button class="pl-act-btn" id="pl-load" type="button" title="Open an .m3u playlist">Open</button>
+    <button class="pl-act-btn" id="pl-save" type="button" title="Save as an .m3u playlist">Save</button>
+    <button class="pl-act-btn" id="pl-clear" type="button" title="Take out everything but what is playing">Clear</button>
+  </div>
   <div class="panel-body">
-    <div class="pl-list" id="pl-list"></div>
+    <div class="pl-list" id="pl-list" role="list" aria-label="Playlist. Drag a file, or press Alt and an arrow key, to move it."></div>
+  </div>
+</div>
+
+<!-- v3.71.0: the film's chapters, each with a picture (app/episodes.js) -->
+<div class="side-panel" id="panel-chapters">
+  <div class="panel-hdr">
+    <span>Chapters</span>
+    <div style="display:flex;gap:6px">
+      <button class="panel-close" data-panel="chapters" aria-label="Close chapters panel">✕</button>
+    </div>
+  </div>
+  <div class="panel-body">
+    <div class="ch-list" id="ch-list"></div>
   </div>
 </div>
 
@@ -1434,6 +1474,7 @@
     </div>
     <div class="ctx-section-label" style="margin-top:16px">Home screen</div>
     <div class="ctx-checkbox-row" style="margin-top:8px">
+      <label class="ctx-checkbox"><input type="checkbox" id="set-home-cont" checked> Continue watching <span class="set-val">(films stopped part of the way, and the next episode)</span></label>
       <label class="ctx-checkbox"><input type="checkbox" id="set-home-recent" checked> Recent files</label>
       <label class="ctx-checkbox"><input type="checkbox" id="set-home-favs" checked> Favourites <span class="set-val">(the star on a file or a song)</span></label>
     </div>
@@ -1711,6 +1752,43 @@
   </div>
 </div>
 
+<!-- v3.71.0: your film folders as a library (dash/films.js) -->
+<div id="films-view" class="dashboard-view">
+  <div class="films-home" id="films-home">
+    <div class="dash-header">
+      <h2 class="dash-title">Films</h2>
+      <span class="dash-count" id="films-count"></span>
+      <button class="dash-action-btn st-quiet" id="films-folders-btn" type="button" aria-expanded="false" aria-controls="films-folders">Folders</button>
+      <button class="dash-action-btn st-quiet" id="films-rescan" type="button" title="Read the folders afresh">Look again</button>
+      <button class="dash-action-btn tl-primary" id="films-add" type="button">Add a folder</button>
+    </div>
+    <div class="films-folders" id="films-folders" hidden></div>
+    <div class="films-bar">
+      <input class="tl-in films-search" id="films-search" type="search" placeholder="Find a film or a show" aria-label="Find a film or a show" autocomplete="off" spellcheck="false">
+      <div class="tools-cats" id="films-chips" role="tablist" aria-label="Show">
+        <button type="button" role="tab" data-k="all">All</button><button type="button" role="tab" data-k="shows">Shows</button><button type="button" role="tab" data-k="films">Films</button>
+      </div>
+      <label class="films-sort-l">Order <select class="tl-in films-sort" id="films-sort"><option value="added">Newest first</option><option value="name">A to Z</option></select></label>
+    </div>
+    <p class="films-status" id="films-status" role="status" hidden></p>
+    <div class="films-scroll" id="films-scroll">
+      <section class="fl-sec" id="films-cont-sec" hidden aria-labelledby="fl-h-cont"><h3 class="tl-sec-h" id="fl-h-cont">Continue watching</h3><div class="fl-row" id="films-cont"></div></section>
+      <section class="fl-sec" id="films-shows-sec" hidden aria-labelledby="fl-h-shows"><h3 class="tl-sec-h" id="fl-h-shows">Shows</h3><div class="fl-grid" id="films-shows"></div></section>
+      <section class="fl-sec" id="films-films-sec" hidden aria-labelledby="fl-h-films"><h3 class="tl-sec-h" id="fl-h-films">Films</h3><div class="fl-grid" id="films-films"></div></section>
+      <div class="fl-empty" id="films-empty" hidden></div>
+    </div>
+  </div>
+  <div class="films-show" id="films-show" hidden>
+    <div class="tools-open-bar">
+      <button class="dash-action-btn st-quiet tools-back" id="fs-back" type="button" title="All films and shows (Esc)"><span data-icon="left"></span><span>All</span></button>
+      <div class="tools-open-t"><h3 id="fs-title"></h3><span id="fs-sub"></span></div>
+      <button class="dash-action-btn tl-primary fs-play" id="fs-play" type="button" aria-label="Play"></button>
+    </div>
+    <div class="tools-cats fs-seasons" id="fs-seasons" role="tablist" aria-label="Seasons"></div>
+    <div class="films-scroll" id="fs-scroll"><ol class="fl-eps" id="fs-eps"></ol></div>
+  </div>
+</div>
+
 <div id="games-view" class="dashboard-view">
   <div class="games-lobby" id="games-lobby">
     <div class="dash-header">
@@ -1907,6 +1985,22 @@
 <!-- showOSD() looks this up and returns early when it's absent. Without it
      every transient message in the app is discarded silently. -->
 <div id="osd" class="osd"></div>
+
+<!-- v3.71.0: over the picture, bottom right (at the top in Lite, over the prompts): Skip intro, and the next episode's card (app/episodes.js) -->
+<div class="ep-overlay" id="ep-overlay">
+  <button class="ep-skip hidden" id="ep-skip" type="button" aria-label="Skip"></button>
+  <div class="ep-next hidden" id="ep-next" role="group" aria-label="Next episode">
+    <div class="ep-next-pic"><img id="ep-next-img" alt=""></div>
+    <div class="ep-next-body">
+      <div class="ep-next-meta" id="ep-next-meta"></div>
+      <div class="ep-next-title" id="ep-next-title"></div>
+      <div class="ep-next-btns">
+        <button class="ep-next-play" id="ep-next-play" type="button"><span class="ep-ring" id="ep-next-ring" aria-hidden="true"></span><span id="ep-next-count">Next episode</span></button>
+        <button class="ep-next-stop" id="ep-next-stop" type="button">Not now</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- One stack for every bottom-centre prompt. Each used to be fixed at
      the same spot on its own, so any two visible together overlapped. -->

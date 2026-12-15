@@ -32,7 +32,7 @@ export default class ChromeFeature {
       localStorage.setItem('bm_theme',name);
       this.fox?.setTheme?.(name);
       // ── v1.8.0: fluid FX for ALL themes, blood only for dracula ──
-      if(name==='stage'||name==='daylight'||name.startsWith('modern')){
+      if(name==='stage'||name==='daylight'||name.startsWith('modern')||name==='harvest'){   // v3.71.0: Harvest's is Crow Field
         // v3.60.0: the Modern themes' background is their own scene, Above the Clouds (effects.js _applyScene).
         // v3.55.0: the two mockups were calm, with no moving background, so these themes have none.
         this.themeFX?.setMode('off');
@@ -67,8 +67,8 @@ export default class ChromeFeature {
       this.emitPlugin('theme-change',{theme:name});
       // the new theme's own scene: Lite's still (v3.48.0), the Modern sky (v3.60.0). Only then: at start
       // it ran for every theme and woke the background effects early, which cost 3.60's first run 0.8 s.
-      const wasModern=!!this._modernOn; this._modernOn=name.startsWith('modern');
-      if((this._sceneId||'theme')==='theme'&&(this.isLite||this._modernOn||wasModern)) this._applyScene?.();
+      const wasOwn=!!this._ownSceneOn; this._ownSceneOn=name.startsWith('modern')||name==='harvest';   // v3.71.0: Harvest has its own scene too
+      if((this._sceneId||'theme')==='theme'&&(this.isLite||this._ownSceneOn||wasOwn)) this._applyScene?.();
       if(name.startsWith('modern')) import('./modern-home.js').then(m=>m.mountModernHome(this)).catch(e=>console.error('[BM Player] the Modern Home could not load:',e));
       this._syncEffects();   // a theme change starts loops: settle them (v3.30.0)
     };
@@ -85,7 +85,7 @@ export default class ChromeFeature {
     // Unknown names used to be stored anyway, and every view was hidden
     // before the branch match, so a typo left a blank screen. The gallery is
     // 'images', which is how five tests ended up exercising that blank state.
-    if(!['video','music','images','pdf','tv','games','tools'].includes(dest)){
+    if(!['video','films','music','images','pdf','tv','games','tools'].includes(dest)){
       console.warn('[BM Player] switchDest: unknown destination',dest);
       return;
     }
@@ -142,10 +142,12 @@ export default class ChromeFeature {
     else if(dest==='tv')     el('tv-view')?.classList.add('active');
     else if(dest==='games')  el('games-view')?.classList.add('active');
     else if(dest==='tools')  el('tools-view')?.classList.add('active');   // v3.67.0
+    else if(dest==='films')  el('films-view')?.classList.add('active');   // v3.71.0
     // A game left open stops taking keys while another tab is shown, and has them back after (v3.53.0).
     if(dest==='games') window.bmGames?.back(); else window.bmGames?.away();
     // The Gallery, PDF and TV tabs are set up the first time they open (app/parts.js, v3.47.0).
     if(dest==='images'||dest==='pdf'||dest==='tv'||dest==='games'||dest==='tools') this.part(dest);
+    if(dest==='films') this.part('films').then(f=>f.shown(),()=>{});
     // ── v1.8.0: Smart mini player — shows in pdf/gallery/tv, hidden in music tab ──
     if(dest==='music') this._hideMiniPlayer();
     else this._updateMiniPlayer();
@@ -182,7 +184,7 @@ export default class ChromeFeature {
       'rotate-right':()=>this.transform?.rotate(90),'rotate-left':()=>this.transform?.rotate(-90),'mirror':()=>this.transform?.mirror(),'transform-reset':()=>this.transform?.reset(),
       'sub-delay-p':()=>this.api?.adj.subDelay(0.5),'sub-delay-m':()=>this.api?.adj.subDelay(-0.5),'sub-delay-r':()=>this.api?.adj.resetSub(),
       'sub-size-p':()=>cmd('add','sub-font-size',4),'sub-size-m':()=>cmd('add','sub-font-size',-4),
-      'open-eq':()=>this.openPanel('eq'),'open-info':()=>this.openPanel('info'),'open-playlist':()=>this.openPanel('playlist'),
+      'open-eq':()=>this.openPanel('eq'),'open-info':()=>this.openPanel('info'),'open-playlist':()=>this.openPanel('playlist'),'open-chapters':()=>this.openPanel('chapters'),
       // v3.46.0: the picture's colours and zoom
       'open-picture':()=>this.openPanel('picture'),'fill-screen':()=>this.picture?.setFill(!this.picture.fill),
       'zoom-in':()=>this.picture?.zoomBy(1),'zoom-out':()=>this.picture?.zoomBy(-1),'zoom-reset':()=>this.picture?.resetView(true),
@@ -205,6 +207,7 @@ export default class ChromeFeature {
       'frame-back':()=>{cmd('frame-back-step');this.showOSD('◂ Frame');},
       'frame-fwd':()=>{cmd('frame-step');this.showOSD('Frame ▸');},
       // ── v1.7.0: M3U playlist IO ──
+      'open-folder':()=>this.playFolder(),   // v3.71.0
       'import-m3u':()=>this.importM3u(),
       'export-m3u':()=>this.exportM3u(),
       // ── v1.7.0: Online subtitle search ──

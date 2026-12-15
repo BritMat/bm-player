@@ -23,9 +23,11 @@ const PARTS = {
   games: app => import('../dash/games.js').then(m => { window.bmGames = new m.GamesDash(window.api, { osd: (t, ms) => app.showOSD?.(t, ms) }); return window.bmGames; }),
   // v3.67.0
   tools: app => import('../dash/tools.js').then(m => { window.bmTools = new m.ToolsDash(window.api, { osd: (t, ms) => app.showOSD?.(t, ms), openFile: p => { app.switchDest?.('video'); app.playMedia?.([p]); } }); return window.bmTools; }),
+  // v3.71.0
+  films: app => import('../dash/films.js').then(m => { window.bmFilms = new m.FilmsDash(window.api, { osd: (t, ms) => app.showOSD?.(t, ms), play: (p, at) => app.playFile(p, at) }); return window.bmFilms; }),
 };
-const VIEW = { images: 'gallery-view', pdf: 'pdf-view', tv: 'tv-view', games: 'games-view', tools: 'tools-view' };
-const NAME = { images: 'Gallery', pdf: 'PDF', tv: 'TV', games: 'Games', tools: 'Tools' };
+const VIEW = { images: 'gallery-view', pdf: 'pdf-view', tv: 'tv-view', games: 'games-view', tools: 'tools-view', films: 'films-view' };
+const NAME = { images: 'Gallery', pdf: 'PDF', tv: 'TV', games: 'Games', tools: 'Tools', films: 'Films' };
 
 export default class PartsFeature {
   /**

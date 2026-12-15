@@ -263,7 +263,7 @@ export default class LibraryFeature {
   async exportM3u(){
     let pl;
     try{ pl = await this.api?.mpv.getPlaylist(); }catch(_){}
-    if(!pl || !Array.length || !pl.length){
+    if(!Array.isArray(pl) || !pl.length){
       this.showOSD('Playlist is empty');
       return;
     }

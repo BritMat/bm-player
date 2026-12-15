@@ -434,7 +434,9 @@ function ended () {
   if (v.sleepEnd) { stopSleep(); toast('Sleep timer: stopped at the end of the video', 2600); return; }
   if (!autoNext() || !v.list || v.index < 0 || v.index >= v.list.length - 1) return;
   const next = v.list[v.index + 1];
-  chip(`Next: ${next.title}`, 'Cancel', () => { clearTimeout(v.nextT); hideChip(); });
+  // v3.71.0: an episode says which one comes next
+  const ep = next.info?.kind === 'episode' ? `S${next.info.season} E${next.info.episode}` : '';
+  chip(ep ? `Next episode: ${ep}${next.info.title ? ' · ' + next.info.title : ''}` : `Next: ${next.title}`, 'Cancel', () => { clearTimeout(v.nextT); hideChip(); });
   clearTimeout(v.nextT);
   v.nextT = setTimeout(() => { if (v.open) step(1); }, 3500);
 }

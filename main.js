@@ -56,6 +56,7 @@ const opraService = require('./main/opra');              // v3.59.0: headphone c
 const transcribeService = require('./main/transcribe');  // v3.59.0: subtitles from the audio
 const toolsService = require('./main/tools-service');     // v3.67.0: the Tools tab's media tools
 const soundFiles = require('./main/sound-files');          // v3.68.0: room correction's responses, the head for surround
+const filmsService = require('./main/films-service');      // v3.71.0: the Films tab's library and pictures
 const appinfo = require('./main/appinfo');
 const { pruneCache, pruneCaches } = require('./main/caches');
 
@@ -98,7 +99,7 @@ app.whenReady().then(()=>{
     const tell = () => send('power:battery', appinfo.onBattery());
     powerMonitor.on('on-battery', tell); powerMonitor.on('on-ac', tell);
   } catch (_) {}
-  setTimeout(() => { pruneCache('thumbs'); pruneCache('covers'); pruneCache('lyrics', 20 * 1024 * 1024, 365); }, 30000).unref?.();   // v3.33.0, lyrics v3.38.0
+  setTimeout(() => { pruneCache('thumbs'); pruneCache('covers'); pruneCache('lyrics', 20 * 1024 * 1024, 365); pruneCache('posters', 200 * 1024 * 1024, 180); }, 30000).unref?.();   // v3.33.0, lyrics v3.38.0, posters v3.71.0
   try { protocol.handle('bmfile', library.serveBmFile); }
   catch (e) { console.error('[main] could not register bmfile://:', e); }
   try { protocol.handle('bmgame', gamesService.serve); }   // the Games tab's frames (v3.53.0)
@@ -144,7 +145,7 @@ let _ipcRegistered = false;
 function registerIpc(){
   if (_ipcRegistered) return;
   _ipcRegistered = true;
-  const parts = { windows, dialogs, plugins, mpv, appinfo, library, lyrics: lyricsService, tv: tvService, games: gamesService, opra: opraService, transcribe: transcribeService, loudness: loudnessScan, tools: toolsService, sound: soundFiles };
+  const parts = { windows, dialogs, plugins, mpv, appinfo, library, lyrics: lyricsService, tv: tvService, games: gamesService, opra: opraService, transcribe: transcribeService, loudness: loudnessScan, tools: toolsService, sound: soundFiles, films: filmsService };
   for (const [name, part] of Object.entries(parts)) {
     try { part.register(ipcMain); } catch (e) { logFatal('ipc, ' + name, e); }
   }

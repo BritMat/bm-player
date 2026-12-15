@@ -132,6 +132,14 @@ contextBridge.exposeInMainWorld('api',{
     room: f=>inv('sound:room', typeof f==='string'?f:''),
     hrir: ()=>inv('sound:hrir'),
   },
+  // v3.71.0: the Films tab's library, a picture of each film and of its chapters, and the files beside one (main/films-service.js)
+  films:{
+    scan: folders=>inv('films:scan',(Array.isArray(folders)?folders:[]).filter(f=>typeof f==='string').slice(0,50)),
+    poster: (f,at)=>inv('films:poster',String(f||''),+at||0),
+    chapterPics: (f,times)=>inv('films:chapterPics',String(f||''),(Array.isArray(times)?times:[]).map(Number).slice(0,120)),
+    around: f=>inv('films:around',String(f||'')),
+    folder: d=>inv('films:folder',String(d||'')),   // every video and song in a folder, for the playlist
+  },
   tools:{
     caps: ()=>inv('tools:caps'),
     probe: f=>inv('tools:probe',String(f||'')),

@@ -18,6 +18,7 @@
  *   glint(r, rgb)        a four-pointed glint with a soft centre
  *   noise(x)             smooth noise along a line, 0 to 1
  *   noise2(x, y), fbm(x, y)   smooth noise on a plane, and four octaves of it
+ *   hash2(x, y)          the fixed random value at a whole-number point (v3.71.0)
  *   reducedMotion()      the system asks for less motion
  *   scaleFor(w, h)       a size factor for a w x h view (900 px is 1)
  *   beatMeter()          a function that, given the music's analyser, says
@@ -90,7 +91,8 @@ export function noise (x) {
   const i = Math.floor(x); let f = x - i; const a = NT[i & 511], b = NT[(i + 1) & 511];
   f = f * f * (3 - 2 * f); return a + (b - a) * f;
 }
-const hash2 = (x, y) => NT[PM[(PM[x & 255] + y) & 255]];
+/** A fixed random value, 0 to 1, for each whole-number point on a plane (the lattice under noise2). */
+export const hash2 = (x, y) => NT[PM[(PM[x & 255] + y) & 255]];
 export function noise2 (x, y) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
