@@ -35,7 +35,7 @@
  */
 
 import { perf } from './perf.js';
-import { frameGap } from './power.js';   // v3.39.0
+import { frameGap, frameAfter, cancelFrame } from './power.js';   // v3.39.0, v3.72.0
 import { noteGL } from './util.js';
 
 /* ─── Per-theme dye colours (0–1 range, matched to the CSS accents) ─── */
@@ -1108,14 +1108,16 @@ export class FluidFX {
     this._lastTime = performance.now();
     this._accum = 0;
     const loop = () => {
-      this._raf = requestAnimationFrame(loop);
       const now = performance.now();
       this._accum += now - this._lastTime;
       this._lastTime = now;
       // 4 ms of slack (v3.36.0): on a 144 Hz screen two refreshes are 13.9 ms,
       // just short of a 60-a-second level's 16.7, so it drew every third: 48.
       // On battery (v3.39.0, power.js) at most 30 a second, whatever the level.
-      if (this._accum < Math.max(this._frameInterval, frameGap(this.audioDriven ? 'viz' : 'decor')) - 4) return;
+      // The time to the next is slept through with a timer (v3.72.0, frameAfter).
+      const want = Math.max(this._frameInterval, frameGap(this.audioDriven ? 'viz' : 'decor')) - 4;
+      if (this._accum < want) { this._raf = frameAfter(loop, want - this._accum); return; }
+      this._raf = frameAfter(loop, want);
       const gap = this._accum;
       this._accum = 0;
       // The step is the time since the last DRAWN frame (v3.36.0). It was the
@@ -1147,10 +1149,10 @@ export class FluidFX {
         this._stop();
       }
     };
-    this._raf = requestAnimationFrame(loop);
+    this._raf = frameAfter(loop);
   }
 
-  _stop() { if (this._raf) { cancelAnimationFrame(this._raf); this._raf = null; } }
+  _stop() { if (this._raf) { cancelFrame(this._raf); this._raf = null; } }
 
   _clearScreen() {
     const gl = this.gl;

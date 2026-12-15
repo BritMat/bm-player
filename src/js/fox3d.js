@@ -38,7 +38,7 @@
 
 import * as FOX_MESH from './fox3d-mesh.js';
 import { GeoFox } from './geofox.js';
-import { frameGap } from './power.js';   // v3.39.0
+import { frameGap, frameAfter, cancelFrame } from './power.js';   // v3.39.0, v3.72.0
 import { noteGL } from './util.js';
 
 /* ── a few 4x4 matrix helpers, column-major ─────────────────────── */
@@ -235,7 +235,7 @@ export class Fox3D {
     canvas.addEventListener('webglcontextrestored', this._onRestored);
     this._paused = false;
     this._frame = this._frame.bind(this);
-    this._raf = requestAnimationFrame(this._frame);
+    this._raf = frameAfter(this._frame);
   }
 
   /** The mesh to draw, and what it says (v3.67.0). */
@@ -256,7 +256,7 @@ export class Fox3D {
     try { gl.deleteBuffer(this.buf); gl.deleteBuffer(this.hatBuf); gl.deleteBuffer(this.mouthBuf); } catch {}
     this._usePet(mesh || FOX_MESH, tint);
     if (!this._lost && !gl.isContextLost()) this._buffers();
-    if (!this._raf && !this._dead && !this._paused) this._raf = requestAnimationFrame(this._frame);
+    if (!this._raf && !this._dead && !this._paused) this._raf = frameAfter(this._frame);
   }
 
   _build() {
@@ -543,11 +543,12 @@ export class Fox3D {
     this._raf = 0;
     if (this._paused || document.hidden) return;   // the app resumes it (app.js _syncEffects)
     // At most about 72 frames a second (v3.30.1); its motion goes by the clock.
-    if (now - (this._lastDraw || 0) < frameGap('decor')) { this._raf = requestAnimationFrame(this._frame); return; }   // 30 a second on battery (v3.39.0)
+    const gap = frameGap('decor'), since = now - (this._lastDraw || 0);
+    if (since < gap) { this._raf = frameAfter(this._frame, gap - since); return; }   // 30 a second on battery (v3.39.0); slept through with a timer (v3.72.0)
     this._lastDraw = now;
     this._schedule(now);
     this._draw(now);
-    this._raf = requestAnimationFrame(this._frame);
+    this._raf = frameAfter(this._frame, gap);
   }
 
   /** Draw once at a fixed angle (degrees). For tests and previews. */
@@ -589,7 +590,7 @@ export class Fox3D {
     if (name === 'dizzy') s.spinV += 11 * (side < 0 ? -1 : 1);
     if (name !== 'yawn' && name !== 'listen') s.sleep = false;
     if (this._paused) return;
-    if (!this._raf && !this._dead) this._raf = requestAnimationFrame(this._frame);
+    if (!this._raf && !this._dead) this._raf = frameAfter(this._frame);
   }
   /** How open the mouth is for talking, 0 to 1. */
   setMouth(v) { this._state.mouthTalk = Math.max(0, Math.min(1, +v || 0)); }
@@ -637,11 +638,11 @@ export class Fox3D {
 
   // Paused, the loop stops, and resume() starts it again (v3.30.0). It used to
   // keep asking for a frame at every refresh and skip the drawing.
-  pause() { this._paused = true; if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; } }
-  resume() { this._paused = false; if (!this._raf && !this._dead) this._raf = requestAnimationFrame(this._frame); }
+  pause() { this._paused = true; if (this._raf) { cancelFrame(this._raf); this._raf = 0; } }
+  resume() { this._paused = false; if (!this._raf && !this._dead) this._raf = frameAfter(this._frame); }
   destroy() {
     this._dead = true;
-    if (this._raf) cancelAnimationFrame(this._raf);
+    if (this._raf) cancelFrame(this._raf);
     window.removeEventListener('mousemove', this._onMove);
     this.canvas.removeEventListener('webglcontextlost', this._onLost);
     this.canvas.removeEventListener('webglcontextrestored', this._onRestored);

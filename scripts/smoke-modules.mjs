@@ -1011,6 +1011,22 @@ async function main() {
     const k = new TextEncoder().encode('12345678901234567890'); if (await M.totpAt(k, 59000, { digits: 8 }) !== '94287082') throw new Error('TOTP');
   });
 
+  // v3.72.0: a frame loop sleeps through the refreshes it would let go by, and a calm Home draws less
+  await step('power: a long wait for a frame is a timer then a refresh, a short one a refresh, and calm slows the backgrounds (v3.72.0)', async () => {
+    const Pw = await load('src/js/power.js'), wait = ms => new Promise(z => setTimeout(z, ms));
+    let asked = [];
+    const raf = f => { asked.push(performance.now()); setTimeout(() => f(performance.now()), 0); return asked.length; };
+    let t = performance.now(); await new Promise(res => Pw.frameAfter(res, 5, raf));
+    if (asked.length !== 1 || asked[0] - t > 4) throw new Error('a short wait was not a refresh at once: ' + (asked[0] - t).toFixed(1) + ' ms');
+    asked = []; t = performance.now(); await new Promise(res => Pw.frameAfter(res, 90, raf));
+    if (asked.length !== 1 || !(asked[0] - t > 55 && asked[0] - t < 90)) throw new Error('a long wait asked for its refresh after ' + (asked[0] - t).toFixed(1) + ' ms');
+    asked = []; let ran = 0; const h = Pw.frameAfter(() => ran++, 60, raf); Pw.cancelFrame(h, () => {}); await wait(100);
+    if (ran || asked.length) throw new Error('a frame cancelled still came');
+    Pw.power.calm = true;
+    const calm = [Pw.frameGap('decor'), Pw.frameGap('viz')]; Pw.power.calm = false;
+    if (calm.join() !== '31,12' || Pw.frameGap('decor') !== 12) throw new Error('calm: ' + calm + ', awake ' + Pw.frameGap('decor'));
+  });
+
   // v3.72.0: the photo tools' own sums, with no page: filters, a background taken off three ways, colour
   // blind sight, ASCII art, a photo's details read from a TIFF made here, an ICO's header, a canvas's limits
   await step('Tools: photo filters, backgrounds taken off, colour blind sight, ASCII art, all of a photo\'s details, an ICO (v3.72.0)', async () => {

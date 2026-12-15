@@ -129,7 +129,7 @@ export default class EffectsFeature {
       try{ if(foxOn)this.fox?.resume?.();else this.fox?.pause?.(); }catch(_){}
       try{ if(on&&mode==='fox'&&!picked)this.themeFX?.resume?.();else this.themeFX?.pause?.(); }catch(_){}
       try{ if(on&&mode!=='pet'&&!(picked&&mode==='fox'))this.auroraFX?.resume?.();else this.auroraFX?.pause?.(); }catch(_){}
-      try{ this._sceneRunner?.rest(!(on&&mode==='fox')); }catch(_){}
+      try{ this._sceneRunner?.rest(!(on&&mode==='fox'),!shown); }catch(_){}   // out of sight a minute, it is put away (v3.72.0)
       try{ if(foxOn)this.foxPlay?.resume();else this.foxPlay?.pause(); }catch(_){}
       if(!shown){ try{ this.foxVoice?.stop(); if(this.sliceGame?.busy) this.sliceGame.pause(); }catch(_){} }
       this._foxMusic(on&&(mode==='pet'||(mode==='fox'&&!picked)));

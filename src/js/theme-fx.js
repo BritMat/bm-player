@@ -22,7 +22,7 @@
 
 import { perf } from './perf.js';
 import { createScene } from './theme-scenes.js';
-import { frameGap } from './power.js';   // v3.39.0
+import { frameGap, frameAfter, cancelFrame } from './power.js';   // v3.39.0, v3.72.0
 
 /* ─── Color palettes — one per theme ─────────────────────────────── */
 const THEME_PALETTES = {
@@ -183,8 +183,8 @@ export class ThemeFX {
   }
 
   start()  { if (this.running || this.mode === 'off' || !this.canvas) return; this.running = true;  this._loop(); }
-  stop()   { this.running = false; cancelAnimationFrame(this.raf); this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height); }
-  pause()  { this.running = false; cancelAnimationFrame(this.raf); }
+  stop()   { this.running = false; cancelFrame(this.raf); this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height); }
+  pause()  { this.running = false; cancelFrame(this.raf); }
   resume() { if (this.mode === 'off' || !this.canvas || this.running) return; this.running = true; this._loop(); }
 
   /* ═══════════════════════════════════════════════════════════════
@@ -280,11 +280,12 @@ export class ThemeFX {
 
   _loop() {
     if (!this.running) return;
-    this.raf = requestAnimationFrame(() => this._loop());
     // At most about 72 frames a second, as the visualiser (v3.30.1): a 144 Hz
     // screen drew the scene 144 times a second. Its motion goes by the clock.
-    const _now = performance.now();
-    if (_now - (this._lastDraw || 0) < frameGap('decor')) return;   // 30 a second on battery, or behind another window (v3.39.0)
+    // The time to the next is slept through with a timer (v3.72.0, frameAfter).
+    const _now = performance.now(), gap = frameGap('decor'), since = _now - (this._lastDraw || 0);
+    if (since < gap) { this.raf = frameAfter(() => this._loop(), gap - since); return; }   // 30 a second on battery, or behind another window (v3.39.0)
+    this.raf = frameAfter(() => this._loop(), gap);
     this._lastDraw = _now;
     this.tick++;
 

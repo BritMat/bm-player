@@ -225,6 +225,24 @@ function connectIpc(retry=0){
 // video and opening it again jumped straight to its end. Found with strace.
 // Once an output has worked, later files use it and skip the failing one.
 let voLocked=false;
+// v3.72.0: the page is told the playing time at most 25 times a second, and
+// how much is buffered twice a second. mpv tells the time at every frame, 60
+// times a second for a 60 fps film, and each one set the seek bar, the time,
+// the mini player and history going in the page: a fifth of the page's work
+// while a film played. 25 a second is what a 24 fps film always sent, so the
+// A-B loop and the seek bar are no coarser than they were for one. The last
+// value always comes, a little later, so a pause or a seek ends on the time.
+const EVERY={'time-pos':40,'demuxer-cache-state':500};
+const held=new Map();
+function sendProp(name,data){
+  const gap=EVERY[name];
+  if(!gap){send('mpv:prop',{name,data});return;}
+  let h=held.get(name);if(!h)held.set(name,h={at:0,t:null,data:null});
+  h.data=data;
+  const now=Date.now();
+  if(!h.t&&now-h.at>=gap){h.at=now;send('mpv:prop',{name,data});return;}
+  if(!h.t)h.t=setTimeout(()=>{h.t=null;h.at=Date.now();send('mpv:prop',{name,data:h.data});},gap-(now-h.at));
+}
 function handleMsg(msg){
   if(msg.request_id!==undefined){const cb=cbs.get(msg.request_id);if(cb){cbs.delete(msg.request_id);msg.error&&msg.error!=='success'?cb.rej(new Error(msg.error)):cb.res(msg.data);}return;}
   if(!msg.event)return;
@@ -235,8 +253,9 @@ function handleMsg(msg){
     if(msg.name==='audio-delay')currentAudioDelay=msg.data??0;
     if(['video-params','audio-params','video-codec','audio-codec','file-size','container-format','video-bitrate','audio-bitrate','duration','chapter-list','filename'].includes(msg.name)){mediaProps[msg.name]=msg.data;send('mpv:mediaProps',mediaProps);}
   }
+  // v3.72.0: a property's change goes to the page once, as mpv:prop. It went as an event as well, which nothing read.
+  if(msg.event==='property-change'){sendProp(msg.name,msg.data);return;}
   send('mpv:event',msg);
-  if(msg.event==='property-change')send('mpv:prop',{name:msg.name,data:msg.data});
 }
 // What mpv's audio output said while a song opened (v3.66.0): asked for at
 // mpv's verbose level for a few seconds (aoWatch), so each format it put to

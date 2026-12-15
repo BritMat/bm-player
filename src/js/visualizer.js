@@ -19,7 +19,7 @@ import { perf } from './perf.js';
 import { BeatTracker } from './viz-beat.js';   // v3.36.0
 import { NeonGL } from './neon-gl.js';          // v3.38.0
 import { Viz3D, STYLE_3D } from './viz3d.js';    // v3.64.0
-import { frameGap, power } from './power.js';   // v3.39.0
+import { frameGap, power, frameAfter, cancelFrame } from './power.js';   // v3.39.0, v3.72.0
 
 /* MilkDrop (v3.32.0): butterchurn (MIT) plays the MilkDrop presets that
    Poweramp and Winamp are known for, on a WebGL canvas over the visualiser's.
@@ -256,7 +256,7 @@ export class Visualizer {
     this.active = false;
     this._restSoon();
     this.canvas?.classList.remove('active');
-    cancelAnimationFrame(this._raf);
+    cancelFrame(this._raf);
     this.ctx?.clearRect(0, 0, this.canvas?.width, this.canvas?.height);
     this._fluid?.halt?.(); this._fluidStyle = null;   // set up afresh when it comes back
     if (this._fluidCanvas) this._fluidCanvas.style.display = 'none';
@@ -384,12 +384,13 @@ export class Visualizer {
   // ── Main render loop ─────────────────────────────────
   _loop () {
     if (!this.active) return;
-    this._raf = requestAnimationFrame(() => this._loop());
     // At most about 72 frames a second (v3.30.1): on a 144 Hz screen every
     // style drew 144 times a second, twice the work for motion the eye cannot
-    // tell apart. A 60 Hz screen draws every frame as before.
-    const now = performance.now();
-    if (now - (this._lastDraw || 0) < frameGap('viz')) return;   // 30 a second with the battery saver on (v3.39.0)
+    // tell apart. A 60 Hz screen draws every frame as before. The time to the
+    // next is slept through with a timer (v3.72.0, frameAfter).
+    const now = performance.now(), gap = frameGap('viz'), since = now - (this._lastDraw || 0);
+    if (since < gap) { this._raf = frameAfter(() => this._loop(), gap - since); return; }   // 30 a second with the battery saver on (v3.39.0)
+    this._raf = frameAfter(() => this._loop(), gap);
     // Not on screen: nothing is drawn (v3.36.0). The music view's visualiser
     // went on drawing, and reading the sound, after the view was left for
     // another, 72 times a second into a canvas no one could see. Its fluid, if
@@ -400,7 +401,8 @@ export class Visualizer {
       if (hidden) { this._fluid?.pause?.(); this._restSoon(); }
       else { this._fluid?.resume?.(); if (this._shrunk) { this._shrunk = false; this._resize(); } }
     }
-    if (hidden) return;
+    // out of sight it looks again ten times a second, not at every refresh (v3.72.0)
+    if (hidden) { cancelFrame(this._raf); this._raf = frameAfter(() => this._loop(), 100); return; }
     this._lastDraw = now;
     this._tick++;
     this._hear(now);

@@ -55,8 +55,15 @@
  * context (gl-shared.js) builds nothing. Frames after a start, a new size or
  * a rest are not counted, nor a window behind others. scale() says where it
  * is, for the checks and Diagnostics.
+ *
+ * v3.72.0: a scene resting out of sight (another tab, a film playing) for a
+ * minute is put away, its canvas and layers let go, and started afresh when
+ * Home shows again, with its options as they were. One resting on Home
+ * itself, nobody there, keeps its picture.
  */
-import { frameGap } from '../power.js';
+import { frameGap, frameAfter, cancelFrame } from '../power.js';
+
+const FREE_AFTER = 60000;
 import { perf } from '../perf.js';
 import * as kit from './kit.js';
 
@@ -70,6 +77,9 @@ export class SceneRunner {
     this.ctx = canvas.getContext('2d');
     this._raf = opts.raf || (f => requestAnimationFrame(f));
     this._caf = opts.caf || (id => cancelAnimationFrame(id));
+    // v3.72.0: on the page's own clock, the time between two frames is waited out with a timer (power.js frameAfter)
+    this._timed = !opts.raf;
+    this._freeAfter = opts.freeAfter ?? (this._timed ? FREE_AFTER : 0);   // a scene out of sight is put away after this (v3.72.0)
     this._now = opts.now || (() => performance.now());
     this._gap = opts.gap || (() => frameGap('decor'));
     this._level = opts.level || null;
@@ -90,7 +100,7 @@ export class SceneRunner {
     this.stop();
     this._scale = 1; this._gaps = []; this._skip = 60; this._goodSince = 0;
     if (!def || typeof def.start !== 'function') return false;
-    this.def = def;
+    this.def = def; this._opts = opts; this._sets = new Map();
     this._stats = { frames: 0, ms: 0, errors: 0 };
     this._size();
     let scene;
@@ -106,6 +116,7 @@ export class SceneRunner {
 
   /** One of the scene's options (Aurora Lake's colour): a still is drawn again. */
   set (key, value) {
+    this._sets?.set(key, value);   // kept, for a scene started afresh after a rest out of sight
     if (!this.scene?.set) return;
     this._call('set', key, value);
     if (this.still && !this.running && !this.resting) this._stillFrame();
@@ -120,7 +131,7 @@ export class SceneRunner {
 
   /** The canvas's box changed: the canvas is sized again, and the scene told. */
   resize () {
-    if (!this.def) return;
+    if (!this.def || this._freed) return;
     // A canvas out of sight (its view hidden) has no size: the scene keeps the
     // one it had, rather than drawing itself again for a single pixel and once
     // more on the way back.
@@ -139,14 +150,31 @@ export class SceneRunner {
    * Drawing stops (true) or starts again (false), and the scene is told. The
    * first frame after a rest is a normal step, not the whole time away.
    */
-  rest (on) {
+  rest (on, away = false) {
     on = !!on;
+    // away: Home is out of sight. A minute of that and the scene is put away (v3.72.0).
+    if (!on || !away) { clearTimeout(this._freeT); this._freeT = 0; }
+    else if (!this._freeT && !this._freed && this._freeAfter && this.scene) this._freeT = setTimeout(() => this._free(), this._freeAfter);
     if (on === this.resting) return;
     this.resting = on;
-    if (on) { this.running = false; this._caf(this._id); }
+    if (on) { this.running = false; this._cancel(); }
+    if (!on && this._freed) { const f = this._freed; this._freed = null; this.run(f.def, f.opts); for (const [k, v] of f.sets) this.set(k, v); return; }
     if (this.scene?.rest) this._call('rest', on);
     if (!on && this.scene) { this._last = 0; this._gaps = []; this._skip = 30; this._show(); }
   }
+
+  // Put away while resting out of sight: the scene let go, the canvas made one pixel (v3.72.0)
+  _free () {
+    this._freeT = 0;
+    if (!this.resting || !this.scene) return;
+    const f = { def: this.def, opts: this._opts, sets: this._sets || new Map() };
+    const s = this.scene; this.scene = null;
+    try { s.stop?.(); } catch (_) {}
+    this.canvas.width = 1; this.canvas.height = 1;
+    this._freed = f;
+  }
+  /** Whether the scene is put away for now (v3.72.0), for the checks. */
+  get freed () { return !!this._freed; }
 
   /** A pointer event from the page, in window coordinates: the scene gets it in its own. */
   pointer (kind, clientX, clientY) {
@@ -197,7 +225,7 @@ export class SceneRunner {
 
   /** The scene put away, and the canvas cleared. */
   stop () {
-    this.running = false; this._caf(this._id); clearTimeout(this._stillT); clearTimeout(this._laterT);
+    this.running = false; this._cancel(); clearTimeout(this._stillT); clearTimeout(this._laterT); clearTimeout(this._freeT); this._freeT = 0; this._freed = null;
     const s = this.scene; this.scene = null; this.def = null;
     if (s?.stop) { try { s.stop(); } catch (e) { console.warn('[BM Player] a scene failed to stop:', e); } }
     this._clear();
@@ -243,21 +271,28 @@ export class SceneRunner {
   _go () {
     if (this.running || !this.scene) return;
     this.running = true;
-    this._id = this._raf(() => this._tick());
+    this._next(0);
   }
+
+  // The next frame, in ms: at a refresh, after a timer for a long wait (v3.72.0)
+  _next (ms) {
+    if (this._timed) this._h = frameAfter(() => this._tick(), ms, this._raf);
+    else this._id = this._raf(() => this._tick());
+  }
+  _cancel () { if (this._timed) cancelFrame(this._h, this._caf); else this._caf(this._id); }
 
   _tick () {
     if (!this.running) return;
     const now = this._now();
     // a still that was touched stands still again after its while
     if (this.still && now >= this._awake) { this.running = false; return; }
-    this._id = this._raf(() => this._tick());
     const gap = Math.max(this._gap(), this.def?.fps ? 1000 / this.def.fps - 2 : 0);
-    if (this._last && now - this._last < gap) return;
+    if (this._last && now - this._last < gap) { this._next(gap - (now - this._last)); return; }
     const dt = this._last ? Math.min(0.05, (now - this._last) / 1000) : 1 / 60;
     if (this._last) this._govern(now - this._last, Math.max(1000 / 60, gap + 2), now);
     this._last = now;
     this._draw(now, dt);
+    if (this.running) this._next(gap);
   }
 
   _draw (now, dt) {
@@ -275,7 +310,7 @@ export class SceneRunner {
   _fail (where, e) {
     this._stats.errors++;
     console.warn(`[BM Player] the scene ${this.def?.id || ''} stopped (${where}):`, e);
-    this.running = false; this._caf(this._id);
+    this.running = false; this._cancel();
     const s = this.scene; this.scene = null;
     try { s?.stop?.(); } catch (_) {}
     this._clear();

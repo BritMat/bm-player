@@ -3463,6 +3463,32 @@ async function main() {
     if (!of('stop').some(s => s[1] === 'three') || queue.size) throw new Error('put away, the runner kept a frame waiting');
   });
 
+  // v3.72.0: out of sight a while, a scene is put away and its canvas let go; back on Home it starts afresh
+  // with its options, and one resting on Home itself keeps its picture
+  await step('a scene out of sight is put away after a while and started afresh on its return, with its options', async () => {
+    const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
+    let clock = 0, next = 1; const queue = new Map();
+    const opts = { raf: f => { queue.set(next, f); return next++; }, caf: id => queue.delete(id), now: () => clock, gap: () => 12, freeAfter: 40 };
+    const turn = ms => { clock += ms; const fs = [...queue.values()]; queue.clear(); fs.forEach(f => f()); };
+    const cv = window.document.createElement('canvas'); cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 200 });
+    const log = [];
+    const def = { id: 'kept', start (host) { log.push(['start', host.opts.colour]); return { frame: () => log.push(['frame']), set: (k, v) => log.push(['set', k, v]), stop: () => log.push(['stop']) }; } };
+    const r = new SceneRunner(cv, opts), wait = ms => new Promise(z => setTimeout(z, ms));
+    r.run(def, { colour: 'teal' }); turn(16); r.set('colour', 'gold');
+    r.rest(true, false); await wait(80);
+    if (r.freed || cv.width !== 320) throw new Error('resting on Home itself, the scene was put away');
+    r.rest(true, true); await wait(80);
+    if (!r.freed || cv.width !== 1 || !log.some(x => x[0] === 'stop')) throw new Error('out of sight, the scene was not put away: ' + JSON.stringify({ freed: r.freed, w: cv.width }));
+    r.resize();
+    if (cv.width !== 1) throw new Error('a resize made its canvas big again while it was away');
+    const n = log.length; r.rest(false); turn(16);
+    const again = log.slice(n);
+    if (JSON.stringify(again.slice(0, 2)) !== '[["start","teal"],["set","colour","gold"]]' || !again.some(x => x[0] === 'frame') || r.freed || cv.width !== 320) throw new Error('back on Home: ' + JSON.stringify(again));
+    r.rest(true, true); r.rest(false); await wait(80);
+    if (r.freed) throw new Error('back before its time, it was still put away');
+    r.destroy();
+  });
+
   await step('every theme background runs under the scene runner, through its adapter', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);
     const { themeScene, SCENE_THEMES } = await import(pathToFileURL(path.join(ROOT, 'src/js/theme-scenes.js')).href);
