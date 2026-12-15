@@ -9,8 +9,8 @@ A desktop media player built on [Electron](https://www.electronjs.org), with
 your film folders as a library where each series is kept in order, lyrics
 that follow the song and a music visualiser in ten styles, MilkDrop
 among them. It has an image gallery with image tools, PDF tools, TV
-(IPTV), a few games, and a Tools tab with 81 small tools for video, sound,
-pictures and files, all done on your computer. The sound goes as far as
+(IPTV), a few games, and a Tools tab with 100 small tools for video,
+sound, pictures and files, all done on your computer. The sound goes as far as
 hi-res and bit-perfect output, a parametric equaliser, room correction and
 headphone surround for films. There are 19 themes, scenes for the home
 screen, a 3D fox with four friends, and a plugin system. There is an
@@ -134,6 +134,28 @@ read by BM Player's built-in updater. You don't need to download them.
   kept so a song is looked up once, and looking online can be switched off.
   Where none are found you can search and choose, load a file (or drop one
   on the lyrics), and move the timing earlier or later.
+- Photo tools (3.72.0). Nineteen more tools in the Tools tab, all drawn
+  on your computer, so they work on the phone too: photo filters (grey,
+  sepia, duotone, posterise, a vignette, film grain, sharpen, gamma, the hue
+  turned and more, one on another), art effects (a pencil sketch, halftone
+  dots, emboss, edges, pixel art), ASCII art, parts of a picture hidden
+  under a blur, big pixels or a black box, a plain background taken off
+  (white or one colour, a green screen, or the paper behind a signature),
+  a picture as colour blind eyes see it, and all of a photo's details with
+  its place. Then words on a picture for a meme or a caption, a watermark
+  on many pictures at once, borders, round corners, an instant-photo frame
+  and a circle for a profile picture, pictures joined side by side or one
+  under another for a long screenshot, one cut into tiles, a sheet of many,
+  two compared with a slider, a screenshot in a browser, a Mac or Windows
+  window, a phone or a laptop, icons and favicons as ICO and PNG at every
+  size a site or an app needs, SVG files tidied, looked into and turned
+  into PNG, and many pictures turned or cropped at once. Fit to a social
+  size has the X header, a LinkedIn post and the YouTube banner. The Images
+  tab's Edit menu has them for the picture you are looking at. Taking off
+  a background that is not plain, with a model, comes later. Also: Home's
+  words are shaded over the bright Crow Field, the next episode's card
+  names an untitled episode by its number, and the app uses less power
+  (see the battery saver below).
 - Films and series (3.71.0). A Films tab beside Music: add the folders
   where your films and series are kept and they become a library. Series
   are found from their files' names (S01E02, 1x02, a "Season 2" folder, or
@@ -438,10 +460,15 @@ read by BM Player's built-in updater. You don't need to download them.
   low-spec machines and available as a setting in any build.
 - A battery saver: on battery power the visualiser and the animated
   backgrounds draw at 30 frames a second instead of 72. The home screen's
-  background rests when nothing plays and no one is there. A visualiser
-  style or background that is put away gives its graphics memory back after
-  half a minute or so (about 75 MB, measured, once the visualiser has been
-  used), and builds it again when it is shown.
+  background draws at 30 a second too after 20 seconds untouched, and rests
+  when nothing plays and no one is there. A visualiser style or background
+  that is put away gives its graphics memory back after half a minute or so
+  (about 75 MB, measured, once the visualiser has been used), and builds it
+  again when it is shown. A Home scene does the same after a minute out of
+  sight. The page is told the playing time 25 times a second at most, which
+  about halves what it does while a film plays, and the drawing loops sleep
+  between the frames they draw rather than waking at every refresh of the
+  screen.
 - The music's sound engine starts with the first song, not with the app, and
   rests ten seconds after the music pauses or stops. An app opened for a
   film no longer runs one (Chromium's sound process, 69 MB measured on
