@@ -544,7 +544,7 @@ export class Fox3D {
     if (this._paused || document.hidden) return;   // the app resumes it (app.js _syncEffects)
     // At most about 72 frames a second (v3.30.1); its motion goes by the clock.
     const gap = frameGap('decor'), since = now - (this._lastDraw || 0);
-    if (since < gap) { this._raf = frameAfter(this._frame, gap - since); return; }   // 30 a second on battery (v3.39.0); slept through with a timer (v3.72.0)
+    if (since < gap) { this._raf = frameAfter(this._frame, gap - since); return; }   // 30 a second on battery (v3.39.0), slept through with a timer (v3.72.0)
     this._lastDraw = now;
     this._schedule(now);
     this._draw(now);

@@ -3463,7 +3463,7 @@ async function main() {
     if (!of('stop').some(s => s[1] === 'three') || queue.size) throw new Error('put away, the runner kept a frame waiting');
   });
 
-  // v3.72.0: out of sight a while, a scene is put away and its canvas let go; back on Home it starts afresh
+  // v3.72.0: out of sight a while, a scene is put away and its canvas let go. Back on Home it starts afresh
   // with its options, and one resting on Home itself keeps its picture
   await step('a scene out of sight is put away after a while and started afresh on its return, with its options', async () => {
     const { SceneRunner } = await import(pathToFileURL(path.join(ROOT, 'src/js/scenes/runner.js')).href);

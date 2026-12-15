@@ -1042,7 +1042,7 @@ async function main() {
     if (![...run('posterise', 1, [100, 140, 200]).slice(0, 3)].every(v => v === 0 || v === 255)) throw new Error('posterise at full strength: two levels');
     const duo = o => run('duotone', 1, o, { a: '#102030', b: '#f0e0d0' }).slice(0, 3).join();
     if (duo([0, 0, 0]) !== '16,32,48' || duo([255, 255, 255]) !== '240,224,208') throw new Error('duotone: ' + duo([0, 0, 0]) + ' / ' + duo([255, 255, 255]));
-    // a plain background: white round a red square; a white middle inside a red ring stays, unless asked
+    // a plain background: white round a red square, and a white middle inside a red ring stays, unless asked
     const sq = img(10, 10, (x, y) => x > 2 && x < 7 && y > 2 && y < 7 ? [210, 20, 20] : [255, 255, 255]); const k1 = P.keyOut(sq, 'plain', 0.25, 0.3);
     if (k1.bg.join() !== '255,255,255' || at(sq, 0, 0)[3] !== 0 || at(sq, 5, 5)[3] !== 255) throw new Error('a white background: ' + JSON.stringify([k1, at(sq, 0, 0), at(sq, 5, 5)]));
     const ring = () => img(12, 12, (x, y) => { const m = Math.max(Math.abs(x - 5.5), Math.abs(y - 5.5)); return m > 3.5 && m < 5 ? [200, 30, 30] : [255, 255, 255]; });
@@ -1060,7 +1060,7 @@ async function main() {
     // ASCII: dark on the left, light on the right, the trailing spaces gone
     if (P.asciiOf(Float32Array.from({ length: 8 * 4 }, (_, i) => i % 8 < 4 ? 0 : 255), 8, 4, 4) !== '@@') throw new Error('ASCII: ' + JSON.stringify(P.asciiOf(Float32Array.from({ length: 32 }, (_, i) => i % 8 < 4 ? 0 : 255), 8, 4, 4)));
     if (P.palette(new Uint8ClampedArray([250, 0, 0, 255, 255, 5, 0, 255, 0, 0, 250, 255, 0, 5, 255, 255]), 2).map(c => c[0] > 200 ? 'r' : 'b').sort().join() !== 'b,r') throw new Error('a palette of two');
-    // a TIFF with a camera, its settings and a place, made here; read bare and from a JPEG's APP1
+    // a TIFF with a camera, its settings and a place, made here, read bare and from a JPEG's APP1
     const out = [], put = (o, b) => b.forEach((v, i) => { out[o + i] = v; }), le16 = v => [v & 255, v >> 8 & 255], le32 = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
     const rat = (n, d) => [...le32(n), ...le32(d)], str = t => [...new TextEncoder().encode(t), 0];
     let end = 8;
