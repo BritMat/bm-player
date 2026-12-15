@@ -1011,6 +1011,66 @@ async function main() {
     const k = new TextEncoder().encode('12345678901234567890'); if (await M.totpAt(k, 59000, { digits: 8 }) !== '94287082') throw new Error('TOTP');
   });
 
+  // v3.72.0: the photo tools' own sums, with no page: filters, a background taken off three ways, colour
+  // blind sight, ASCII art, a photo's details read from a TIFF made here, an ICO's header, a canvas's limits
+  await step('Tools: photo filters, backgrounds taken off, colour blind sight, ASCII art, all of a photo\'s details, an ICO (v3.72.0)', async () => {
+    const P = await load('src/js/tools/photo.js'), Q = await load('src/js/tools/picture.js');
+    const img = (w, h, f) => { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = f(x, y); d.set([c[0], c[1], c[2], c[3] ?? 255], (y * w + x) * 4); } return { width: w, height: h, data: d }; };
+    const at = (im, x, y) => [...im.data.subarray((y * im.width + x) * 4, (y * im.width + x) * 4 + 4)];
+    const run = (name, s, c, o) => P.applyFilter(img(1, 1, () => c), name, s, o).data;
+    if (run('invert', 1, [10, 200, 30]).join() !== '245,55,225,255') throw new Error('invert');
+    if (run('grey', 0, [10, 200, 30]).join() !== '10,200,30,255') throw new Error('a filter at no strength changes nothing');
+    const sep = run('sepia', 1, [255, 255, 255]); if (sep[0] !== 255 || sep[2] > 245) throw new Error('sepia: ' + sep);
+    if (run('gamma', 0.5, [37, 128, 250]).join() !== '37,128,250,255') throw new Error('gamma in the middle changes nothing');
+    if (run('hue', 0, [200, 60, 30]).slice(0, 3).some((v, i) => Math.abs(v - [200, 60, 30][i]) > 1) || run('hue', 1, [200, 60, 30]).slice(0, 3).some((v, i) => Math.abs(v - [200, 60, 30][i]) > 1)) throw new Error('a whole turn of the hue');
+    if (![...run('posterise', 1, [100, 140, 200]).slice(0, 3)].every(v => v === 0 || v === 255)) throw new Error('posterise at full strength: two levels');
+    const duo = o => run('duotone', 1, o, { a: '#102030', b: '#f0e0d0' }).slice(0, 3).join();
+    if (duo([0, 0, 0]) !== '16,32,48' || duo([255, 255, 255]) !== '240,224,208') throw new Error('duotone: ' + duo([0, 0, 0]) + ' / ' + duo([255, 255, 255]));
+    // a plain background: white round a red square; a white middle inside a red ring stays, unless asked
+    const sq = img(10, 10, (x, y) => x > 2 && x < 7 && y > 2 && y < 7 ? [210, 20, 20] : [255, 255, 255]); const k1 = P.keyOut(sq, 'plain', 0.25, 0.3);
+    if (k1.bg.join() !== '255,255,255' || at(sq, 0, 0)[3] !== 0 || at(sq, 5, 5)[3] !== 255) throw new Error('a white background: ' + JSON.stringify([k1, at(sq, 0, 0), at(sq, 5, 5)]));
+    const ring = () => img(12, 12, (x, y) => { const m = Math.max(Math.abs(x - 5.5), Math.abs(y - 5.5)); return m > 3.5 && m < 5 ? [200, 30, 30] : [255, 255, 255]; });
+    const r1 = ring(); P.keyOut(r1, 'plain', 0.25, 0.3); const r2 = ring(); P.keyOut(r2, 'plain', 0.25, 0.3, { joined: false });
+    if (at(r1, 0, 0)[3] !== 0 || at(r1, 6, 6)[3] !== 255 || at(r2, 6, 6)[3] !== 0) throw new Error('the white inside the ring: ' + at(r1, 6, 6)[3] + ' kept, ' + at(r2, 6, 6)[3] + ' when not joined');
+    const gs = img(2, 1, x => x ? [200, 150, 120] : [20, 230, 30]); P.keyOut(gs, 'green', 0.25, 0.3);
+    if (at(gs, 0, 0)[3] !== 0 || at(gs, 1, 0)[3] !== 255) throw new Error('a green screen: ' + at(gs, 0, 0) + ' / ' + at(gs, 1, 0));
+    const ink = img(20, 20, x => x === 10 || x === 11 ? [25, 30, 60] : [238, 236, 230]); P.keyOut(ink, 'ink', 0.25, 0.3, { ink: '#111111' });
+    if (at(ink, 0, 0)[3] !== 0 || at(ink, 10, 5).join() !== '17,17,17,255') throw new Error('a signature off its paper: ' + at(ink, 0, 0) + ' / ' + at(ink, 10, 5));
+    // colour blind sight: red and green closer for a deuteranope, no colour at all is grey, white stays white
+    const rg = () => img(3, 1, x => [[230, 30, 30], [30, 180, 40], [255, 255, 255]][x]);
+    const dist = im => Math.hypot(...[0, 1, 2].map(i => at(im, 0, 0)[i] - at(im, 1, 0)[i]));
+    const d0 = dist(rg()), de = P.seeAs(rg(), 'deutan'), ac = P.seeAs(rg(), 'achroma');
+    if (!(dist(de) < d0 * 0.6) || at(de, 2, 0).slice(0, 3).some(v => v < 253) || new Set(at(ac, 0, 0).slice(0, 3)).size !== 1) throw new Error('colour blind sight: ' + [d0, dist(de), at(de, 2, 0), at(ac, 0, 0)].join(' / '));
+    // ASCII: dark on the left, light on the right, the trailing spaces gone
+    if (P.asciiOf(Float32Array.from({ length: 8 * 4 }, (_, i) => i % 8 < 4 ? 0 : 255), 8, 4, 4) !== '@@') throw new Error('ASCII: ' + JSON.stringify(P.asciiOf(Float32Array.from({ length: 32 }, (_, i) => i % 8 < 4 ? 0 : 255), 8, 4, 4)));
+    if (P.palette(new Uint8ClampedArray([250, 0, 0, 255, 255, 5, 0, 255, 0, 0, 250, 255, 0, 5, 255, 255]), 2).map(c => c[0] > 200 ? 'r' : 'b').sort().join() !== 'b,r') throw new Error('a palette of two');
+    // a TIFF with a camera, its settings and a place, made here; read bare and from a JPEG's APP1
+    const out = [], put = (o, b) => b.forEach((v, i) => { out[o + i] = v; }), le16 = v => [v & 255, v >> 8 & 255], le32 = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
+    const rat = (n, d) => [...le32(n), ...le32(d)], str = t => [...new TextEncoder().encode(t), 0];
+    let end = 8;
+    const ifd = list => {
+      const o = end; end += 2 + list.length * 12 + 4; put(o, le16(list.length));
+      list.forEach(([tag, type, count, b], i) => { const e = o + 2 + i * 12; put(e, [...le16(tag), ...le16(type), ...le32(count)]); if (b.length <= 4) put(e + 8, [...b, 0, 0, 0, 0].slice(0, 4)); else { put(e + 8, le32(end)); put(end, b); end += b.length + (b.length & 1); } });
+      put(o + 2 + list.length * 12, le32(0)); return o;
+    };
+    put(0, [0x49, 0x49, 0x2a, 0, 0, 0, 0, 0]);
+    const exif = ifd([[0x829a, 5, 1, rat(1, 250)], [0x829d, 5, 1, rat(28, 10)], [0x8827, 3, 1, le16(400)], [0x9003, 2, 20, str('2026:12:15 10:30:00')]]);
+    const gps = ifd([[1, 2, 2, str('N')], [2, 5, 3, [...rat(53, 1), ...rat(2, 1), ...rat(0, 1)]], [3, 2, 2, str('W')], [4, 5, 3, [...rat(7, 1), ...rat(18, 1), ...rat(0, 1)]]]);
+    put(4, le32(ifd([[0x010f, 2, 6, str('Canon')], [0x0112, 3, 1, le16(6)], [0x8769, 4, 1, le32(exif)], [0x8825, 4, 1, le32(gps)]])));
+    const tiff = Uint8Array.from({ length: end }, (_, i) => out[i] || 0);
+    const t = P.exifAll(tiff);
+    if (t.tags['Camera maker'] !== 'Canon' || t.tags.Turn !== 6 || Math.abs(t.tags.Exposure - 0.004) > 1e-9 || t.tags.Aperture !== 2.8 || t.tags.ISO !== 400 || t.tags.Taken !== '2026:12:15 10:30:00') throw new Error('the tags: ' + JSON.stringify(t.tags));
+    if (!t.gps || Math.abs(t.gps.lat - 53.0333) > 1e-3 || Math.abs(t.gps.lon + 7.3) > 1e-6) throw new Error('the place: ' + JSON.stringify(t.gps));
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, ...[(tiff.length + 8) >> 8, (tiff.length + 8) & 255], 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff, 0xff, 0xc2, 0, 2, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
+    const j = P.exifOf(jpg);
+    if (j.found.kind !== 'JPEG' || j.tags['Camera maker'] !== 'Canon' || !j.gps || j.found.progressive !== true) throw new Error('from a JPEG: ' + JSON.stringify(j));
+    if (Object.keys(P.exifAll(new Uint8Array([0x4d, 0x4d, 0, 0x2a, 0xff, 0xff, 0xff, 0xff])).tags).length) throw new Error('a broken TIFF');
+    // an ICO of two PNGs: 256 written as 0, each one's place and length
+    const ico = Q.makeIco([{ size: 16, data: new Uint8Array([1, 2, 3]) }, { size: 256, data: new Uint8Array([4, 5]) }]), dv = new DataView(ico.buffer);
+    if (dv.getUint16(2, true) !== 1 || dv.getUint16(4, true) !== 2 || ico[6] !== 16 || ico[22] !== 0 || dv.getUint32(14, true) !== 3 || dv.getUint32(18, true) !== 38 || dv.getUint32(34, true) !== 41 || ico.length !== 43) throw new Error('ICO: ' + [...ico]);
+    if (Q.fitBox(40000, 2000).join() !== '16000,800,0.4' || Q.fitBox(20000, 20000)[0] > 10955 || Q.fitBox(300, 200).join() !== '300,200,1') throw new Error('a canvas\'s limits: ' + Q.fitBox(40000, 2000) + ' / ' + Q.fitBox(20000, 20000));
+  });
+
   await step('loudness measured ahead: an album\'s loudness from its songs, by length, used in album mode before a song\'s own', async () => {
     const L = await load('src/js/loudness.js');
     const a = L.albumLoudness([{ lufs: -10, peak: 0.9, dur: 100 }, { lufs: -20, peak: 0.5, dur: 100 }]);

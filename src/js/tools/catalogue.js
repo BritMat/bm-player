@@ -12,6 +12,10 @@
  * v3.70.0: Video and Sound are two groups, with the new tools for each;
  * the sound tools made in the page (sound.js) and the GIF tools (gif.js)
  * have modules of their own.
+ *
+ * v3.72.0: 19 photo tools, in two modules of their own: photo.js for the
+ * ones that work on a picture's pixels, picture.js for what is drawn round,
+ * over or out of pictures.
  */
 export const GROUPS = [
   { id: 'video', name: 'Video', mod: () => import('./media.js') },
@@ -24,7 +28,7 @@ export const GROUPS = [
   { id: 'make', name: 'Make', mod: () => import('./make.js') },
   { id: 'numbers', name: 'Numbers', mod: () => import('./numbers.js') },
 ];
-const MODS = { sound: () => import('./sound.js'), gif: () => import('./gif.js') };
+const MODS = { sound: () => import('./sound.js'), gif: () => import('./gif.js'), photo: () => import('./photo.js'), picture: () => import('./picture.js') };
 /** A tool's module, loaded. */
 export const modOf = t => (MODS[t.mod] || GROUPS.find(g => g.id === t.group).mod)();
 
@@ -64,10 +68,29 @@ export const TOOLS = [
   T('images', 'imageCrop', 'Crop, turn and flip', 'Cut to a shape (square, 16:9, 4:5...) and turn or flip it.', 'crop rotate flip square aspect'),
   T('images', 'imageAdjust', 'Adjust a photo', 'Brightness, contrast, saturation, warmth and blur.', 'photo editor brightness contrast saturation filter edit'),
   T('images', 'imageExif', 'Take the details out of photos', 'The place, camera and date stored in a photo, removed. The picture is untouched.', 'exif remover metadata gps location privacy strip'),
-  T('images', 'imageSocial', 'Fit to a social size', 'An Instagram post or story, a YouTube thumbnail, a link preview.', 'social instagram youtube thumbnail og image twitter post story'),
+  T('images', 'imageSocial', 'Fit to a social size', 'An Instagram post or story, a YouTube thumbnail or banner, an X header, a link preview.', 'social instagram youtube thumbnail banner og image twitter x header linkedin post story facebook cover'),
   T('images', 'imageColours', 'Colours in an image', 'The main colours of a picture, to copy.', 'palette extract colours dominant'),
   T('images', 'gifMake', 'GIF from pictures', 'Pictures one after another as an animated GIF.', 'gif maker animation slideshow pictures images animated', { mod: 'gif' }),
   T('images', 'gifFrames', 'Pictures from a GIF', 'Each frame of an animated GIF as a PNG or JPG.', 'gif frames split extract animation pictures', { mod: 'gif' }),
+  T('images', 'photoFilters', 'Photo filters', 'Grey, sepia, duotone, posterise, vignette, film grain, sharpen and more, one on another.', 'filter grayscale greyscale black white sepia invert negative duotone posterize posterise threshold colorize colourise tint vignette grain noise sharpen gamma hue solarize solarise', { mod: 'photo' }),
+  T('images', 'artEffects', 'Art effects', 'A pencil sketch, halftone dots, emboss, edges or pixel art.', 'sketch pencil drawing halftone dots comic emboss edges outline edge detection pixel art pixelate 8bit retro', { mod: 'photo' }),
+  T('images', 'asciiArt', 'ASCII art', 'A picture in letters and signs, as text or as a picture.', 'ascii text art characters letters terminal', { mod: 'photo' }),
+  T('images', 'hideParts', 'Hide parts of a picture', 'Faces, names or number plates under a blur, big pixels or a black box.', 'blur pixelate censor redact hide face privacy number plate mosaic', { mod: 'photo' }),
+  T('images', 'cutBackground', 'Take a plain background off', 'White, one colour, a green screen, or the paper behind a signature, made see-through.', 'remove background transparent cut out green screen chroma key signature white background png', { mod: 'photo' }),
+  T('images', 'colourBlind', 'As colour blind eyes see it', 'A picture or a chart as people with each kind of colour blindness see it.', 'color blind colour blindness simulator protanopia deuteranopia tritanopia accessibility a11y', { mod: 'photo' }),
+  T('images', 'photoDetails', 'All of a photo\'s details', 'The camera, the settings, the date and the place a photo keeps, all shown.', 'exif viewer metadata camera lens iso aperture shutter gps location reader details', { mod: 'photo' }),
+  T('images', 'memeText', 'Words on a picture', 'A meme with words at the top and the bottom, or a caption on a band.', 'meme text caption words generator top bottom impact', { mod: 'picture' }),
+  T('images', 'watermark', 'Watermark pictures', 'Your name or a logo on many pictures at once, in a corner or all over.', 'watermark logo copyright stamp batch protect', { mod: 'picture' }),
+  T('images', 'borders', 'Borders and round corners', 'A border, round corners, an instant-photo frame, or a circle for a profile picture.', 'border frame padding round corners rounded circle avatar profile picture polaroid shadow', { mod: 'picture' }),
+  T('images', 'imageJoin', 'Join pictures', 'Side by side, or one under another for a long screenshot.', 'join merge combine stitch side by side vertical long screenshot collage', { mod: 'picture' }),
+  T('images', 'imageTiles', 'Cut a picture into tiles', 'A grid for posts, or a wide picture in three.', 'split tiles grid slice cut instagram grid carousel panorama', { mod: 'picture' }),
+  T('images', 'picSheet', 'A sheet of pictures', 'Many pictures on one, in rows, with their names if you like.', 'contact sheet grid collage thumbnails overview many', { mod: 'picture' }),
+  T('images', 'imageCompare', 'Compare two pictures', 'Before and after with a slider, side by side, or what changed lit up.', 'compare before after slider diff difference side by side', { mod: 'picture' }),
+  T('images', 'screenFrame', 'A screenshot in a frame', 'In a browser, a Mac or Windows window, a phone or a laptop.', 'mockup screenshot frame browser window mac windows phone laptop device beautify', { mod: 'picture' }),
+  T('images', 'iconMaker', 'Icons and favicons', 'A favicon and the icons a site or an app needs, as ICO and PNG.', 'favicon ico icon app icon apple touch manifest sizes generator', { mod: 'picture' }),
+  T('images', 'svgTidy', 'Tidy an SVG', 'Editors\' leftovers taken out, numbers shortened, and what it holds shown.', 'svg optimize optimise minify clean viewer inspect', { mod: 'picture' }),
+  T('images', 'svgToPng', 'SVG to PNG', 'At any size, with or without a background.', 'svg png convert rasterize export', { mod: 'picture' }),
+  T('images', 'batchTurn', 'Turn or crop many pictures', 'Many pictures turned, flipped or cut to one shape at once.', 'batch rotate turn flip crop many bulk aspect', { mod: 'picture' }),
   // PDF
   T('pdf', 'pdfMerge', 'Merge PDFs', 'Several PDFs into one, in the order you set.', 'merge combine join pdf'),
   T('pdf', 'pdfSplit', 'Split a PDF', 'Pages or ranges into their own files.', 'split extract pages pdf'),

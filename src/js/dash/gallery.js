@@ -264,19 +264,33 @@ _openLB(idx){this.lbIdx=idx;this._sortedCache=this._sortedCache||this._sorted();
 async _editMenu(btn,one){
   const { menu, PathFile }=await import('../tools/sheet.js');
   const pf=i=>new PathFile(i.path,i.size,i.name);
-  const STRIP=/\.(jpe?g|png|webp)$/i, MAX=200;
+  const STRIP=/\.(jpe?g|png|webp)$/i, MAX=200, JOIN=20;
   if(one){
     const img=this._sorted()[this.lbIdx];if(!img)return;
     const it=()=>[pf(img)];
+    // v3.72.0: the photo tools too, in three groups
     menu(btn,[
+      {heading:'Change it'},
       {id:'imageResize',label:'Resize it',files:it},
       {id:'imageCrop',label:'Crop, turn or flip it',files:it},
       {id:'imageAdjust',label:'Adjust it',note:'Brightness, contrast, saturation, warmth and blur.',files:it},
-      ...(STRIP.test(img.name)?[{id:'imageExif',label:'Take its details out',note:'The place, camera and date stored in it, removed. The picture is untouched.',files:it}]:[]),
+      {id:'photoFilters',label:'A filter on it',files:it},
+      {id:'artEffects',label:'An art effect on it',files:it},
+      {id:'hideParts',label:'Hide parts of it',files:it},
+      {id:'cutBackground',label:'Take its background off',note:'A plain one: white, one colour, a green screen or paper.',files:it},
+      {heading:'Make from it'},
+      {id:'memeText',label:'Words on it',files:it},
+      {id:'borders',label:'A border, round corners or a circle',files:it},
+      {id:'screenFrame',label:'Put it in a frame',note:'A browser, a window, a phone or a laptop, for a screenshot.',files:it},
       {id:'imageSocial',label:'Fit it to a social size',files:it},
-      {id:'imageColours',label:'Its colours',note:'The main colours of this picture, to copy.',files:it},
+      {id:'iconMaker',label:'Icons from it',files:it},
       {id:'imageConvert',label:'Convert or compress it',note:'To WebP, JPG or PNG, no wider than you say.',files:it},
       {id:'pdfImages',label:'Make it a PDF',files:it},
+      {heading:'Look into it'},
+      {id:'photoDetails',label:'All its details',files:it},
+      {id:'imageColours',label:'Its colours',note:'The main colours of this picture, to copy.',files:it},
+      {id:'colourBlind',label:'As colour blind eyes see it',files:it},
+      ...(STRIP.test(img.name)?[{id:'imageExif',label:'Take its details out',note:'The place, camera and date stored in it, removed. The picture is untouched.',files:it}]:[]),
     ]);
     return;
   }
@@ -287,9 +301,15 @@ async _editMenu(btn,one){
     {id:'imageConvert',label:n===1?'Convert or compress it':'Convert or compress them',note:of()+'To WebP, JPG or PNG, no wider than you say.',files:()=>some(shown)},
     {id:'imageExif',label:'Take the details out of the photos',note:of()+'The place, camera and date stored in JPG, PNG and WebP files, removed.',files:()=>some(shown.filter(i=>STRIP.test(i.name)))},
     {id:'pdfImages',label:n===1?'Make it a PDF':'Make a PDF of them',note:of()+'A page each, in the order shown.',files:()=>some(shown)},
+    // v3.72.0
+    {id:'watermark',label:n===1?'Watermark it':'Watermark them',note:of()+'Your name or a logo on each.',files:()=>some(shown)},
+    {id:'batchTurn',label:n===1?'Turn or crop it':'Turn or crop them',note:of()+'Turned, flipped or cut to one shape.',files:()=>some(shown)},
+    ...(n>1?[{id:'picSheet',label:'A sheet of them',note:of()+'All on one picture, in rows.',files:()=>some(shown)},
+      {id:'imageJoin',label:'Join them',note:(n>JOIN?'The first '+JOIN+'. ':'')+'Side by side or one under another.',files:()=>shown.slice(0,JOIN).map(pf)}]:[]),
+    ...(n===2?[{id:'imageCompare',label:'Compare the two',files:()=>some(shown)}]:[]),
     {heading:'One picture, chosen in the tool'},
   ]:[{heading:'Open a folder first, or choose a picture in the tool'}];
-  items.push({id:'imageResize'},{id:'imageCrop'},{id:'imageAdjust'},{id:'imageSocial'},{id:'imageColours'});
+  items.push({id:'imageResize'},{id:'imageCrop'},{id:'imageAdjust'},{id:'photoFilters'},{id:'artEffects'},{id:'memeText'},{id:'hideParts'},{id:'cutBackground'},{id:'borders'},{id:'screenFrame'},{id:'iconMaker'},{id:'imageSocial'},{id:'imageColours'},{id:'photoDetails'},{id:'colourBlind'});
   menu(btn,items);
 }
 _closeLB(){this._toggleSlideshow(false);el('lightbox')?.classList.remove('open');this._resetZoom();}

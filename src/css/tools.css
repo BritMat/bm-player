@@ -195,3 +195,24 @@
 .tl-menu-sub { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
 .tl-menu-h { margin: 6px 10px 2px; font: 650 11px/1.3 var(--font-ui, inherit); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .tl-sheet-box, .tl-sheet-back { transition: none; } }
+
+/* v3.72.0: the photo tools (tools/photo.js and tools/picture.js) */
+.tl-check[hidden], .tl-canvas[hidden] { display: none; }
+.tl-canvas.tl-fit { width: auto; max-width: 100%; max-height: 64vh; align-self: flex-start; }
+.tl-canvas.tl-draw { cursor: crosshair; touch-action: none; }
+.tl-details { display: flex; flex-direction: column; gap: 10px; }
+.tl-details:empty { display: none; }
+.tl-area.tl-ascii { font-size: 8px; line-height: 1; letter-spacing: 0; white-space: pre; overflow: auto; min-height: 240px; }
+.tl-icons { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.tl-icons:empty { display: none; }
+.tl-icons figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tl-icons figcaption { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tl-icon { display: block; image-rendering: pixelated; border-radius: 4px; background: repeating-conic-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.tl-compare { position: relative; display: none; align-self: flex-start; max-width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); user-select: none; -webkit-user-select: none; }
+.tl-compare.has { display: block; }
+.tl-compare > img, .tl-compare-after img { display: block; max-width: 100%; max-height: 64vh; }
+.tl-compare-after { position: absolute; inset: 0; }
+.tl-compare-after img { width: 100%; height: 100%; object-fit: fill; }
+.tl-compare-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); pointer-events: none; }
+.tl-compare-knob { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.tl-compare:focus-within .tl-compare-line { background: var(--accent); }

@@ -29,6 +29,7 @@ export default {
   name: 'Crow Field',
   maxDpr: 1.5,
   fps: 45,
+  bright: true,   // a lit sky and field: Home shades its words over it (effects.js)
   start (host) {
     var opts = { look: 'evening', wind: true, ...(host.opts || {}) };
     // the quality tier: fewer rows of wheat close by and less chaff in the light on a slow machine

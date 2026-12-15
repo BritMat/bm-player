@@ -516,6 +516,7 @@ export default class EffectsFeature {
     this._sceneOn=!!def&&sid!=='theme';
     ws.classList.toggle('has-scene',!!def);
     ws.classList.toggle('scene-picked',this._sceneOn);
+    ws.classList.toggle('scene-bright',this._sceneOn&&!!def?.bright);   // v3.72.0: Home's words shaded over a lit scene
     if(!this._sceneOn&&this._playMode==='pet') this.setPlayMode('fox');
     this._buildModes?.(); this._sceneMarks?.();
     if(!def){ this._sceneRunner?.stop(); this._syncEffects(); return; }

@@ -202,7 +202,7 @@ export function imageExif (p, ctx) {
   } }), list, say, buttons(['Save all', () => made.length && saveMany(made, ctx), { primary: true }]));
 }
 
-const SOCIAL = [['1080x1080', 'Instagram post, square'], ['1080x1350', 'Instagram post, portrait'], ['1080x1920', 'Story or Reel'], ['1280x720', 'YouTube thumbnail'], ['1200x630', 'Link preview (Open Graph)'], ['1600x900', 'X post'], ['1584x396', 'LinkedIn banner'], ['820x312', 'Facebook cover']];
+const SOCIAL = [['1080x1080', 'Instagram post, square'], ['1080x1350', 'Instagram post, portrait'], ['1080x1920', 'Story or Reel'], ['1280x720', 'YouTube thumbnail'], ['1200x630', 'Link preview (Open Graph)'], ['1600x900', 'X post'], ['1500x500', 'X header'], ['1200x627', 'LinkedIn post'], ['1584x396', 'LinkedIn banner'], ['2560x1440', 'YouTube banner'], ['820x312', 'Facebook cover']];   // v3.72.0: the X header, a LinkedIn post and the YouTube banner
 export function imageSocial (p, ctx) {
   const size = select(SOCIAL.map(([v, l]) => [v, l + ' (' + v.replace('x', '×') + ')']), '1080x1080');
   const how = select([['fill', 'Fill it (cut the edges)'], ['fit', 'Fit it in (blurred edges)'], ['fitc', 'Fit it in (plain colour)']], 'fill');

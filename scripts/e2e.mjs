@@ -809,7 +809,7 @@ if (PART === 'a') {
       bmApp.switchDest('video');
       return out;
     }, { tone: TONE, video: VIDEO });
-    if (r.tiles < 60) throw new Error('only ' + r.tiles + ' tools listed');
+    if (r.tiles < 100) throw new Error('only ' + r.tiles + ' tools listed');   // v3.72.0: 100 with the photo tools
     if (r.groups.join() !== 'Video,Sound,Images,PDF,Files,Text and code,Colour,Make,Numbers') throw new Error('groups: ' + r.groups.join());
     if (r.gif !== 'Make a GIF' || !r.none) throw new Error(`search: "gif" found ${r.gif}, nonsense found ${r.none ? 'nothing' : 'something'}`);
     if (!/^Valid JSON/.test(r.json) || !r.jsonOut.includes('"a": [')) throw new Error('JSON: ' + r.json + ' / ' + r.jsonOut);
@@ -889,6 +889,83 @@ if (PART === 'a') {
     if (r.beat !== 1) bad('the metronome lit no beat', r.beat);
     for (const k of ['changed', 'joinedSound', 'quiet', 'sheet', 'shape', 'joinedVideo']) if (r[k]?.out) try { fs.rmSync(r[k].out, { force: true }); } catch {}
     console.log(`      (changed ${r.changedInfo.duration.toFixed(1)} s, joined ${r.joinedSoundInfo.duration.toFixed(1)} s, pause out: ${r.quietInfo.duration.toFixed(2)} s${VIDEO ? ', square ' + r.shapeInfo.w + 'x' + r.shapeInfo.h + ' ' + r.shapeInfo.duration.toFixed(1) + ' s, joined video ' + r.joinedVideoInfo.duration.toFixed(0) + ' s in ' + r.joinProg + ' steps' : ''})`);
+  });
+
+  // v3.72.0: the photo tools, in the page: a picture made here is dropped on each, and what they draw is read back
+  await step('the Tools tab\'s photo tools: filters, a background taken off, words, a circle, pictures joined, icons, an SVG tidied, a frame', async () => {
+    const r = await page.evaluate(async () => {
+      const wait = ms => new Promise(res => setTimeout(res, ms));
+      bmApp.switchDest('tools');
+      for (let i = 0; i < 50 && !window.bmTools; i++) await wait(100);
+      const T = window.bmTools, out = {};
+      // a white picture with a red disc and a blue bar
+      const pic = async (w, h, name) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#d02020'; g.beginPath(); g.arc(w / 2, h / 2, h / 4, 0, 7); g.fill();
+        g.fillStyle = '#2040c0'; g.fillRect(w * 0.1, h * 0.75, w * 0.3, h * 0.1);
+        return new File([await new Promise(ok => c.toBlob(ok, 'image/png'))], name, { type: 'image/png' });
+      };
+      const a = await pic(640, 400, 'one.png'), b = await pic(320, 200, 'two.png');
+      const panel = () => document.getElementById('tools-panel');
+      const open = async (id, files) => { await T.show(id); panel().querySelector('.tl-drop').take(files); };
+      const shown = async () => { for (let i = 0; i < 40; i++) { const v = panel().querySelector('canvas.tl-canvas:not([hidden])'); if (v) { await wait(60); return v; } await wait(50); } return null; };
+      const px = (c, x, y) => [...c.getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data];
+      // a filter: grey
+      await open('photoFilters', [a]); let v = await shown();
+      out.grey = v && { w: v.width, h: v.height, mid: px(v, v.width / 2, v.height / 2) };
+      // the background taken off: the corners see-through, the disc kept
+      await open('cutBackground', [a]); v = await shown();
+      out.cut = v && { corner: px(v, 2, 2)[3], disc: px(v, v.width / 2, v.height / 2)[3], said: panel().querySelector('.tl-status').textContent };
+      // words on it: the preview changes when words are typed
+      await open('memeText', [a]); v = await shown(); const before = v.toDataURL();
+      const words = panel().querySelector('input.tl-in'); words.value = 'TOP WORDS'; words.dispatchEvent(new Event('input')); await wait(150);
+      out.meme = before !== panel().querySelector('canvas.tl-canvas').toDataURL();
+      // a circle for a profile picture: square, its corner see-through
+      await open('borders', [a]); const shape = panel().querySelector('select'); shape.value = 'circle'; shape.dispatchEvent(new Event('input')); await wait(150); v = await shown();
+      out.circle = v && { w: v.width, h: v.height, corner: px(v, 1, 1)[3], mid: px(v, v.width / 2, v.height / 2)[3] };
+      // two joined in a column, the same width
+      await open('imageJoin', [a, b]); v = await shown();
+      out.join = v && { w: v.width, h: v.height };
+      // icons: six sizes shown
+      await open('iconMaker', [a]); await wait(200);
+      out.icons = [...panel().querySelectorAll('.tl-icon')].map(c => c.width).join();
+      // colour blind eyes: four at once
+      await open('colourBlind', [a]); v = await shown();
+      out.blind = v && { w: v.width, h: v.height };
+      // a screenshot in a browser window
+      await open('screenFrame', [a]); v = await shown();
+      out.frame = v && { w: v.width, h: v.height };
+      // an SVG tidied: the editor's parts and the comment gone, the numbers shortened
+      await T.show('svgTidy');
+      const src = panel().querySelector('textarea');
+      src.value = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 100" inkscape:version="1.3"><!-- made by hand --><metadata>x</metadata><g></g><circle cx="50.123456" cy="49.987654" r="10.5000001" fill="#e8907a"/></svg>';
+      src.dispatchEvent(new Event('input')); await wait(150);
+      const tidied = panel().querySelectorAll('textarea')[1].value;
+      out.svg = { inkscape: /inkscape/.test(tidied), comment: /made by hand/.test(tidied), metadata: /metadata/.test(tidied), cx: /cx="50.12"/.test(tidied), colours: panel().querySelector('.tl-facts')?.textContent.includes('#e8907a') };
+      // the pure parts on real canvases: a frame, an art effect, a part hidden
+      const Q = await import('./js/tools/picture.js'), P = await import('./js/tools/photo.js');
+      const img = new Image(); img.src = URL.createObjectURL(a); await img.decode();
+      out.phone = (c => [c.width > 640, c.height > 400])(Q.frameShot(img, 'phone', { bg: 'grad' })).join();
+      const big = document.createElement('canvas'); big.width = 640; big.height = 400; big.getContext('2d').drawImage(img, 0, 0);
+      const pix = P.artEffect(big, 'pixel', 1, { colours: 8 }); const cols = new Set(); const d = pix.getContext('2d').getImageData(0, 0, 640, 400).data; for (let i = 0; i < d.length; i += 4) cols.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
+      out.pixel = cols.size;
+      P.hideBoxes(big, [{ x: 220, y: 100, w: 200, h: 200 }], 'black'); out.hidden = px(big, 320, 200).slice(0, 3).join();
+      T.back();
+      bmApp.switchDest('video');
+      return out;
+    });
+    const bad = (what, d) => { throw new Error(what + ': ' + JSON.stringify(d)); };
+    if (!r.grey || r.grey.w !== 640 || r.grey.mid[0] !== r.grey.mid[1] || r.grey.mid[1] !== r.grey.mid[2]) bad('the grey filter', r.grey);
+    if (!r.cut || r.cut.corner !== 0 || r.cut.disc !== 255 || !/rgb\(255, 255, 255\)/.test(r.cut.said)) bad('the white background taken off', r.cut);
+    if (!r.meme) bad('the words did not change the picture', r.meme);
+    if (!r.circle || r.circle.w !== r.circle.h || r.circle.w !== 400 || r.circle.corner !== 0 || r.circle.mid !== 255) bad('the circle', r.circle);
+    if (!r.join || Math.abs(r.join.w / r.join.h - 0.8) > 0.01) bad('two joined in a column, the second made as wide as the first (640 by 800, shown smaller)', r.join);
+    if (r.icons !== '16,32,48,64,128,256') bad('the icons shown', r.icons);
+    if (!r.blind || r.blind.w < 600 || r.blind.h < 400) bad('four views side by side', r.blind);
+    if (!r.frame || r.frame.w <= 640 || r.frame.h <= 400) bad('the frame round a screenshot', r.frame);
+    if (r.svg.inkscape || r.svg.comment || r.svg.metadata || !r.svg.cx || !r.svg.colours) bad('the SVG tidied', r.svg);
+    if (r.phone !== 'true,true' || r.pixel > 8 || r.pixel < 2 || r.hidden !== '0,0,0') bad('frame, pixel art and a part hidden', [r.phone, r.pixel, r.hidden]);
+    console.log(`      (filters, a cut-out, a circle ${r.circle.w} px, a join ${r.join.w}x${r.join.h}, icons ${r.icons}, pixel art in ${r.pixel} colours)`);
   });
 
   // Control icons (v3.25.0): the music player, mini player, PiP bar, prompts

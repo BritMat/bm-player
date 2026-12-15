@@ -25,7 +25,9 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 let uid = 0;
 /** A labelled field: the label, the control, an optional note under it. */
 export function field (label, control, note) {
-  const id = control.id || (control.id = 'tf' + (++uid));
+  // v3.72.0: a slider in its box with its number is labelled itself, not the box
+  const c = /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName) ? control : control.querySelector?.('input, select, textarea') || control;
+  const id = c.id || (c.id = 'tf' + (++uid));
   return h('div', { class: 'tl-field' }, h('label', { for: id, text: label }), control, note ? h('span', { class: 'tl-note', text: note }) : null);
 }
 export const row = (...kids) => h('div', { class: 'tl-row' }, ...kids);

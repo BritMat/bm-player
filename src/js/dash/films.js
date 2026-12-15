@@ -284,7 +284,7 @@ export class FilmsDash {
       const v = prog(e.path), i = e.info;
       const label = `E${i.episode}${i.last ? '-E' + i.last : ''}`;
       return `<li class="fl-ep${v >= 1 ? ' seen' : ''}" role="button" tabindex="0" data-p="${escapeHtml(e.path)}" title="${escapeHtml(e.path)}">`
-        + this._pic(e.path, 0.12) + `<span class="fl-ep-t"><span class="fl-ep-n">${escapeHtml(label)}</span><span class="fl-name">${escapeHtml(i.title || nameOf(e.path))}</span>${this._bar(v)}</span>`
+        + this._pic(e.path, 0.12) + `<span class="fl-ep-t"><span class="fl-ep-n">${escapeHtml(label)}</span><span class="fl-name">${escapeHtml(i.title || `Episode ${i.episode}`)}</span>${this._bar(v)}</span>`
         + this._tickBtn(e.path, v >= 1) + '</li>';
     }).join('');
     this._watchPosters(u.show);

@@ -965,6 +965,18 @@ html.is-fs.lite-window body.playing:not(.pip-mode):has(#controls-bar.faded) #pla
 #welcome-screen[data-play="pet"] :is(.scene-canvas, .mh-shade, .mh-clock, .scene-pick) { visibility: hidden; }
 #welcome-screen.scene-picked #theme-fx-canvas, #welcome-screen.scene-picked .aurora-canvas { visibility: hidden; }
 #welcome-screen.scene-picked[data-play="flow"] .aurora-canvas, #welcome-screen.scene-picked[data-play="fruit"] .aurora-canvas { visibility: visible; }
+/* v3.72.0: a bright scene (the Crow Field at golden hour). Home's words are light on dark,
+   so over a lit sky and field they get a shadow, and the rows and the second button a shaded
+   pane of their own. Without it the small labels were lost on the laptop's screen. */
+#welcome-screen.scene-bright :is(.welcome-sub, .drop-hint) { text-shadow: 0 1px 2px rgba(12, 7, 3, .7), 0 0 22px rgba(12, 7, 3, .55); }
+#welcome-screen.scene-bright .welcome-title { filter: drop-shadow(0 2px 10px rgba(12, 7, 3, .45)); }   /* its letters are a gradient, which a text shadow would show through */
+#welcome-screen.scene-bright :is(.welcome-sub, .drop-hint) { color: rgba(255, 246, 232, .94); opacity: 1; }
+#welcome-screen.scene-bright .btn-open-ghost { background: rgba(22, 13, 6, .62); border-color: rgba(255, 236, 205, .28); color: #fff6e8; }
+#welcome-screen.scene-bright .welcome-rows .welcome-recent-section:not(.hidden) {
+  background: rgba(22, 13, 6, .58); border-radius: 16px; padding: 12px 16px 14px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#welcome-screen.scene-bright .welcome-rows :is(.recent-label, .recent-clear-btn, .recent-ext) { color: rgba(255, 240, 220, .86); }
 #welcome-screen[data-play="flow"] .scene-canvas, #welcome-screen[data-play="fruit"] .scene-canvas,
 #welcome-screen[data-play="flow"] .scene-pick, #welcome-screen[data-play="fruit"] .scene-pick { display: none; }
 .scene-pick { position: absolute; z-index: 8; top: 14px; left: 18px; }

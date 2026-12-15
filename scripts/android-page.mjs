@@ -1467,6 +1467,20 @@ try {
   ok(await ev(() => ['metronome', 'voiceRecord', 'webcam', 'phoneTones', 'binaural', 'spectrogram', 'gifMake', 'gifFrames'].every(id => document.querySelector(`#tools-list [data-id="${id}"]`)) && !document.querySelector('#tools-list [data-id="changeSong"]') && !document.querySelector('#tools-list [data-id="joinMedia"]')),
     'the new tools that work in the page are listed (a metronome, the voice recorder, the camera, tones, GIFs), and not those that need mpv');
   ok(await ev(() => [...document.querySelectorAll('#tools-cats button')].map(b => b.textContent).join() === 'All,Video,Sound,Images,PDF,Files,Text and code,Colour,Make,Numbers'), 'Video and Sound are groups of their own');
+  // v3.72.0: the photo tools are on the phone too, and save into Downloads
+  ok(await ev(() => ['photoFilters', 'artEffects', 'cutBackground', 'memeText', 'borders', 'imageJoin', 'iconMaker', 'svgTidy', 'colourBlind', 'batchTurn'].every(id => document.querySelector(`#tools-list [data-id="${id}"]`))), 'the photo tools are listed on the phone');
+  await ev(async () => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#c33'; g.fillRect(100, 50, 120, 100);
+    window.__pic = new File([await new Promise(ok => c.toBlob(ok, 'image/png'))], 'pic.png', { type: 'image/png' });
+    await window.__bmTools.show('memeText'); document.querySelector('#tools-panel .tl-drop').take([window.__pic]);
+  });
+  ok(await until(() => !!document.querySelector('#tools-panel canvas.tl-canvas:not([hidden])')), 'a picture dropped on Words on a picture is shown');
+  await ev(() => { const w = document.querySelector('#tools-panel input.tl-in'); w.value = 'HELLO'; w.dispatchEvent(new Event('input')); [...document.querySelectorAll('#tools-panel button')].find(x => x.textContent === 'Save JPG').click(); });
+  ok(await until(() => window.__bmSaved?.some(f => f.name === 'pic words.jpg' && f.first.startsWith('\xff\xd8'))), 'and saved with its words as a JPG');
+  await ev(async () => { await window.__bmTools.show('iconMaker'); document.querySelector('#tools-panel .tl-drop').take([window.__pic]); });
+  ok(await until(() => document.querySelectorAll('#tools-panel .tl-icon').length === 6), 'the icon maker shows its six sizes');
+  await ev(() => [...document.querySelectorAll('#tools-panel button')].find(x => /\.ico/.test(x.textContent)).click());
+  ok(await until(() => window.__bmSaved?.some(f => f.name === 'icon.ico' && f.first.startsWith('\0\0\x01\0'))), 'an app icon is saved as an ICO');
   await ev(() => window.__bmTools.show('phoneTones'));
   ok(await until(() => document.querySelectorAll('#tools-panel .tl-key').length === 16), 'the phone\'s keypad has its 16 keys');
   await page.tap('#tools-panel .tl-key:nth-child(1)'); await page.tap('#tools-panel .tl-key:nth-child(10)');

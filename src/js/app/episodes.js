@@ -181,7 +181,8 @@ export default class EpisodesFeature {
     ep.carded = true; ep.counting = true; ep.left = COUNT;
     this._epWatched();
     const i = n.info || parseName(n.path) || {};
-    el('ep-next-title').textContent = (i.title || String(n.path).split(/[\\/]/).pop());
+    // the episode's name, or its number where the file's name has none (v3.72.0)
+    el('ep-next-title').textContent = i.title || (i.kind === 'episode' ? `Episode ${i.episode}${i.last ? '-' + i.last : ''}` : String(n.path).split(/[\\/]/).pop());
     el('ep-next-meta').textContent = [ep.show, episodeLabel(i)].filter(Boolean).join(' · ');
     const img = el('ep-next-img');
     if (img) { img.removeAttribute('src'); img.classList.remove('ok'); this.api?.films?.poster?.(n.path, 0.12).then(p => { if (typeof p === 'string' && p && ep.next === n) { img.src = fileURL(p); img.classList.add('ok'); } }).catch(() => {}); }
