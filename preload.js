@@ -27,7 +27,6 @@ contextBridge.exposeInMainWorld('api',{
     alwaysTop: v=>inv('win:alwaysTop',v),
     onHidden:  cb=>on('win:hidden',cb),   // minimised or hidden (v3.30.0)
     isFs:      ()=>inv('win:isFs'),
-    snap:      zone=>inv('win:snap',zone),
     theatre:   ()=>inv('win:theatre'),
     pipSize:()=>inv('win:pipSize'),
     pip:       on=>inv('win:pip',on),

@@ -9,13 +9,8 @@
  * The pure parts (makeIco, tidySvg, svgFacts, fitBox) are exported for the
  * checks.
  */
-import { h, field, row, input, select, check, buttons, drop, status, save, saveMany, imageOf, canvasBlob, baseName, copy, facts, fmtBytes, textOut, area } from './ui.js';
+import { h, field, row, input, select, check, buttons, drop, status, save, saveMany, imageOf, canvasBlob, baseName, facts, fmtBytes, textOut, area, IMG, IMAGE_TYPES as TYPES, extFor as extOf, canvasOf as canvas, slider as range, later } from './ui.js';
 
-const IMG = 'image/*,.heic,.avif';
-const TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
-const canvas = (w, hh) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(hh)); return c; };
-const extOf = f => /png$/i.test(f?.type || f?.name || '') ? 'png' : /webp$/i.test(f?.type || f?.name || '') ? 'webp' : 'jpg';
-const range = (v, min, max, unit = '') => { const r = input(String(v), { type: 'range', min, max, step: 1 }), val = h('span', { class: 'tl-val', text: v + unit }); r.addEventListener('input', () => { val.textContent = r.value + unit; }); r.box = h('div', { class: 'tl-range' }, r, val); return r; };
 const FONT = 'Outfit, system-ui, -apple-system, "Segoe UI", sans-serif';
 // Browsers draw a canvas up to about 16384 pixels a side (less on phones): a join or a sheet is kept within it
 const MAX_SIDE = 16000, MAX_AREA = 120e6;
@@ -43,8 +38,6 @@ const view = () => h('canvas', { class: 'tl-canvas tl-fit', width: 900, height: 
 const toView = (v, c) => { const k = Math.min(1, 900 / c.width, 600 / c.height); v.width = Math.max(1, Math.round(c.width * k)); v.height = Math.max(1, Math.round(c.height * k)); const g = v.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, v.width, v.height); v.hidden = false; };
 async function saveAs (name, c, fmt, ctx) { return save(name + '.' + fmt, await canvasBlob(c, TYPES[fmt], 0.92), ctx); }
 const formatPick = (v = 'png') => select([['png', 'PNG'], ['jpg', 'JPG'], ['webp', 'WebP']], v);
-// a preview drawn at most once a frame, however fast a slider moves
-const later = fn => { let q = 0; return () => { if (!q) q = requestAnimationFrame(() => { q = 0; fn(); }); }; };
 
 // ── words for a meme or a caption ───────────────────────────────────────
 export function memeText (p, ctx) {
@@ -221,7 +214,7 @@ export function imageTiles (p, ctx) {
     }, { primary: true }]), say);
 }
 export function picSheet (p, ctx) {
-  const cols = range(4, 1, 10), shape = select([['1', 'Square'], ['1.333', '4:3'], ['0.75', '3:4'], ['1.778', '16:9'], ['0', 'As each one is (a row as tall as its tallest)']], '1');
+  const cols = range(4, 1, 10, ''), shape = select([['1', 'Square'], ['1.333', '4:3'], ['0.75', '3:4'], ['1.778', '16:9'], ['0', 'As each one is (a row as tall as its tallest)']], '1');
   const cell = select([['300', '300 pixels a picture'], ['500', '500 pixels'], ['800', '800 pixels']], '500'), gap = range(12, 0, 60, ' px');
   const names = check('Each one\'s name under it'), bg = input('#ffffff', { type: 'color' }), fmt = formatPick('jpg'), v = view(), say = status();
   let imgs = [], files = [];

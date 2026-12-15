@@ -283,15 +283,6 @@ function register(ipcMain) {
   ipcMain.handle('win:close',()=>{mpv().killMpv();app.exit(0);});
   ipcMain.handle('win:alwaysTop',(_, v)=>{try{S.alwaysOnTopFlag=!!v;if(S.pipActive)return;applyOnTop(v);}catch(_){}});
   ipcMain.handle('win:isFs',()=>S.fullOn);
-  ipcMain.handle('win:snap',(_,zone)=>{
-    const win=S.win;
-    if(!win)return;
-    setFull(false);
-    const{workArea}=screen.getPrimaryDisplay();
-    const{x,y,width:W,height:H}=workArea;
-    const b={'half-left':{x,y,width:Math.floor(W/2),height:H},'half-right':{x:x+Math.floor(W/2),y,width:Math.ceil(W/2),height:H},'maximize':{x,y,width:W,height:H}}[zone];
-    if(b){win.setBounds(b);if(S.bgWin)S.bgWin.setBounds(b);}
-  });
   ipcMain.handle('win:theatre',()=>{const win=S.win;if(!win||S.pipActive)return;if(S.fullOn){setFull(false);return;}win.isMaximized()?win.unmaximize():win.maximize();});
 
   // Picture-in-Picture mode — small floating 340×200 window in bottom-right.

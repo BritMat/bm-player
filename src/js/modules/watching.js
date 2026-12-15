@@ -89,4 +89,3 @@ export function progressMap (recs = history.list()) {
   for (const r of recs || []) if (r && r.duration > 0) at.set(r.key || keyOf(r.path), Math.max(0, Math.min(1, (r.lastPosition || 0) / r.duration)));
   return path => { const k = keyOf(path); return watched[k] ? 1 : (at.get(k) || 0); };
 }
-export const progressOf = path => progressMap()(path);

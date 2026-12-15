@@ -9,22 +9,14 @@
  * photo stays quick to try things on. The pure parts (applyFilter, keyOut,
  * seeAs, asciiOf, exifAll) are exported for the checks.
  */
-import { h, field, row, input, select, check, buttons, drop, status, save, imageOf, canvasBlob, baseName, copy, facts, fmtBytes, textOut } from './ui.js';
+import { h, field, row, input, select, check, buttons, drop, status, save, imageOf, canvasBlob, baseName, copy, facts, fmtBytes, textOut, IMG, IMAGE_TYPES as TYPES, extFor as extOf, canvasOf as canvas, slider, later, u16, u32 } from './ui.js';
 
-const IMG = 'image/*,.heic,.avif';
 const VIEW_W = 900, VIEW_H = 560;
-const canvas = (w, hh) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(hh)); return c; };
 const ctx2d = c => c.getContext('2d', { willReadFrequently: true });
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v;
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const hexRgb = s => { const m = /^#?([0-9a-f]{6})$/i.exec(String(s || '')); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
-/** A slider with its number beside it: .box goes in a field. */
-const slider = (v, min, max, unit = '%') => { const r = input(String(v), { type: 'range', min, max, step: 1 }), val = h('span', { class: 'tl-val', text: v + unit }); r.addEventListener('input', () => { val.textContent = r.value + unit; }); r.box = h('div', { class: 'tl-range' }, r, val); return r; };
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / ((b - a) || 1e-6))); return t * t * (3 - 2 * t); };
-const extOf = f => /png$/i.test(f?.type || f?.name || '') ? 'png' : /webp$/i.test(f?.type || f?.name || '') ? 'webp' : 'jpg';
-const TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
-// a preview drawn at most once a frame, however fast a slider moves
-const later = fn => { let q = 0; return () => { if (!q) q = requestAnimationFrame(() => { q = 0; fn(); }); }; };
 
 /** A picture drawn on a canvas at a scale: k = 1 for the whole picture. */
 function drawn (img, k = 1) {
@@ -72,7 +64,7 @@ export const FILTERS = [
  * wheel). o.a and o.b are the colours for duotone and colourise.
  */
 export function applyFilter (im, name, s = 1, o = {}) {
-  const d = im.data, w = im.width, hh = im.height, mix = (a, b) => a + (b - a) * s;
+  const d = im.data, w = im.width, hh = im.height;
   const A = hexRgb(o.a || '#1b1f6b'), B = hexRgb(o.b || '#ffd36b');
   if (name === 'sharpen') {
     const out = new Uint8ClampedArray(d);
@@ -469,8 +461,6 @@ const TAGS = {
   0xa406: 'Scene', 0xa430: 'Owner', 0xa431: 'Body serial number', 0xa433: 'Lens maker', 0xa434: 'Lens', 0xa001: 'Colour space',
 };
 const GPS = { 0x0001: 'latRef', 0x0002: 'lat', 0x0003: 'lonRef', 0x0004: 'lon', 0x0005: 'altRef', 0x0006: 'alt', 0x0007: 'time', 0x001d: 'date' };
-const u16 = (b, o, le) => le ? b[o] | b[o + 1] << 8 : b[o] << 8 | b[o + 1];
-const u32 = (b, o, le) => (le ? (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) : (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3])) >>> 0;
 /** Every tag a photo's EXIF block (a TIFF) holds that is worth saying, by name, and its GPS place. */
 export function exifAll (t) {
   const out = {}, gps = {}; if (!t || t.length < 8) return { tags: out, gps: null };

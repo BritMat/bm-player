@@ -171,7 +171,6 @@ export default {
         { top: 0.055, vary: 0.045, freq: 2.1, seed: 7.7, haze: 0.48 },
         { top: 0.026, vary: 0.022, freq: 3.3, seed: 12.1, haze: 0.32 }
       ];
-      var last = null;
       ranges.forEach(function (rg, idx) {
         var col = mix3(P.land, P.hor, rg.haze);
         var ridge = function (x) { return HZ - HZ * Math.max(0.004, rg.top + rg.vary * (fbm(x / R * rg.freq + rg.seed, rg.seed * 0.7) - 0.45) * 2); };
@@ -180,7 +179,6 @@ export default {
         g.lineTo(W + 4, HZ + 4); g.closePath(); g.fill();
         // hedges along the fields on the nearer slopes
         if (idx > 0) treeLine(g, function (x) { return ridge(x) + (idx === 2 ? 3 : 2) * S; }, 2 * S * idx, 5 * S * idx, mix3(P.hedge, P.hor, rg.haze * 0.8), 0.55, 40 + idx);
-        last = ridge;
       });
       // a farm at the far end of the field: a barn and a silo
       var fx = W * (W < H ? 0.08 : 0.1), fb = HZ + 3 * S, k = F / 420, col = mix3(P.hedge, P.hor, 0.32);

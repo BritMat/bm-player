@@ -6,12 +6,7 @@
  * picture's own bytes are kept as they are, so nothing is lost. The way a
  * camera said to turn the picture is kept, so it still stands up.
  */
-import { h, field, row, input, select, check, buttons, drop, status, fmtBytes, save, saveMany, imageOf, canvasBlob, baseName, copy } from './ui.js';
-
-const TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
-const extFor = f => /png$/i.test(f.type) ? 'png' : /webp$/i.test(f.type) ? 'webp' : 'jpg';
-const IMG = 'image/*,.heic,.avif';
-const canvas = (w, h2) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h2)); return c; };
+import { h, field, row, input, select, check, buttons, drop, status, fmtBytes, save, saveMany, imageOf, canvasBlob, baseName, copy, IMG, IMAGE_TYPES as TYPES, extFor, canvasOf as canvas, u16, u32 } from './ui.js';
 
 /** An image drawn again at a size, as a Blob. */
 async function redraw (img, w, h2, type, q, fill = null) {
@@ -105,8 +100,6 @@ export function imageAdjust (p, ctx) {
 }
 
 // ── photo details: read, and taken out without drawing the picture again ──
-const u16 = (b, o, le) => le ? b[o] | b[o + 1] << 8 : b[o] << 8 | b[o + 1];
-const u32 = (b, o, le) => (le ? (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) : (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3])) >>> 0;
 /** The few EXIF details worth saying (camera, date, place, software, turn) from a TIFF block. Exported for the checks. */
 export function readExif (t) {
   const out = {}; if (t.length < 8) return out;

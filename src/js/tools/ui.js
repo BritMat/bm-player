@@ -143,6 +143,24 @@ export async function imageOf (f) {
   if (!(f instanceof Blob) && typeof f?.blob === 'function') f = await f.blob();
   return new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => ok(Object.assign(i, { _url: u })); i.onerror = () => { URL.revokeObjectURL(u); no(new Error(name + ' is not a picture this app can read')); }; i.src = u; });
 }
+// v3.72.0: what the picture tools share (images.js, photo.js, picture.js)
+export const IMG = 'image/*,.heic,.avif';
+export const IMAGE_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
+/** The kind a picture is saved as when it stays as it was: PNG and WebP stay, the rest become JPG. */
+export const extFor = f => /png$/i.test(f?.type || f?.name || '') ? 'png' : /webp$/i.test(f?.type || f?.name || '') ? 'webp' : 'jpg';
+export const canvasOf = (w, hh) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(hh)); return c; };
+/** A slider with its number beside it: its .box goes in a field. */
+export function slider (v, min, max, unit = '%') {
+  const r = input(String(v), { type: 'range', min, max, step: 1 }), val = h('span', { class: 'tl-val', text: v + unit });
+  r.addEventListener('input', () => { val.textContent = r.value + unit; });
+  r.box = h('div', { class: 'tl-range' }, r, val);
+  return r;
+}
+/** A preview drawn at most once a frame, however fast a slider moves. */
+export const later = fn => { let q = 0; return () => { if (!q) q = requestAnimationFrame(() => { q = 0; fn(); }); }; };
+/** Numbers read from bytes, little-endian when le. */
+export const u16 = (b, o, le) => le ? b[o] | b[o + 1] << 8 : b[o] << 8 | b[o + 1];
+export const u32 = (b, o, le) => (le ? (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) : (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3])) >>> 0;
 export function canvasBlob (c, type = 'image/png', q = 0.9) { return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('the picture could not be made')), type, q)); }
 export const baseName = n => String(n || 'file').replace(/\.[^.]+$/, '');
 /** A small grid of numbers: [[label, value], ...]. */
